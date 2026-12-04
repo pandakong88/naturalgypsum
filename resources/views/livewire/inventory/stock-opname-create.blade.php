@@ -1076,7 +1076,33 @@
 
     <!-- Modal Katalog Buka & Pilih Manual (Existing) -->
     @if ($isCatalogModalOpen)
-        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.65); backdrop-filter: blur(4px); z-index: 1055;" aria-modal="true" role="dialog">
+        <div
+            class="modal fade show d-block"
+            tabindex="-1"
+            style="background-color: rgba(15, 23, 42, 0.55); z-index: 1055;"
+            aria-modal="true"
+            role="dialog"
+            x-data="{
+                selected: $wire.entangle('catalogSelectedIds'),
+                isSelected(id) {
+                    return Array.isArray(this.selected) && this.selected.includes(id);
+                },
+                toggle(id) {
+                    if (!Array.isArray(this.selected)) {
+                        this.selected = [];
+                    }
+                    const idx = this.selected.indexOf(id);
+                    if (idx > -1) {
+                        this.selected.splice(idx, 1);
+                    } else {
+                        this.selected.push(id);
+                    }
+                },
+                clearAll() {
+                    this.selected = [];
+                }
+            }"
+        >
             <div class="modal-dialog modal-xl modal-dialog-centered modal-fullscreen-sm-down modal-dialog-scrollable">
                 <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
                     <div class="modal-header bg-primary text-white py-2 py-sm-3 px-3 px-sm-4 border-0 flex-shrink-0">
@@ -1087,7 +1113,10 @@
                                 <small class="text-white-50 d-none d-sm-inline">Centang produk yang ingin dimasukkan ke dalam daftar pemeriksaan fisik gudang.</small>
                             </div>
                         </div>
-                        <button type="button" wire:click="closeCatalogModal" class="btn-close btn-close-white flex-shrink-0" aria-label="Close"></button>
+                        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                            <div wire:loading wire:target="catalogSearch, catalogKategoriId, catalogMerekId, setCatalogMerek, selectAllFoundCatalogProducts, addSelectedCatalogProducts" class="spinner-border spinner-border-sm text-white" role="status" aria-hidden="true"></div>
+                            <button type="button" wire:click="closeCatalogModal" class="btn-close btn-close-white flex-shrink-0" aria-label="Close"></button>
+                        </div>
                     </div>
 
                     <div class="p-2 p-sm-3 bg-light border-bottom flex-shrink-0" x-data="{ showFilters: false }">
@@ -1096,7 +1125,7 @@
                             <div class="input-group input-group-sm flex-grow-1">
                                 <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
                                 <input type="text"
-                                       wire:model.live.debounce.250ms="catalogSearch"
+                                       wire:model.live.debounce.350ms="catalogSearch"
                                        class="form-control border-start-0"
                                        placeholder="Cari nama barang atau kode SKU..."
                                        autofocus>
@@ -1174,65 +1203,60 @@
                         <!-- Action Toolbar -->
                         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-1 border-top">
                             <span class="small text-muted" style="font-size: 0.75rem;">
-                                Menampilkan {{ count($this->catalogProducts) }} produk &bull; Tercentang: <strong class="text-primary">{{ count($catalogSelectedIds) }}</strong> item
+                                Menampilkan {{ count($this->catalogProducts) }} produk &bull; Tercentang: <strong class="text-primary" x-text="selected.length"></strong> item
                             </span>
                             <div class="btn-group btn-group-sm">
                                 <button type="button" wire:click="selectAllFoundCatalogProducts" class="btn btn-outline-primary bg-white btn-xs py-1 px-2" style="font-size: 0.75rem;">
                                     <i class="bi bi-check-all me-1"></i>Pilih Semua
                                 </button>
-                                @if (count($catalogSelectedIds) > 0)
-                                    <button type="button" wire:click="$set('catalogSelectedIds', [])" class="btn btn-outline-danger bg-white btn-xs py-1 px-2" style="font-size: 0.75rem;">
-                                        <i class="bi bi-x-circle me-1"></i>Reset ({{ count($catalogSelectedIds) }})
-                                    </button>
-                                @endif
+                                <button type="button" x-show="selected.length > 0" x-cloak @click="clearAll()" class="btn btn-outline-danger bg-white btn-xs py-1 px-2" style="font-size: 0.75rem;">
+                                    <i class="bi bi-x-circle me-1"></i>Reset (<span x-text="selected.length"></span>)
+                                </button>
                             </div>
                         </div>
                     </div>
 
                     <div class="modal-body p-0 bg-white">
-                        @php
-                            $activeGudang = $gudang_id ? $gudangs->firstWhere('id', $gudang_id) : null;
-                            $stockService = app(\App\Domains\Inventory\Services\StockService::class);
-                        @endphp
-
-                        <!-- Mobile Card List View (< 768px) — Full Width Product Name -->
-                        <div class="d-md-none">
-                            <div class="list-group list-group-flush">
-                                @forelse($this->catalogProducts as $prod)
-                                    @php
-                                        $isSelected = in_array($prod->id, $catalogSelectedIds, true);
-                                        $stokSistem = $activeGudang ? (float) $stockService->getStock($prod, $activeGudang) : 0;
-                                    @endphp
-                                    <div
-                                        wire:key="so-cat-mob-{{ $prod->id }}"
-                                        wire:click="toggleCatalogProduct({{ $prod->id }})"
-                                        style="cursor: pointer;"
-                                        class="list-group-item list-group-item-action py-2.5 px-3 {{ $isSelected ? 'bg-primary-subtle border-start border-4 border-primary' : '' }}"
-                                    >
-                                        <div class="d-flex align-items-start gap-2.5">
-                                            <div onclick="event.stopPropagation();" class="pt-1 flex-shrink-0">
-                                                <input type="checkbox"
-                                                       class="form-check-input m-0"
-                                                       style="width: 1.25rem; height: 1.25rem;"
-                                                       value="{{ $prod->id }}"
-                                                       @if($isSelected) checked @endif
-                                                       wire:click.stop="toggleCatalogProduct({{ $prod->id }})">
-                                            </div>
-                                            <div onclick="event.stopPropagation();" class="flex-shrink-0">
-                                                @if ($prod->foto_url)
-                                                    <img src="{{ $prod->foto_url }}" alt="{{ $prod->nama }}"
-                                                         class="rounded-3 border object-fit-cover"
-                                                         style="width: 44px; height: 44px;"
-                                                         loading="lazy"
-                                                         wire:click="openImageModal({{ $prod->id }})">
-                                                @else
-                                                    <div class="bg-light rounded-3 border d-flex align-items-center justify-content-center text-muted" style="width: 44px; height: 44px;">
-                                                        <i class="bi bi-image"></i>
-                                                    </div>
-                                                @endif
-                                            </div>
+                        <!-- Unified Responsive Product List (Single DOM for Mobile, Tablet & Desktop) -->
+                        <div class="list-group list-group-flush">
+                            @forelse($this->catalogProducts as $prod)
+                                @php
+                                    $stokSistem = $gudang_id ? (float) ($prod->stok_gudang_aktif ?? 0) : 0.0;
+                                @endphp
+                                <div
+                                    wire:key="so-cat-item-{{ $prod->id }}"
+                                    @click="toggle({{ $prod->id }})"
+                                    style="cursor: pointer;"
+                                    class="list-group-item list-group-item-action py-2.5 px-3"
+                                    :class="isSelected({{ $prod->id }}) ? 'bg-primary-subtle border-start border-4 border-primary' : ''"
+                                >
+                                    <div class="d-flex align-items-start align-items-md-center gap-2.5">
+                                        <div @click.stop class="pt-1 pt-md-0 flex-shrink-0">
+                                            <input type="checkbox"
+                                                   class="form-check-input m-0"
+                                                   style="width: 1.25rem; height: 1.25rem;"
+                                                   value="{{ $prod->id }}"
+                                                   :checked="isSelected({{ $prod->id }})"
+                                                   @change="toggle({{ $prod->id }})">
+                                        </div>
+                                        <div @click.stop class="flex-shrink-0">
+                                            @if ($prod->foto_url)
+                                                <img src="{{ $prod->foto_url }}" alt="{{ $prod->nama }}"
+                                                     class="rounded-3 border object-fit-cover"
+                                                     style="width: 44px; height: 44px; cursor: zoom-in;"
+                                                     loading="lazy"
+                                                     decoding="async"
+                                                     wire:click="openImageModal({{ $prod->id }})"
+                                                     title="Klik untuk perbesar foto">
+                                            @else
+                                                <div class="bg-light rounded-3 border d-flex align-items-center justify-content-center text-muted" style="width: 44px; height: 44px;">
+                                                    <i class="bi bi-image"></i>
+                                                </div>
+                                            @endif
+                                        </div>
+                                        <div class="min-w-0 flex-grow-1 d-md-flex align-items-md-center justify-content-md-between gap-md-3">
                                             <div class="min-w-0 flex-grow-1">
-                                                <div class="fw-bold {{ $isSelected ? 'text-primary' : 'text-dark' }}" style="font-size: 0.9rem; line-height: 1.3;">
+                                                <div class="fw-bold" :class="isSelected({{ $prod->id }}) ? 'text-primary' : 'text-dark'" style="font-size: 0.9rem; line-height: 1.3;">
                                                     {{ $prod->nama }}
                                                 </div>
                                                 <div class="d-flex align-items-center flex-wrap gap-1 mt-1">
@@ -1241,109 +1265,26 @@
                                                     @if($prod->merek)
                                                         <span class="badge bg-white text-dark border" style="font-size: 0.7rem;">{{ $prod->merek->nama_merek }}</span>
                                                     @endif
+                                                    @if($prod->kemasan)
+                                                        <span class="text-muted d-none d-md-inline" style="font-size: 0.72rem;">&bull; Kemasan: {{ $prod->kemasan }}</span>
+                                                    @endif
                                                 </div>
-                                                <div class="d-flex justify-content-between align-items-center mt-2 pt-1 border-top border-light-subtle">
-                                                    <span class="text-muted" style="font-size: 0.74rem;">Satuan: <strong>{{ $prod->satuan?->label() ?? 'Pcs' }}</strong></span>
-                                                    <span class="badge {{ $stokSistem <= 0 ? 'bg-secondary-subtle text-secondary' : 'bg-info-subtle text-info' }} border font-monospace" style="font-size: 0.74rem;">
-                                                        Stok Sistem: {{ number_format($stokSistem, 2, ',', '.') }} {{ $prod->satuan?->label() ?? 'Pcs' }}
-                                                    </span>
-                                                </div>
+                                            </div>
+                                            <div class="d-flex justify-content-between align-items-center gap-2 mt-2 mt-md-0 pt-1 pt-md-0 border-top border-md-0 border-light-subtle flex-shrink-0">
+                                                <span class="badge bg-light text-secondary border" style="font-size: 0.72rem;">{{ $prod->satuan?->label() ?? 'Pcs' }}</span>
+                                                <span class="badge {{ $stokSistem <= 0 ? 'bg-secondary-subtle text-secondary' : 'bg-info-subtle text-info' }} border font-monospace" style="font-size: 0.74rem;">
+                                                    Stok Sistem: {{ number_format($stokSistem, 2, ',', '.') }}
+                                                </span>
                                             </div>
                                         </div>
                                     </div>
-                                @empty
-                                    <div class="text-center py-5 px-3 text-muted small">
-                                        <i class="bi bi-inbox d-block fs-2 text-muted mb-2"></i>
-                                        Tidak ada produk katalog yang sesuai atau semua sudah ada di tabel opname.
-                                    </div>
-                                @endforelse
-                            </div>
-                        </div>
-
-                        <!-- Desktop & Tablet Product List Table (>= 768px) -->
-                        <div class="table-responsive bg-white d-none d-md-block">
-                            <table class="table table-hover table-sm align-middle mb-0">
-                                <thead class="table-light sticky-top">
-                                    <tr>
-                                        <th style="width: 40px;" class="text-center ps-3">#</th>
-                                        <th>Nama Produk & Kode SKU</th>
-                                        <th style="width: 140px;">Kategori</th>
-                                        <th style="width: 120px;">Merek</th>
-                                        <th style="width: 90px;">Satuan</th>
-                                        <th style="width: 140px;" class="text-end pe-3">Stok Sistem Gudang</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @forelse($this->catalogProducts as $prod)
-                                        @php
-                                            $isSelected = in_array($prod->id, $catalogSelectedIds, true);
-                                            $stokSistem = $activeGudang ? (float) $stockService->getStock($prod, $activeGudang) : 0;
-                                        @endphp
-                                        <tr class="{{ $isSelected ? 'table-primary bg-opacity-10' : '' }}"
-                                            wire:click="toggleCatalogProduct({{ $prod->id }})"
-                                            style="cursor: pointer;">
-                                            <td class="text-center ps-3" onclick="event.stopPropagation();">
-                                                <input type="checkbox"
-                                                       class="form-check-input"
-                                                       value="{{ $prod->id }}"
-                                                       @if($isSelected) checked @endif
-                                                       wire:click.stop="toggleCatalogProduct({{ $prod->id }})">
-                                            </td>
-                                            <td>
-                                                <div class="d-flex align-items-center gap-2">
-                                                    <div class="position-relative d-inline-block flex-shrink-0" x-data="{ showPreview: false }">
-                                                        @if ($prod->foto_url)
-                                                            <img src="{{ $prod->foto_url }}" alt="{{ $prod->nama }}"
-                                                                 class="rounded border object-fit-cover"
-                                                                 style="width: 38px; height: 38px; cursor: pointer;"
-                                                                 loading="lazy"
-                                                                 @mouseenter="showPreview = true"
-                                                                 @mouseleave="showPreview = false"
-                                                                 wire:click.stop="openImageModal({{ $prod->id }})">
-                                                            <div x-show="showPreview"
-                                                                 class="position-absolute shadow-lg rounded-3 border bg-white p-1 text-center"
-                                                                 style="bottom: 100%; left: 0; z-index: 1085; min-width: 180px; max-width: 240px; pointer-events: none; margin-bottom: 6px;"
-                                                                 x-cloak>
-                                                                <img src="{{ $prod->foto_url }}" alt="{{ $prod->nama }}" class="img-fluid rounded" style="max-height: 180px; object-fit: contain;">
-                                                                <div class="small fw-bold text-dark text-truncate mt-1 px-1" style="font-size: 0.72rem;">{{ $prod->nama }}</div>
-                                                            </div>
-                                                        @else
-                                                            <div class="bg-light rounded border d-flex align-items-center justify-content-center text-muted" style="width: 38px; height: 38px;" title="Belum ada foto">
-                                                                <i class="bi bi-image" style="font-size: 1rem;"></i>
-                                                            </div>
-                                                        @endif
-                                                    </div>
-                                                    <div class="min-w-0">
-                                                        <div class="fw-semibold text-dark">{{ $prod->nama }}</div>
-                                                        <small class="text-muted font-monospace">{{ $prod->kode_katalog ?? '-' }} &bull; Kemasan: {{ $prod->kemasan ?? '-' }}</small>
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td>
-                                                <small class="text-secondary">{{ $prod->kategori->nama_kategori ?? '-' }}</small>
-                                            </td>
-                                            <td>
-                                                <span class="badge bg-light text-dark border">{{ $prod->merek->nama_merek ?? '-' }}</span>
-                                            </td>
-                                            <td class="text-muted small">
-                                                {{ $prod->satuan?->label() ?? 'Pcs' }}
-                                            </td>
-                                            <td class="text-end pe-3">
-                                                <span class="badge {{ $stokSistem <= 0 ? 'bg-secondary-subtle text-secondary' : 'bg-info-subtle text-info' }} border">
-                                                    {{ number_format($stokSistem, 2, ',', '.') }}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    @empty
-                                        <tr>
-                                            <td colspan="6" class="text-center py-4 text-muted small">
-                                                <i class="bi bi-inbox d-block fs-2 text-muted mb-2"></i>
-                                                Tidak ada produk katalog yang sesuai atau semua sudah ada di tabel opname.
-                                            </td>
-                                        </tr>
-                                    @endforelse
-                                </tbody>
-                            </table>
+                                </div>
+                            @empty
+                                <div class="text-center py-5 px-3 text-muted small">
+                                    <i class="bi bi-inbox d-block fs-2 text-muted mb-2"></i>
+                                    Tidak ada produk katalog yang sesuai atau semua sudah ada di tabel opname.
+                                </div>
+                            @endforelse
                         </div>
                     </div>
 
@@ -1351,9 +1292,16 @@
                         <button type="button" wire:click="closeCatalogModal" class="btn btn-outline-secondary btn-sm flex-fill flex-sm-grow-0">Batal</button>
                         <button type="button"
                                 wire:click="addSelectedCatalogProducts"
+                                wire:loading.attr="disabled"
+                                wire:target="addSelectedCatalogProducts"
                                 class="btn btn-primary btn-sm px-3 px-sm-4 fw-semibold shadow-sm flex-fill flex-sm-grow-0"
-                                @if(empty($catalogSelectedIds)) disabled @endif>
-                            <i class="bi bi-plus-lg me-1"></i> Tambahkan ({{ count($catalogSelectedIds) }}) Produk
+                                :disabled="selected.length === 0">
+                            <span wire:loading.remove wire:target="addSelectedCatalogProducts">
+                                <i class="bi bi-plus-lg me-1"></i> Tambahkan (<span x-text="selected.length"></span>) Produk
+                            </span>
+                            <span wire:loading wire:target="addSelectedCatalogProducts">
+                                <span class="spinner-border spinner-border-sm me-1" role="status"></span>Menambahkan...
+                            </span>
                         </button>
                     </div>
                 </div>

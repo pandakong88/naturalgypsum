@@ -1222,11 +1222,10 @@ class PembelianCreate extends Component
 
         return view('livewire.purchasing.pembelian-create', [
             'suppliers' => Supplier::orderBy('nama_supplier')->get(),
-            'produks' => Produk::with(['kategori', 'merek'])->orderBy('nama')->get(),
             'gudangs' => Gudang::orderBy('nama_gudang')->get(),
             'kategoris' => Kategori::orderBy('nama_kategori')->get(),
             'rootKategoris' => Kategori::root()->with('children')->orderBy('nama_kategori')->get(),
-            'mereks' => Merek::orderBy('nama_merek')->get(),
+            'mereks' => Merek::whereHas('produks')->orderBy('nama_merek')->get(),
             'quickSearchResults' => $quickSearchResults,
             'catalogProducts' => $catalogProducts,
             'catalogTotalCount' => $catalogTotalCount,

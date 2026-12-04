@@ -329,8 +329,10 @@ class StockOpnameCreate extends Component
             return;
         }
 
-        $stockService = app(StockService::class);
-        $products = Produk::whereIn('id', $this->catalogSelectedIds)->with(['kategori', 'merek'])->get();
+        $products = Produk::whereIn('id', $this->catalogSelectedIds)
+            ->with(['kategori', 'merek'])
+            ->withSum(['stok as stok_gudang_aktif' => fn ($sq) => $sq->where('gudang_id', $gudang->id)], 'jumlah')
+            ->get();
 
         $existingIds = array_column($this->items, 'produk_id');
 
@@ -340,7 +342,7 @@ class StockOpnameCreate extends Component
                 continue;
             }
 
-            $stokSistem = (float) $stockService->getStock($produk, $gudang);
+            $stokSistem = (float) ($produk->stok_gudang_aktif ?? 0);
 
             $this->items[] = [
                 'produk_id' => $produk->id,
@@ -372,9 +374,15 @@ class StockOpnameCreate extends Component
     {
         $existingIds = array_column($this->items, 'produk_id');
 
+        $gudangId = (int) $this->gudang_id;
         $query = Produk::whereNull('deleted_at')
             ->whereNotIn('id', $existingIds)
-            ->with(['kategori', 'merek']);
+            ->with(['kategori', 'merek'])
+            ->withSum(['stok as stok_gudang_aktif' => function ($sq) use ($gudangId) {
+                if ($gudangId > 0) {
+                    $sq->where('gudang_id', $gudangId);
+                }
+            }], 'jumlah');
 
         if (filled($this->catalogSearch)) {
             $search = trim($this->catalogSearch);
@@ -934,7 +942,7 @@ class StockOpnameCreate extends Component
             'gudangs' => Gudang::orderBy('nama_gudang')->get(),
             'kategoris' => Kategori::orderBy('nama_kategori')->get(),
             'rootKategoris' => Kategori::root()->with('children')->orderBy('nama_kategori')->get(),
-            'mereks' => Merek::orderBy('nama_merek')->get(),
+            'mereks' => Merek::whereHas('produks')->orderBy('nama_merek')->get(),
             'availableProducts' => $this->availableProducts,
         ]);
     }

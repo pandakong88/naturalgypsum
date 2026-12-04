@@ -569,7 +569,33 @@
 
     <!-- Modal Katalog Produk & Multi-Add -->
     @if ($isCatalogModalOpen)
-        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.65); backdrop-filter: blur(4px); z-index: 1055;" aria-modal="true" role="dialog">
+        <div
+            class="modal fade show d-block"
+            tabindex="-1"
+            style="background-color: rgba(15, 23, 42, 0.55); z-index: 1055;"
+            aria-modal="true"
+            role="dialog"
+            x-data="{
+                selected: $wire.entangle('catalogSelectedProductIds'),
+                isSelected(id) {
+                    return Array.isArray(this.selected) && this.selected.includes(id);
+                },
+                toggle(id) {
+                    if (!Array.isArray(this.selected)) {
+                        this.selected = [];
+                    }
+                    const idx = this.selected.indexOf(id);
+                    if (idx > -1) {
+                        this.selected.splice(idx, 1);
+                    } else {
+                        this.selected.push(id);
+                    }
+                },
+                clearAll() {
+                    this.selected = [];
+                }
+            }"
+        >
             <div class="modal-dialog modal-xl modal-dialog-centered modal-fullscreen-sm-down modal-dialog-scrollable">
                 <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
                     <div class="modal-header bg-primary text-white py-2 py-sm-3 px-3 px-sm-4 flex-shrink-0">
@@ -580,7 +606,10 @@
                                 <small class="text-white-50 d-none d-sm-inline">Centang produk yang ingin dipindahkan dari Gudang Asal, lalu klik Tambahkan.</small>
                             </div>
                         </div>
-                        <button type="button" class="btn-close btn-close-white flex-shrink-0" wire:click="closeCatalogModal"></button>
+                        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                            <div wire:loading wire:target="catalogSearchQuery, catalogKategoriId, catalogMerekId, loadMoreCatalog, selectAllFoundCatalogProducts, addSelectedCatalogProducts" class="spinner-border spinner-border-sm text-white" role="status" aria-hidden="true"></div>
+                            <button type="button" class="btn-close btn-close-white flex-shrink-0" wire:click="closeCatalogModal"></button>
+                        </div>
                     </div>
 
                     <div class="p-2 p-sm-3 bg-light border-bottom flex-shrink-0" x-data="{ showFilters: false }">
@@ -590,7 +619,7 @@
                                 <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
                                 <input
                                     type="text"
-                                    wire:model.live.debounce.250ms="catalogSearchQuery"
+                                    wire:model.live.debounce.350ms="catalogSearchQuery"
                                     class="form-control border-start-0"
                                     placeholder="Ketik nama atau kode SKU barang..."
                                     autofocus
@@ -645,61 +674,61 @@
                         <!-- Action Toolbar -->
                         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-1 border-top">
                             <span class="small text-muted" style="font-size: 0.75rem;">
-                                Menampilkan {{ count($catalogProducts) }} barang &bull; Tercentang: <strong class="text-primary">{{ count($catalogSelectedProductIds) }}</strong> item
+                                Menampilkan {{ count($catalogProducts) }} dari {{ $catalogTotalCount }} barang &bull; Tercentang: <strong class="text-primary" x-text="selected.length"></strong> item
                             </span>
                             <div class="btn-group btn-group-sm">
                                 <button type="button" wire:click="selectAllFoundCatalogProducts" class="btn btn-outline-primary bg-white btn-xs py-1 px-2" style="font-size: 0.75rem;">
                                     <i class="bi bi-check-all me-1"></i>Centang Semua
                                 </button>
-                                @if (count($catalogSelectedProductIds) > 0)
-                                    <button type="button" wire:click="clearSelectedCatalogProducts" class="btn btn-outline-danger bg-white btn-xs py-1 px-2" style="font-size: 0.75rem;">
-                                        <i class="bi bi-x-circle me-1"></i>Reset
-                                    </button>
-                                @endif
+                                <button type="button" x-show="selected.length > 0" x-cloak @click="clearAll()" class="btn btn-outline-danger bg-white btn-xs py-1 px-2" style="font-size: 0.75rem;">
+                                    <i class="bi bi-x-circle me-1"></i>Reset (<span x-text="selected.length"></span>)
+                                </button>
                             </div>
                         </div>
                     </div>
 
                     <div class="modal-body p-0 bg-white">
-                        <!-- Mobile Card List View (< 768px) — Full Width Product Name -->
-                        <div class="d-md-none">
-                            <div class="list-group list-group-flush">
-                                @forelse ($catalogProducts as $cp)
-                                    @php $checked = in_array($cp['id'], $catalogSelectedProductIds, true); @endphp
-                                    <div
-                                        wire:key="transfer-cat-mob-{{ $cp['id'] }}"
-                                        wire:click="toggleCatalogProduct({{ $cp['id'] }})"
-                                        style="cursor: pointer;"
-                                        class="list-group-item list-group-item-action py-2.5 px-3 {{ $checked ? 'bg-primary-subtle border-start border-4 border-primary' : '' }}"
-                                    >
-                                        <div class="d-flex align-items-start gap-2.5">
-                                            <div onclick="event.stopPropagation();" class="pt-1 flex-shrink-0">
-                                                <input
-                                                    type="checkbox"
-                                                    class="form-check-input m-0"
-                                                    style="width: 1.25rem; height: 1.25rem;"
-                                                    wire:click="toggleCatalogProduct({{ $cp['id'] }})"
-                                                    {{ $checked ? 'checked' : '' }}
+                        <!-- Unified Responsive Product List (Single DOM for Mobile, Tablet & Desktop) -->
+                        <div class="list-group list-group-flush">
+                            @forelse ($catalogProducts as $cp)
+                                <div
+                                    wire:key="transfer-cat-item-{{ $cp['id'] }}"
+                                    @click="toggle({{ $cp['id'] }})"
+                                    style="cursor: pointer;"
+                                    class="list-group-item list-group-item-action py-2.5 px-3"
+                                    :class="isSelected({{ $cp['id'] }}) ? 'bg-primary-subtle border-start border-4 border-primary' : ''"
+                                >
+                                    <div class="d-flex align-items-start align-items-md-center gap-2.5">
+                                        <div @click.stop class="pt-1 pt-md-0 flex-shrink-0">
+                                            <input
+                                                type="checkbox"
+                                                class="form-check-input m-0"
+                                                style="width: 1.25rem; height: 1.25rem;"
+                                                :checked="isSelected({{ $cp['id'] }})"
+                                                @change="toggle({{ $cp['id'] }})"
+                                            >
+                                        </div>
+                                        <div @click.stop class="flex-shrink-0">
+                                            @if (!empty($cp['foto_url']))
+                                                <img
+                                                    src="{{ $cp['foto_url'] }}"
+                                                    alt="{{ $cp['nama'] }}"
+                                                    class="rounded-3 border object-fit-cover"
+                                                    style="width: 44px; height: 44px; cursor: zoom-in;"
+                                                    loading="lazy"
+                                                    decoding="async"
+                                                    wire:click="openImageModal({{ $cp['id'] }})"
+                                                    title="Klik untuk perbesar foto"
                                                 >
-                                            </div>
-                                            <div onclick="event.stopPropagation();" class="flex-shrink-0">
-                                                @if (!empty($cp['foto_url']))
-                                                    <img
-                                                        src="{{ $cp['foto_url'] }}"
-                                                        alt="{{ $cp['nama'] }}"
-                                                        class="rounded-3 border object-fit-cover"
-                                                        style="width: 44px; height: 44px;"
-                                                        loading="lazy"
-                                                        wire:click="openImageModal({{ $cp['id'] }})"
-                                                    >
-                                                @else
-                                                    <div class="bg-light rounded-3 border d-flex align-items-center justify-content-center text-muted" style="width: 44px; height: 44px;">
-                                                        <i class="bi bi-image"></i>
-                                                    </div>
-                                                @endif
-                                            </div>
+                                            @else
+                                                <div class="bg-light rounded-3 border d-flex align-items-center justify-content-center text-muted" style="width: 44px; height: 44px;">
+                                                    <i class="bi bi-image"></i>
+                                                </div>
+                                            @endif
+                                        </div>
+                                        <div class="min-w-0 flex-grow-1 d-md-flex align-items-md-center justify-content-md-between gap-md-3">
                                             <div class="min-w-0 flex-grow-1">
-                                                <div class="fw-bold {{ $checked ? 'text-primary' : 'text-dark' }}" style="font-size: 0.9rem; line-height: 1.3;">
+                                                <div class="fw-bold" :class="isSelected({{ $cp['id'] }}) ? 'text-primary' : 'text-dark'" style="font-size: 0.9rem; line-height: 1.3;">
                                                     {{ $cp['nama'] }}
                                                 </div>
                                                 <div class="d-flex align-items-center flex-wrap gap-1 mt-1">
@@ -709,111 +738,42 @@
                                                         <span class="badge bg-white text-dark border" style="font-size: 0.7rem;">{{ $cp['merek'] }}</span>
                                                     @endif
                                                 </div>
-                                                <div class="d-flex justify-content-between align-items-center mt-2 pt-1 border-top border-light-subtle">
-                                                    <span class="text-muted" style="font-size: 0.74rem;">Satuan: <strong>{{ $cp['satuan'] }}</strong></span>
-                                                    <span class="badge {{ $cp['stok'] <= 0 ? 'bg-danger-subtle text-danger border-danger-subtle' : 'bg-success-subtle text-success border-success-subtle' }} border font-monospace" style="font-size: 0.74rem;">
-                                                        Stok Asal: {{ number_format($cp['stok'], 2, ',', '.') }} {{ $cp['satuan'] }}
-                                                    </span>
-                                                </div>
+                                            </div>
+                                            <div class="d-flex justify-content-between align-items-center gap-2 mt-2 mt-md-0 pt-1 pt-md-0 border-top border-md-0 border-light-subtle flex-shrink-0">
+                                                <span class="badge bg-light text-primary border" style="font-size: 0.72rem;">{{ $cp['satuan'] }}</span>
+                                                <span class="badge {{ $cp['stok'] <= 0 ? 'bg-danger-subtle text-danger border-danger-subtle' : 'bg-success-subtle text-success border-success-subtle' }} border font-monospace" style="font-size: 0.74rem;">
+                                                    Stok Asal: {{ number_format($cp['stok'], 2, ',', '.') }} {{ $cp['satuan'] }}
+                                                </span>
                                             </div>
                                         </div>
                                     </div>
-                                @empty
-                                    <div class="text-center py-5 px-3 text-muted small">
-                                        <i class="bi bi-inbox d-block fs-3 mb-1"></i>
-                                        Tidak ada produk yang cocok dengan pencarian / kategori / merek.
-                                    </div>
-                                @endforelse
-                            </div>
+                                </div>
+                            @empty
+                                <div class="text-center py-5 px-3 text-muted small">
+                                    <i class="bi bi-inbox d-block fs-3 mb-1"></i>
+                                    Tidak ada produk yang cocok dengan pencarian / kategori / merek.
+                                </div>
+                            @endforelse
                         </div>
 
-                        <!-- Desktop & Tablet Product List Table (>= 768px) -->
-                        <div class="table-responsive bg-white d-none d-md-block">
-                            <table class="table table-hover table-sm align-middle mb-0">
-                                <thead class="table-light sticky-top">
-                                    <tr>
-                                        <th style="width: 40px;" class="text-center">#</th>
-                                        <th>Nama Produk & SKU</th>
-                                        <th style="width: 140px;">Kategori</th>
-                                        <th style="width: 120px;">Merek</th>
-                                        <th style="width: 90px;">Satuan</th>
-                                        <th style="width: 150px;" class="text-end pe-3">Stok Gudang Asal</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @forelse ($catalogProducts as $cp)
-                                        @php $checked = in_array($cp['id'], $catalogSelectedProductIds, true); @endphp
-                                        <tr
-                                            wire:click="toggleCatalogProduct({{ $cp['id'] }})"
-                                            style="cursor: pointer;"
-                                            class="{{ $checked ? 'table-primary' : '' }}"
-                                        >
-                                            <td class="text-center" onclick="event.stopPropagation();">
-                                                <input
-                                                    type="checkbox"
-                                                    class="form-check-input"
-                                                    wire:click="toggleCatalogProduct({{ $cp['id'] }})"
-                                                    {{ $checked ? 'checked' : '' }}
-                                                >
-                                            </td>
-                                            <td>
-                                                <div class="d-flex align-items-center gap-2">
-                                                    <div class="position-relative d-inline-block flex-shrink-0" x-data="{ showPreview: false }">
-                                                        @if (!empty($cp['foto_url']))
-                                                            <img src="{{ $cp['foto_url'] }}" alt="{{ $cp['nama'] }}"
-                                                                 class="rounded border object-fit-cover"
-                                                                 style="width: 38px; height: 38px; cursor: pointer;"
-                                                                 loading="lazy"
-                                                                 @mouseenter="showPreview = true"
-                                                                 @mouseleave="showPreview = false"
-                                                                 wire:click.stop="openImageModal({{ $cp['id'] }})">
-                                                            <div x-show="showPreview"
-                                                                 class="position-absolute shadow-lg rounded-3 border bg-white p-1 text-center"
-                                                                 style="bottom: 100%; left: 0; z-index: 1085; min-width: 180px; max-width: 240px; pointer-events: none; margin-bottom: 6px;"
-                                                                 x-cloak>
-                                                                <img src="{{ $cp['foto_url'] }}" alt="{{ $cp['nama'] }}" class="img-fluid rounded" style="max-height: 180px; object-fit: contain;">
-                                                                <div class="small fw-bold text-dark text-truncate mt-1 px-1" style="font-size: 0.72rem;">{{ $cp['nama'] }}</div>
-                                                            </div>
-                                                        @else
-                                                            <div class="bg-light rounded border d-flex align-items-center justify-content-center text-muted" style="width: 38px; height: 38px;" title="Belum ada foto">
-                                                                <i class="bi bi-image" style="font-size: 1rem;"></i>
-                                                            </div>
-                                                        @endif
-                                                    </div>
-                                                    <div>
-                                                        <strong class="text-dark d-block">{{ $cp['nama'] }}</strong>
-                                                        <small class="text-muted font-monospace" style="font-size: 0.72rem;">
-                                                            SKU: {{ $cp['kode_katalog'] }}
-                                                        </small>
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td>
-                                                <span class="badge bg-light text-secondary border">{{ $cp['kategori'] }}</span>
-                                            </td>
-                                            <td>
-                                                <span class="badge bg-white text-dark border">{{ $cp['merek'] }}</span>
-                                            </td>
-                                            <td>
-                                                <span class="badge bg-light text-primary border">{{ $cp['satuan'] }}</span>
-                                            </td>
-                                            <td class="text-end pe-3">
-                                                <span class="badge {{ $cp['stok'] <= 0 ? 'bg-danger-subtle text-danger border-danger-subtle' : 'bg-success-subtle text-success border-success-subtle' }} border font-monospace">
-                                                    {{ number_format($cp['stok'], 2, ',', '.') }} {{ $cp['satuan'] }}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    @empty
-                                        <tr>
-                                            <td colspan="6" class="text-center py-4 text-muted">
-                                                <i class="bi bi-inbox d-block fs-3 mb-1"></i>
-                                                Tidak ada produk yang cocok dengan pencarian / kategori / merek.
-                                            </td>
-                                        </tr>
-                                    @endforelse
-                                </tbody>
-                            </table>
-                        </div>
+                        @if (count($catalogProducts) < $catalogTotalCount)
+                            <div class="p-3 text-center bg-light border-top">
+                                <button
+                                    type="button"
+                                    wire:click="loadMoreCatalog"
+                                    wire:loading.attr="disabled"
+                                    wire:target="loadMoreCatalog"
+                                    class="btn btn-outline-primary btn-sm px-4 rounded-pill fw-semibold bg-white"
+                                >
+                                    <span wire:loading.remove wire:target="loadMoreCatalog">
+                                        <i class="bi bi-arrow-down-circle me-1"></i> Muat 50 Produk Berikutnya (Sisa {{ $catalogTotalCount - count($catalogProducts) }})
+                                    </span>
+                                    <span wire:loading wire:target="loadMoreCatalog">
+                                        <span class="spinner-border spinner-border-sm me-1" role="status"></span>Memuat...
+                                    </span>
+                                </button>
+                            </div>
+                        @endif
                     </div>
 
                     <div class="modal-footer bg-light py-2 px-3 flex-shrink-0 d-flex justify-content-between align-items-center gap-2">
@@ -822,9 +782,16 @@
                             type="button"
                             class="btn btn-primary btn-sm px-3 px-sm-4 fw-semibold flex-fill flex-sm-grow-0"
                             wire:click="addSelectedCatalogProducts"
-                            @disabled(count($catalogSelectedProductIds) === 0)
+                            wire:loading.attr="disabled"
+                            wire:target="addSelectedCatalogProducts"
+                            :disabled="selected.length === 0"
                         >
-                            <i class="bi bi-plus-circle me-1"></i>Tambahkan ({{ count($catalogSelectedProductIds) }}) Produk
+                            <span wire:loading.remove wire:target="addSelectedCatalogProducts">
+                                <i class="bi bi-plus-circle me-1"></i>Tambahkan (<span x-text="selected.length"></span>) Produk
+                            </span>
+                            <span wire:loading wire:target="addSelectedCatalogProducts">
+                                <span class="spinner-border spinner-border-sm me-1" role="status"></span>Menambahkan...
+                            </span>
                         </button>
                     </div>
                 </div>

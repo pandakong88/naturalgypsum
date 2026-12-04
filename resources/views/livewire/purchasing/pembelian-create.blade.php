@@ -723,16 +723,39 @@
         </div>
     </form>
 
-    <!-- Modal Multi-Pilih Katalog -->
+    <!-- Modal Multi-Pilih Katalog (Instan di Tablet via Alpine.js) -->
     @if ($isCatalogModalOpen)
-        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.65); backdrop-filter: blur(4px);" aria-modal="true" role="dialog">
+        <div
+            class="modal fade show d-block"
+            tabindex="-1"
+            style="background-color: rgba(15, 23, 42, 0.55);"
+            aria-modal="true"
+            role="dialog"
+            x-data="{
+                selected: $wire.entangle('catalogSelectedProductIds'),
+                isSelected(id) { return this.selected.includes(Number(id)); },
+                toggle(id) {
+                    const num = Number(id);
+                    const idx = this.selected.indexOf(num);
+                    if (idx > -1) { this.selected.splice(idx, 1); }
+                    else { this.selected.push(num); }
+                },
+                clearAll() {
+                    this.selected = [];
+                    if ($wire.catalogViewTab === 'selected') {
+                        $wire.setCatalogViewTab('all');
+                    }
+                }
+            }"
+        >
             <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
                 <div class="modal-content border-0 shadow-lg">
                     <div class="modal-header bg-primary text-white py-2 py-sm-3 px-3">
-                        <div class="min-w-0">
+                        <div class="min-w-0 d-flex align-items-center gap-2">
                             <h6 class="modal-title fw-bold mb-0 text-truncate">
                                 <i class="bi bi-grid-3x3-gap me-2"></i>Pilih Produk dari Katalog
                             </h6>
+                            <span wire:loading wire:target="catalogSearchQuery,catalogKategoriId,catalogMerekId,catalogStatusStok,setCatalogMerek,setCatalogViewTab,loadMoreCatalog,filterByCurrentSupplierBrands" class="spinner-border spinner-border-sm text-white" role="status"></span>
                         </div>
                         <button type="button" class="btn-close btn-close-white" wire:click="closeCatalogModal"></button>
                     </div>
@@ -745,7 +768,7 @@
                                 <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
                                 <input
                                     type="text"
-                                    wire:model.live.debounce.250ms="catalogSearchQuery"
+                                    wire:model.live.debounce.350ms="catalogSearchQuery"
                                     class="form-control border-start-0"
                                     placeholder="Cari nama motif, ketebalan, panjang, atau SKU..."
                                 >
@@ -859,7 +882,7 @@
                                     class="btn py-1 px-2 px-sm-3 {{ $catalogViewTab === 'selected' ? 'btn-success fw-semibold' : 'btn-outline-success bg-white' }}"
                                     style="font-size: 0.78rem;"
                                 >
-                                    <i class="bi bi-check2-circle me-1"></i>Terpilih ({{ count($catalogSelectedProductIds) }})
+                                    <i class="bi bi-check2-circle me-1"></i>Terpilih (<span x-text="selected.length">{{ count($catalogSelectedProductIds) }}</span>)
                                 </button>
                             </div>
 
@@ -867,11 +890,9 @@
                                 <button type="button" wire:click="selectAllFoundCatalogProducts" class="btn btn-outline-secondary bg-white py-1 px-2" style="font-size: 0.76rem;" title="Centang semua produk hasil filter yang sedang tampil">
                                     <i class="bi bi-check-all me-1"></i>Pilih Semua
                                 </button>
-                                @if (count($catalogSelectedProductIds) > 0)
-                                    <button type="button" wire:click="clearSelectedCatalogProducts" class="btn btn-outline-danger bg-white py-1 px-2" style="font-size: 0.76rem;" title="Hapus semua centang">
-                                        <i class="bi bi-x-circle me-1"></i>Reset
-                                    </button>
-                                @endif
+                                <button type="button" x-show="selected.length > 0" @click="clearAll()" class="btn btn-outline-danger bg-white py-1 px-2" style="font-size: 0.76rem;" title="Hapus semua centang" x-cloak>
+                                    <i class="bi bi-x-circle me-1"></i>Reset
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -881,46 +902,38 @@
                         <div class="list-group list-group-flush">
                             @forelse ($catalogProducts as $prod)
                                 @php
-                                    $isSelected = in_array($prod->id, $catalogSelectedProductIds, true);
                                     $currentStok = (float) ($prod->stok_sum_jumlah ?? 0);
                                     $minStok = (float) $prod->stok_minimum;
                                     $statusStok = \App\Domains\Inventory\Enums\StatusStok::determine($currentStok, $minStok);
                                 @endphp
                                 <div
                                     wire:key="po-create-cat-{{ $prod->id }}"
-                                    wire:click="toggleCatalogProduct({{ $prod->id }})"
-                                    class="list-group-item list-group-item-action py-2.5 px-3 {{ $isSelected ? 'bg-primary-subtle border-start border-4 border-primary' : '' }}"
+                                    @click="toggle({{ $prod->id }})"
+                                    :class="isSelected({{ $prod->id }}) ? 'bg-primary-subtle border-start border-4 border-primary' : ''"
+                                    class="list-group-item list-group-item-action py-2.5 px-3"
                                     style="cursor: pointer;"
                                 >
                                     <div class="d-flex align-items-start gap-2.5">
-                                        <!-- Touch-friendly Checkbox -->
-                                        <div class="pt-1 flex-shrink-0" onclick="event.stopPropagation();">
+                                        <!-- Touch-friendly Checkbox (0ms Client-Side) -->
+                                        <div class="pt-1 flex-shrink-0" @click.stop>
                                             <input
                                                 type="checkbox"
                                                 class="form-check-input m-0"
                                                 style="width: 1.25rem; height: 1.25rem; cursor: pointer;"
-                                                wire:click="toggleCatalogProduct({{ $prod->id }})"
-                                                {{ $isSelected ? 'checked' : '' }}
+                                                :checked="isSelected({{ $prod->id }})"
+                                                @change="toggle({{ $prod->id }})"
                                             >
                                         </div>
 
-                                        <!-- Product Photo Thumbnail -->
-                                        <div class="position-relative flex-shrink-0" x-data="{ showPreview: false }" onclick="event.stopPropagation();">
+                                        <!-- Product Photo Thumbnail (Tap to Lightbox — Lightweight for Tablet) -->
+                                        <div class="flex-shrink-0" @click.stop>
                                             @if ($prod->foto_url)
                                                 <img src="{{ $prod->foto_url }}" alt="{{ $prod->nama }}"
                                                      class="rounded-3 border object-fit-cover"
                                                      style="width: 44px; height: 44px; cursor: pointer;"
                                                      loading="lazy"
-                                                     @mouseenter="showPreview = true"
-                                                     @mouseleave="showPreview = false"
+                                                     decoding="async"
                                                      wire:click="openImageModal({{ $prod->id }})">
-                                                <div x-show="showPreview"
-                                                     class="position-absolute shadow-lg rounded-3 border bg-white p-1 text-center"
-                                                     style="bottom: 100%; left: 0; z-index: 1085; min-width: 180px; max-width: 240px; pointer-events: none; margin-bottom: 6px;"
-                                                     x-cloak>
-                                                    <img src="{{ $prod->foto_url }}" alt="{{ $prod->nama }}" class="img-fluid rounded" style="max-height: 180px; object-fit: contain;">
-                                                    <div class="small fw-bold text-dark text-truncate mt-1 px-1" style="font-size: 0.72rem;">{{ $prod->nama }}</div>
-                                                </div>
                                             @else
                                                 <div class="bg-light rounded-3 border d-flex align-items-center justify-content-center text-muted" style="width: 44px; height: 44px;">
                                                     <i class="bi bi-image" style="font-size: 1.1rem;"></i>
@@ -931,7 +944,7 @@
                                         <!-- Full-Width Product Details (No Truncation on Name!) -->
                                         <div class="min-w-0 flex-grow-1">
                                             <div class="d-flex justify-content-between align-items-start gap-2">
-                                                <div class="fw-bold {{ $isSelected ? 'text-primary' : 'text-dark' }}" style="font-size: 0.9rem; line-height: 1.3;">
+                                                <div class="fw-bold" :class="isSelected({{ $prod->id }}) ? 'text-primary' : 'text-dark'" style="font-size: 0.9rem; line-height: 1.3;">
                                                     {{ $prod->nama }}
                                                 </div>
                                                 <!-- Desktop Price & Stock Inline -->
@@ -1002,9 +1015,15 @@
                                 type="button"
                                 class="btn btn-primary fw-bold flex-fill flex-sm-grow-0"
                                 wire:click="addSelectedCatalogProducts"
-                                {{ count($catalogSelectedProductIds) === 0 ? 'disabled' : '' }}
+                                wire:loading.attr="disabled"
+                                :disabled="selected.length === 0"
                             >
-                                <i class="bi bi-check2-circle me-1"></i>Tambahkan ({{ count($catalogSelectedProductIds) }}) Produk
+                                <span wire:loading.remove wire:target="addSelectedCatalogProducts">
+                                    <i class="bi bi-check2-circle me-1"></i>Tambahkan (<span x-text="selected.length">{{ count($catalogSelectedProductIds) }}</span>) Produk
+                                </span>
+                                <span wire:loading wire:target="addSelectedCatalogProducts">
+                                    <span class="spinner-border spinner-border-sm me-1"></span>Menambahkan...
+                                </span>
                             </button>
                         </div>
                     </div>

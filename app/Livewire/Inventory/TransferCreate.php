@@ -75,6 +75,8 @@ class TransferCreate extends Component
     /** @var array<int, int> */
     public array $catalogSelectedProductIds = [];
 
+    public int $catalogLimit = 50;
+
     // Smart Packaging Helper Modal
     public bool $isPackagingCalcOpen = false;
 
@@ -376,7 +378,28 @@ class TransferCreate extends Component
         $this->catalogKategoriId = null;
         $this->catalogMerekId = null;
         $this->catalogSelectedProductIds = [];
+        $this->catalogLimit = 50;
         $this->isCatalogModalOpen = true;
+    }
+
+    public function loadMoreCatalog(): void
+    {
+        $this->catalogLimit += 50;
+    }
+
+    public function updatedCatalogSearchQuery(): void
+    {
+        $this->catalogLimit = 50;
+    }
+
+    public function updatedCatalogKategoriId(): void
+    {
+        $this->catalogLimit = 50;
+    }
+
+    public function updatedCatalogMerekId(): void
+    {
+        $this->catalogLimit = 50;
     }
 
     public function closeCatalogModal(): void
@@ -384,6 +407,7 @@ class TransferCreate extends Component
         $this->isCatalogModalOpen = false;
         $this->catalogSelectedProductIds = [];
         $this->catalogMerekId = null;
+        $this->catalogLimit = 50;
     }
 
     public function toggleCatalogProduct(int $produkId): void
@@ -422,7 +446,7 @@ class TransferCreate extends Component
             });
         }
 
-        $foundIds = $query->pluck('id')->all();
+        $foundIds = $query->limit(500)->pluck('id')->all();
         $this->catalogSelectedProductIds = array_values(array_unique(array_merge($this->catalogSelectedProductIds, $foundIds)));
     }
 
@@ -680,33 +704,45 @@ class TransferCreate extends Component
         Gate::authorize('create', TransferGudang::class);
 
         $gudangAsalId = $this->gudang_asal_id;
-        $produkQuery = Produk::with(['kategori', 'merek', 'stok' => function ($q) use ($gudangAsalId) {
-            if ($gudangAsalId) {
-                $q->where('gudang_id', $gudangAsalId);
-            }
-        }])->orderBy('nama');
+        if ($this->isCatalogModalOpen) {
+            $selectedItemIds = array_values(array_unique(array_filter(array_map(
+                fn ($item) => (int) ($item['produk_id'] ?? 0),
+                $this->items
+            ))));
+            $allProduks = empty($selectedItemIds)
+                ? collect()
+                : Produk::with(['kategori', 'merek'])->whereIn('id', $selectedItemIds)->get();
+            $select2Products = [];
+        } else {
+            $produkQuery = Produk::with(['kategori', 'merek', 'stok' => function ($q) use ($gudangAsalId) {
+                if ($gudangAsalId) {
+                    $q->where('gudang_id', $gudangAsalId);
+                }
+            }])->orderBy('nama');
 
-        if ($this->onlyAvailableStock && $gudangAsalId) {
-            $produkQuery->whereHas('stok', function ($q) use ($gudangAsalId) {
-                $q->where('gudang_id', $gudangAsalId)->where('jumlah', '>', 0);
-            });
+            if ($this->onlyAvailableStock && $gudangAsalId) {
+                $produkQuery->whereHas('stok', function ($q) use ($gudangAsalId) {
+                    $q->where('gudang_id', $gudangAsalId)->where('jumlah', '>', 0);
+                });
+            }
+
+            $allProduks = $produkQuery->get();
+            $select2Products = $allProduks->map(function ($p) use ($gudangAsalId) {
+                return [
+                    'id' => $p->id,
+                    'nama' => $p->nama,
+                    'kode' => $p->kode_katalog ?? '-',
+                    'kategori' => $p->kategori?->nama_kategori ?? '-',
+                    'merek' => $p->merek?->nama_merek ?? '-',
+                    'satuan' => $p->satuan?->label() ?? 'Unit',
+                    'stok' => $gudangAsalId ? (float) ($p->stok->first()?->jumlah ?? 0) : 0.0,
+                    'foto_url' => $p->foto_url,
+                ];
+            })->toArray();
         }
 
-        $allProduks = $produkQuery->get();
-        $select2Products = $allProduks->map(function ($p) use ($gudangAsalId) {
-            return [
-                'id' => $p->id,
-                'nama' => $p->nama,
-                'kode' => $p->kode_katalog ?? '-',
-                'kategori' => $p->kategori?->nama_kategori ?? '-',
-                'merek' => $p->merek?->nama_merek ?? '-',
-                'satuan' => $p->satuan?->label() ?? 'Unit',
-                'stok' => $gudangAsalId ? (float) ($p->stok->first()?->jumlah ?? 0) : 0.0,
-                'foto_url' => $p->foto_url,
-            ];
-        })->toArray();
-
         $catalogProducts = [];
+        $catalogTotalCount = 0;
         if ($this->isCatalogModalOpen) {
             $catQuery = Produk::with(['kategori', 'merek', 'stok' => function ($q) use ($gudangAsalId) {
                 if ($gudangAsalId) {
@@ -740,7 +776,8 @@ class TransferCreate extends Component
                 });
             }
 
-            $catalogProducts = $catQuery->orderBy('nama')->get()->map(function ($p) use ($gudangAsalId) {
+            $catalogTotalCount = (clone $catQuery)->count();
+            $catalogProducts = $catQuery->orderBy('nama')->take($this->catalogLimit)->get()->map(function ($p) use ($gudangAsalId) {
                 return [
                     'id' => $p->id,
                     'nama' => $p->nama,
@@ -760,8 +797,9 @@ class TransferCreate extends Component
             'select2Products' => $select2Products,
             'kategoris' => Kategori::orderBy('nama_kategori')->get(),
             'rootKategoris' => Kategori::root()->with('children')->orderBy('nama_kategori')->get(),
-            'mereks' => Merek::orderBy('nama_merek')->get(),
+            'mereks' => Merek::whereHas('produks')->orderBy('nama_merek')->get(),
             'catalogProducts' => $catalogProducts,
+            'catalogTotalCount' => $catalogTotalCount,
             'quickSearchResults' => $this->quickSearchResults,
         ]);
     }

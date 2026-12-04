@@ -1,4 +1,17 @@
-<div>
+<div
+    x-data="{
+        viewMode: (function () { try { return localStorage.getItem('produkViewMode') || 'table'; } catch (e) { return 'table'; } })(),
+        hideHpp: (function () { try { return localStorage.getItem('produkHideHpp') === 'true'; } catch (e) { return false; } })(),
+        setViewMode(mode) {
+            this.viewMode = mode;
+            try { localStorage.setItem('produkViewMode', mode); } catch (e) {}
+        },
+        toggleHideHpp() {
+            this.hideHpp = !this.hideHpp;
+            try { localStorage.setItem('produkHideHpp', this.hideHpp ? 'true' : 'false'); } catch (e) {}
+        }
+    }"
+>
     <!-- Page Header -->
     <div class="d-flex justify-content-between align-items-start align-items-md-center mb-3 mb-md-4 flex-column flex-md-row gap-2">
         <div>
@@ -156,15 +169,54 @@
             </li>
         </ul>
 
-        <div class="d-flex align-items-center gap-2 ms-auto">
-            <span class="small text-muted">Tampilkan:</span>
-            <select wire:model.live="perPage" class="form-select form-select-sm" style="width: 85px;">
-                <option value="10">10</option>
-                <option value="25">25</option>
-                <option value="50">50</option>
-                <option value="100">100</option>
-            </select>
-            <span class="small text-muted">baris</span>
+        <div class="d-flex align-items-center gap-2 ms-auto flex-wrap">
+            <!-- View Mode Switcher (Tabel vs Grid Katalog) -->
+            <div class="btn-group btn-group-sm shadow-xs" role="group" aria-label="Mode Tampilan Produk">
+                <button
+                    type="button"
+                    @click="setViewMode('table')"
+                    class="btn d-inline-flex align-items-center gap-1"
+                    :class="viewMode === 'table' ? 'btn-primary fw-semibold' : 'btn-outline-secondary bg-white'"
+                    title="Tampilan Tabel / Daftar"
+                >
+                    <i class="bi bi-list-ul"></i>
+                    <span>Tabel</span>
+                </button>
+                <button
+                    type="button"
+                    @click="setViewMode('grid')"
+                    class="btn d-inline-flex align-items-center gap-1"
+                    :class="viewMode === 'grid' ? 'btn-primary fw-semibold' : 'btn-outline-secondary bg-white'"
+                    title="Tampilan Grid Katalog ala Marketplace"
+                >
+                    <i class="bi bi-grid-fill"></i>
+                    <span>Grid</span>
+                </button>
+            </div>
+
+            @can('view_purchase_prices')
+                <!-- Quick Hide HPP Toggle (Mode Katalog Pelanggan) -->
+                <button
+                    type="button"
+                    @click="toggleHideHpp()"
+                    class="btn btn-sm d-inline-flex align-items-center gap-1"
+                    :class="hideHpp ? 'btn-warning text-dark fw-semibold' : 'btn-outline-secondary bg-white'"
+                    :title="hideHpp ? 'Harga Modal (HPP) sedang disembunyikan — klik untuk tampilkan kembali' : 'Sembunyikan Harga Modal (HPP) saat menunjukkan katalog ke pelanggan'"
+                >
+                    <i class="bi" :class="hideHpp ? 'bi-eye-slash-fill' : 'bi-eye'"></i>
+                    <span x-text="hideHpp ? 'HPP Tersembunyi' : 'HPP'"></span>
+                </button>
+            @endcan
+
+            <div class="d-flex align-items-center gap-1.5">
+                <span class="small text-muted d-none d-sm-inline">Tampilkan:</span>
+                <select wire:model.live="perPage" class="form-select form-select-sm" style="width: 78px;">
+                    <option value="10">10</option>
+                    <option value="25">25</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                </select>
+            </div>
         </div>
     </div>
 
@@ -282,9 +334,13 @@
         </div>
     </div>
 
-    <!-- Data Table (Desktop & Tablet) & Card List (Mobile) -->
+    <!-- Data Container: 2 Modes (Table/List & Marketplace Grid) -->
     <div class="card border-0 shadow-sm">
         <div class="card-body p-0">
+            <!-- ========================================================= -->
+            <!-- MODE 1: LIST / TABLE VIEW                                 -->
+            <!-- ========================================================= -->
+            <div x-show="viewMode === 'table'">
             <!-- Mobile Card List View (< 768px) -->
             <div class="d-md-none">
                 <!-- Mobile Quick Sort Bar -->
@@ -432,7 +488,7 @@
                                 </div>
                                 <div class="text-end">
                                     @can('view_purchase_prices')
-                                        <div class="text-muted font-monospace" style="font-size: 0.72rem;">
+                                        <div x-show="!hideHpp" class="text-muted font-monospace" style="font-size: 0.72rem;">
                                             HPP: Rp {{ number_format($produk->harga_beli, 0, ',', '.') }}
                                         </div>
                                     @endcan
@@ -643,9 +699,9 @@
                                         Rp {{ number_format($produk->harga_jual, 0, ',', '.') }}
                                     </div>
                                     @can('view_purchase_prices')
-                                        <small class="d-block text-muted font-monospace" style="font-size: 0.74rem;">
+                                        <div x-show="!hideHpp" class="text-muted font-monospace" style="font-size: 0.74rem;">
                                             Beli: Rp {{ number_format($produk->harga_beli, 0, ',', '.') }}
-                                        </small>
+                                        </div>
                                     @endcan
                                 </td>
                                 <td class="text-end pe-3 text-nowrap">
@@ -695,6 +751,243 @@
                     </tbody>
                 </table>
             </div>
+            </div><!-- /End Mode 1: Table/List -->
+
+            <!-- ========================================================= -->
+            <!-- MODE 2: MARKETPLACE CATALOG GRID VIEW                     -->
+            <!-- ========================================================= -->
+            <div x-show="viewMode === 'grid'" x-cloak class="bg-light-subtle">
+                <!-- Grid Sort & Info Bar -->
+                <div class="d-flex align-items-center justify-content-between px-3 py-2.5 bg-white border-bottom flex-wrap gap-2 small">
+                    <div class="text-muted">
+                        Menampilkan <strong class="text-dark">{{ $produks->count() }}</strong> dari <strong class="text-dark">{{ number_format($produks->total(), 0, ',', '.') }}</strong> produk
+                    </div>
+                    <div class="d-flex align-items-center gap-1 flex-wrap">
+                        <span class="text-muted fw-semibold me-1"><i class="bi bi-sort-down me-1"></i>Urutkan:</span>
+                        <button type="button" wire:click="sortBy('nama')" class="btn btn-sm py-0.5 px-2 {{ $sortField === 'nama' ? 'btn-primary' : 'btn-outline-secondary' }}" style="font-size: 0.75rem;">
+                            Nama
+                            @if ($sortField === 'nama')
+                                <i class="bi bi-arrow-{{ $sortDirection === 'asc' ? 'up' : 'down' }}"></i>
+                            @endif
+                        </button>
+                        <button type="button" wire:click="sortBy('kode_katalog')" class="btn btn-sm py-0.5 px-2 {{ $sortField === 'kode_katalog' ? 'btn-primary' : 'btn-outline-secondary' }}" style="font-size: 0.75rem;">
+                            Kode
+                            @if ($sortField === 'kode_katalog')
+                                <i class="bi bi-arrow-{{ $sortDirection === 'asc' ? 'up' : 'down' }}"></i>
+                            @endif
+                        </button>
+                        <button type="button" wire:click="sortBy('stok_total')" class="btn btn-sm py-0.5 px-2 {{ $sortField === 'stok_total' ? 'btn-primary' : 'btn-outline-secondary' }}" style="font-size: 0.75rem;">
+                            Stok
+                            @if ($sortField === 'stok_total')
+                                <i class="bi bi-arrow-{{ $sortDirection === 'asc' ? 'up' : 'down' }}"></i>
+                            @endif
+                        </button>
+                        <button type="button" wire:click="sortBy('harga_jual')" class="btn btn-sm py-0.5 px-2 {{ $sortField === 'harga_jual' ? 'btn-primary' : 'btn-outline-secondary' }}" style="font-size: 0.75rem;">
+                            Harga
+                            @if ($sortField === 'harga_jual')
+                                <i class="bi bi-arrow-{{ $sortDirection === 'asc' ? 'up' : 'down' }}"></i>
+                            @endif
+                        </button>
+                    </div>
+                </div>
+
+                @if ($produks->isEmpty())
+                    <div class="text-center py-5 px-3">
+                        <div class="text-muted">
+                            <i class="bi bi-box-seam display-4 d-block mb-2 text-secondary"></i>
+                            <p class="mb-0">Tidak ada data produk yang sesuai filter.</p>
+                        </div>
+                    </div>
+                @else
+                    <div class="p-2.5 p-md-3">
+                        <div class="row g-2.5 g-md-3 row-cols-2 row-cols-md-3 row-cols-lg-4 row-cols-xxl-5">
+                            @foreach ($produks as $produk)
+                                @php
+                                    $stokTotal = (float) ($produk->stok_sum_jumlah ?? 0);
+                                    $isKritis = $stokTotal <= (float) $produk->stok_minimum;
+                                    $konv = $produk->getKonversiFisik($stokTotal);
+                                @endphp
+                                <div class="col" wire:key="prod-grid-{{ $produk->id }}">
+                                    <div class="card product-grid-card border shadow-sm h-100 d-flex flex-column bg-white">
+                                        <!-- Product Visual Thumbnail (4:3 Ratio) -->
+                                        <div
+                                            class="product-grid-thumb border-bottom"
+                                            @if ($produk->foto)
+                                                role="button"
+                                                style="cursor: pointer;"
+                                                title="Klik untuk memperbesar foto {{ $produk->nama }}"
+                                                @click="$dispatch('open-image-lightbox', {
+                                                    url: {{ \Illuminate\Support\Js::from($produk->foto_url) }},
+                                                    nama: {{ \Illuminate\Support\Js::from($produk->nama) }},
+                                                    kode: {{ \Illuminate\Support\Js::from($produk->kode_katalog) }},
+                                                    kategori: {{ \Illuminate\Support\Js::from($produk->kategori?->nama_kategori) }},
+                                                    ukuran: {{ \Illuminate\Support\Js::from($produk->ukuran) }},
+                                                    harga: {{ \Illuminate\Support\Js::from('Rp ' . number_format((float) $produk->harga_jual, 0, ',', '.')) }},
+                                                    satuan: {{ \Illuminate\Support\Js::from($produk->satuan?->label()) }},
+                                                    detailUrl: {{ \Illuminate\Support\Js::from(route('master.produk.show', $produk->id)) }}
+                                                })"
+                                            @endif
+                                        >
+                                            @if ($produk->foto)
+                                                <img src="{{ $produk->foto_url }}" alt="{{ $produk->nama }}" loading="lazy">
+                                            @else
+                                                <div class="w-100 h-100 d-flex flex-column align-items-center justify-content-center text-secondary bg-light">
+                                                    <i class="bi bi-image fs-2 opacity-50 mb-1"></i>
+                                                    <span style="font-size: 0.7rem;" class="text-muted">Belum ada foto</span>
+                                                </div>
+                                            @endif
+
+                                            <!-- Top-Left Floating Stock Badge -->
+                                            <div class="position-absolute top-0 start-0 m-2">
+                                                <span class="badge shadow-sm font-monospace {{ $isKritis ? 'bg-danger text-white' : 'bg-white text-dark border' }}" style="font-size: 0.7rem;">
+                                                    @if ($isKritis)
+                                                        <i class="bi bi-exclamation-triangle-fill me-0.5"></i>
+                                                    @else
+                                                        <i class="bi bi-circle-fill text-success me-1" style="font-size: 0.45rem; vertical-align: middle;"></i>
+                                                    @endif
+                                                    {{ number_format($stokTotal, $stokTotal == floor($stokTotal) ? 0 : 2, ',', '.') }} {{ $produk->satuan->value }}
+                                                </span>
+                                            </div>
+
+                                            <!-- Top-Right Floating Status / Zoom Badge -->
+                                            <div class="position-absolute top-0 end-0 m-2 d-flex gap-1">
+                                                @if ($produk->trashed())
+                                                    <span class="badge bg-danger shadow-sm" style="font-size: 0.68rem;">Nonaktif</span>
+                                                @elseif ($produk->foto)
+                                                    <span class="badge bg-dark bg-opacity-75 text-white shadow-sm px-1.5 py-1" style="font-size: 0.7rem;">
+                                                        <i class="bi bi-zoom-in"></i>
+                                                    </span>
+                                                @endif
+                                            </div>
+                                        </div>
+
+                                        <!-- Card Body -->
+                                        <div class="card-body p-2.5 p-sm-3 d-flex flex-column flex-grow-1">
+                                            <!-- Category & Brand -->
+                                            <div class="d-flex align-items-center gap-1 flex-wrap mb-1.5">
+                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle text-truncate" style="font-size: 0.66rem; max-width: 100%;">
+                                                    {{ $produk->kategori->nama_kategori }}
+                                                </span>
+                                                @if ($produk->merek)
+                                                    <span class="badge bg-secondary-subtle text-secondary border text-truncate" style="font-size: 0.66rem; max-width: 100%;">
+                                                        {{ $produk->merek->nama_merek }}
+                                                    </span>
+                                                @endif
+                                            </div>
+
+                                            <!-- Product Title (Clamped 2 Lines for Even Height) -->
+                                            <a
+                                                href="{{ route('master.produk.show', $produk->id) }}"
+                                                class="product-grid-title fw-bold text-dark text-decoration-none mb-1"
+                                                style="font-size: 0.85rem;"
+                                                title="{{ $produk->nama }}"
+                                            >
+                                                {{ $produk->nama }}
+                                            </a>
+
+                                            <!-- SKU & Spec Line -->
+                                            <div class="d-flex align-items-center justify-content-between gap-1 text-muted mb-2" style="font-size: 0.7rem;">
+                                                <span class="font-monospace text-truncate">{{ $produk->kode_katalog }}</span>
+                                                @if ($produk->panjang_meter)
+                                                    <span class="badge bg-light text-primary border flex-shrink-0" style="font-size: 0.65rem;">
+                                                        {{ number_format($produk->panjang_meter, 1, ',', '.') }}m
+                                                    </span>
+                                                @endif
+                                            </div>
+
+                                            @if ($produk->ukuran)
+                                                <div class="text-muted text-truncate mb-2" style="font-size: 0.7rem;" title="{{ $produk->ukuran }}">
+                                                    <i class="bi bi-aspect-ratio me-1"></i>{{ $produk->ukuran }}
+                                                </div>
+                                            @endif
+
+                                            <!-- Price & Pack Footer Block (Anchored to Bottom) -->
+                                            <div class="mt-auto pt-2 border-top">
+                                                <div class="d-flex align-items-baseline justify-content-between gap-1 flex-wrap">
+                                                    <span class="fw-bold font-monospace text-primary" style="font-size: 0.95rem;">
+                                                        Rp {{ number_format($produk->harga_jual, 0, ',', '.') }}
+                                                    </span>
+                                                    <span class="text-muted" style="font-size: 0.7rem;">/{{ $produk->satuan->value }}</span>
+                                                </div>
+
+                                                @can('view_purchase_prices')
+                                                    <div x-show="!hideHpp" class="text-muted font-monospace mt-0.5" style="font-size: 0.7rem;">
+                                                        HPP: Rp {{ number_format($produk->harga_beli, 0, ',', '.') }}
+                                                    </div>
+                                                @endcan
+
+                                                @if ($stokTotal > 0 && $konv['has_conversion'])
+                                                    <div class="text-secondary text-truncate mt-0.5" style="font-size: 0.68rem;" title="{{ $konv['badge_text'] }}">
+                                                        <i class="bi bi-box-seam me-1"></i>{{ $konv['badge_text'] }}
+                                                    </div>
+                                                @elseif ($produk->isi_per_kemasan)
+                                                    <div class="text-muted text-truncate mt-0.5" style="font-size: 0.68rem;">
+                                                        {{ $produk->kemasan ?: 'Dus' }}: {{ number_format($produk->isi_per_kemasan, 0, ',', '.') }}
+                                                    </div>
+                                                @endif
+                                            </div>
+                                        </div>
+
+                                        <!-- Compact Action Footer -->
+                                        <div class="card-footer bg-white border-top p-2 d-flex align-items-center gap-1">
+                                            @if ($produk->trashed())
+                                                @can('restore', $produk)
+                                                    <button wire:click="restore({{ $produk->id }})" class="btn btn-sm btn-outline-success w-100 py-1" style="font-size: 0.76rem;">
+                                                        <i class="bi bi-arrow-counterclockwise me-1"></i>Pulihkan
+                                                    </button>
+                                                @endcan
+                                            @else
+                                                <a href="{{ route('master.produk.show', $produk->id) }}" class="btn btn-sm btn-outline-secondary flex-fill py-1" style="font-size: 0.75rem;" title="Detail Produk">
+                                                    <i class="bi bi-eye me-1"></i>Detail
+                                                </a>
+                                                @can('update', $produk)
+                                                    <button type="button" wire:click="openEditModal({{ $produk->id }})" class="btn btn-sm btn-outline-primary py-1 px-2" style="font-size: 0.75rem;" title="Edit Produk">
+                                                        <i class="bi bi-pencil"></i>
+                                                    </button>
+                                                @endcan
+                                                <div class="dropup">
+                                                    <button
+                                                        type="button"
+                                                        class="btn btn-sm btn-outline-secondary py-1 px-1.5"
+                                                        data-bs-toggle="dropdown"
+                                                        aria-expanded="false"
+                                                        style="font-size: 0.75rem;"
+                                                        title="Aksi Lainnya"
+                                                    >
+                                                        <i class="bi bi-three-dots-vertical"></i>
+                                                    </button>
+                                                    <ul class="dropdown-menu dropdown-menu-end shadow small" style="z-index: 1050;">
+                                                        <li>
+                                                            <button type="button" wire:click="openBarcodeModal({{ $produk->id }})" class="dropdown-item d-flex align-items-center gap-2">
+                                                                <i class="bi bi-upc-scan text-dark"></i>Cetak Label &amp; Barcode
+                                                            </button>
+                                                        </li>
+                                                        @can('create', App\Domains\Catalog\Models\Produk::class)
+                                                            <li>
+                                                                <button type="button" wire:click="duplicate({{ $produk->id }})" class="dropdown-item d-flex align-items-center gap-2">
+                                                                    <i class="bi bi-copy text-info"></i>Duplikat Produk
+                                                                </button>
+                                                            </li>
+                                                        @endcan
+                                                        @can('delete', $produk)
+                                                            <li><hr class="dropdown-divider"></li>
+                                                            <li>
+                                                                <button type="button" wire:click="confirmDelete({{ $produk->id }})" class="dropdown-item text-danger d-flex align-items-center gap-2">
+                                                                    <i class="bi bi-trash"></i>Nonaktifkan
+                                                                </button>
+                                                            </li>
+                                                        @endcan
+                                                    </ul>
+                                                </div>
+                                            @endif
+                                        </div>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+            </div><!-- /End Mode 2: Marketplace Grid -->
         </div>
         @if ($produks->hasPages())
             <div class="card-footer bg-white py-3">

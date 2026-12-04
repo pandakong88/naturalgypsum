@@ -1106,13 +1106,19 @@ class PembelianEdit extends Component
                 ->get();
         }
 
+        // Only load full products list if there is an empty row dropdown AND catalog modal is closed
+        $hasEmptyItemRow = collect($this->items)->contains(fn ($row) => empty($row['produk_id']));
+        $produksForView = ($hasEmptyItemRow && ! $this->isCatalogModalOpen)
+            ? Produk::whereNull('deleted_at')->with(['kategori', 'merek'])->orderBy('nama')->get()
+            : collect();
+
         return view('livewire.purchasing.pembelian-edit', [
             'suppliers' => Supplier::whereNull('deleted_at')->orderBy('nama_supplier')->get(),
             'gudangs' => Gudang::whereNull('deleted_at')->orderBy('nama_gudang')->get(),
             'kategoris' => Kategori::whereNull('deleted_at')->orderBy('nama_kategori')->get(),
             'rootKategoris' => Kategori::root()->with('children')->whereNull('deleted_at')->orderBy('nama_kategori')->get(),
-            'mereks' => Merek::whereNull('deleted_at')->orderBy('nama_merek')->get(),
-            'produks' => Produk::whereNull('deleted_at')->with(['kategori', 'merek'])->orderBy('nama')->get(),
+            'mereks' => Merek::whereNull('deleted_at')->whereHas('produks')->orderBy('nama_merek')->get(),
+            'produks' => $produksForView,
             'quickResults' => $quickResults,
             'catalogProducts' => $catalogProducts,
             'catalogTotalCount' => $catalogTotalCount,
