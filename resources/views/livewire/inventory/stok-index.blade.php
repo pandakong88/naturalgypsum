@@ -366,7 +366,16 @@
                                 @if ($produk->foto)
                                     <div
                                         role="button"
-                                        wire:click="openImageModal({{ $produkId }})"
+                                        @click="$dispatch('open-image-lightbox', {
+                                            url: {{ \Illuminate\Support\Js::from($produk->foto_url ?? asset('storage/' . $produk->foto)) }},
+                                            nama: {{ \Illuminate\Support\Js::from($produk->nama) }},
+                                            kode: {{ \Illuminate\Support\Js::from($produk->kode_katalog) }},
+                                            kategori: {{ \Illuminate\Support\Js::from($produk->kategori?->nama_kategori) }},
+                                            ukuran: {{ \Illuminate\Support\Js::from($produk->ukuran) }},
+                                            harga: {{ \Illuminate\Support\Js::from('Rp ' . number_format((float) $produk->harga_jual, 0, ',', '.')) }},
+                                            satuan: {{ \Illuminate\Support\Js::from($produk->satuan?->label()) }},
+                                            detailUrl: {{ \Illuminate\Support\Js::from(route('master.produk.show', ['id' => $produkId, 'from' => 'stok'])) }}
+                                        })"
                                         class="position-relative overflow-hidden rounded border flex-shrink-0"
                                         style="width: 48px; height: 48px; cursor: pointer;"
                                     >
@@ -486,17 +495,17 @@
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
                         <tr>
-                            <th class="ps-4" style="width: 50px;">No</th>
-                            <th>Produk</th>
-                            <th>Kategori &amp; Merek</th>
-                            <th>Gudang</th>
-                            <th class="text-end">Stok Fisik</th>
-                            <th class="text-end">Stok Min</th>
-                            <th class="text-center">Status</th>
+                            <th class="ps-3" style="width: 44px;">No</th>
+                            <th style="min-width: 250px;">Produk</th>
+                            <th style="min-width: 140px;">Kategori &amp; Merek</th>
+                            <th style="min-width: 130px;">Gudang</th>
+                            <th class="text-end text-nowrap" style="min-width: 120px;">Stok Fisik</th>
+                            <th class="text-end text-nowrap" style="min-width: 90px;">Stok Min</th>
+                            <th class="text-center text-nowrap">Status</th>
                             @if ($canViewPurchasePrices)
-                                <th class="text-end">Estimasi Nilai</th>
+                                <th class="text-end text-nowrap" style="min-width: 130px;">Estimasi Nilai</th>
                             @endif
-                            <th class="text-end pe-4 d-print-none" style="width: 150px;">Aksi</th>
+                            <th class="text-end pe-3 d-print-none text-nowrap" style="width: 145px;">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -515,15 +524,24 @@
                                 $produkId = $produk->id;
                             @endphp
                             <tr class="{{ $rowClass }}">
-                                <td class="ps-4 text-muted">{{ $stoks->firstItem() + $index }}</td>
+                                <td class="ps-3 text-muted small">{{ $stoks->firstItem() + $index }}</td>
                                 <td>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <!-- Thumbnail Foto Produk (Klik untuk melihat detail / lightbox) -->
+                                    <div class="d-flex align-items-start gap-2">
+                                        <!-- Thumbnail Foto Produk (Instant Alpine Lightbox — Zero Delay) -->
                                         @if ($produk->foto)
                                             <div
                                                 role="button"
-                                                wire:click="openImageModal({{ $produkId }})"
-                                                class="position-relative overflow-hidden rounded border flex-shrink-0"
+                                                @click="$dispatch('open-image-lightbox', {
+                                                    url: {{ \Illuminate\Support\Js::from($produk->foto_url ?? asset('storage/' . $produk->foto)) }},
+                                                    nama: {{ \Illuminate\Support\Js::from($produk->nama) }},
+                                                    kode: {{ \Illuminate\Support\Js::from($produk->kode_katalog) }},
+                                                    kategori: {{ \Illuminate\Support\Js::from($produk->kategori?->nama_kategori) }},
+                                                    ukuran: {{ \Illuminate\Support\Js::from($produk->ukuran) }},
+                                                    harga: {{ \Illuminate\Support\Js::from('Rp ' . number_format((float) $produk->harga_jual, 0, ',', '.')) }},
+                                                    satuan: {{ \Illuminate\Support\Js::from($produk->satuan?->label()) }},
+                                                    detailUrl: {{ \Illuminate\Support\Js::from(route('master.produk.show', ['id' => $produkId, 'from' => 'stok'])) }}
+                                                })"
+                                                class="position-relative overflow-hidden rounded border flex-shrink-0 mt-0.5"
                                                 style="width: 42px; height: 42px; cursor: pointer;"
                                                 title="Klik untuk memperbesar foto {{ $produk->nama }}"
                                             >

@@ -331,7 +331,16 @@
                                 @if ($produk->foto)
                                     <div
                                         role="button"
-                                        wire:click="openImageModal({{ $produk->id }})"
+                                        @click="$dispatch('open-image-lightbox', {
+                                            url: {{ \Illuminate\Support\Js::from($produk->foto_url) }},
+                                            nama: {{ \Illuminate\Support\Js::from($produk->nama) }},
+                                            kode: {{ \Illuminate\Support\Js::from($produk->kode_katalog) }},
+                                            kategori: {{ \Illuminate\Support\Js::from($produk->kategori?->nama_kategori) }},
+                                            ukuran: {{ \Illuminate\Support\Js::from($produk->ukuran) }},
+                                            harga: {{ \Illuminate\Support\Js::from('Rp ' . number_format((float) $produk->harga_jual, 0, ',', '.')) }},
+                                            satuan: {{ \Illuminate\Support\Js::from($produk->satuan?->label()) }},
+                                            detailUrl: {{ \Illuminate\Support\Js::from(route('master.produk.show', $produk->id)) }}
+                                        })"
                                         class="position-relative overflow-hidden rounded border flex-shrink-0"
                                         style="width: 48px; height: 48px; cursor: pointer;"
                                         title="Klik untuk memperbesar foto {{ $produk->nama }}"
@@ -478,62 +487,77 @@
                 </div>
             </div>
 
-            <!-- Desktop & Tablet Table View (>= 768px) -->
+            <!-- Desktop & Tablet Table View (>= 768px — Clean 6-Column Layout) -->
             <div class="table-responsive d-none d-md-block">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
                         <tr>
-                            <th class="ps-4" style="width: 50px;">No</th>
-                            <th role="button" wire:click="sortBy('kode_katalog')">
-                                Kode Katalog
-                                @if ($sortField === 'kode_katalog')
-                                    <i class="bi bi-arrow-{{ $sortDirection === 'asc' ? 'up' : 'down' }} text-primary"></i>
-                                @endif
+                            <th class="ps-3" style="width: 44px;">No</th>
+                            <th style="min-width: 260px;">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span role="button" wire:click="sortBy('nama')" class="user-select-none">
+                                        Produk &amp; Spesifikasi
+                                        @if ($sortField === 'nama')
+                                            <i class="bi bi-arrow-{{ $sortDirection === 'asc' ? 'up' : 'down' }} text-primary"></i>
+                                        @endif
+                                    </span>
+                                    <button
+                                        type="button"
+                                        wire:click="sortBy('kode_katalog')"
+                                        class="btn btn-link btn-sm p-0 text-decoration-none text-muted fw-normal"
+                                        style="font-size: 0.72rem;"
+                                        title="Urutkan berdasarkan Kode Katalog"
+                                    >
+                                        (Kode
+                                        @if ($sortField === 'kode_katalog')
+                                            <i class="bi bi-arrow-{{ $sortDirection === 'asc' ? 'up' : 'down' }} text-primary"></i>
+                                        @endif
+                                        )
+                                    </button>
+                                </div>
                             </th>
-                            <th role="button" wire:click="sortBy('nama')">
-                                Nama Produk
-                                @if ($sortField === 'nama')
-                                    <i class="bi bi-arrow-{{ $sortDirection === 'asc' ? 'up' : 'down' }} text-primary"></i>
-                                @endif
-                            </th>
-                            <th>Kategori & Merek</th>
-                            <th>Satuan</th>
-                            <th class="text-end" role="button" wire:click="sortBy('stok_total')">
-                                Total Stok
+                            <th style="min-width: 145px;">Kategori &amp; Merek</th>
+                            <th class="text-end text-nowrap" style="min-width: 135px;" role="button" wire:click="sortBy('stok_total')">
+                                Stok &amp; Satuan
                                 @if ($sortField === 'stok_total')
                                     <i class="bi bi-arrow-{{ $sortDirection === 'asc' ? 'up' : 'down' }} text-primary"></i>
                                 @endif
                             </th>
-                            @can('view_purchase_prices')
-                                <th class="text-end">Harga Beli</th>
-                            @endcan
-                            <th class="text-end" role="button" wire:click="sortBy('harga_jual')">
-                                Harga Jual
+                            <th class="text-end text-nowrap" style="min-width: 145px;" role="button" wire:click="sortBy('harga_jual')">
+                                Harga
                                 @if ($sortField === 'harga_jual')
                                     <i class="bi bi-arrow-{{ $sortDirection === 'asc' ? 'up' : 'down' }} text-primary"></i>
                                 @endif
                             </th>
-                            <th>Status</th>
-                            <th class="text-end pe-4" style="width: 190px;">Aksi</th>
+                            <th class="text-end pe-3 text-nowrap" style="width: 165px;">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse ($produks as $index => $produk)
-                            <tr>
-                                <td class="ps-4 text-muted">{{ $produks->firstItem() + $index }}</td>
+                            @php
+                                $stokTotal = (float) ($produk->stok_sum_jumlah ?? 0);
+                                $isKritis = $stokTotal <= (float) $produk->stok_minimum;
+                                $konv = $produk->getKonversiFisik($stokTotal);
+                            @endphp
+                            <tr wire:key="prod-row-{{ $produk->id }}">
+                                <td class="ps-3 text-muted small">{{ $produks->firstItem() + $index }}</td>
                                 <td>
-                                    <span class="badge bg-light text-dark border font-monospace fw-semibold">
-                                        {{ $produk->kode_katalog }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <div class="d-flex align-items-center gap-2">
+                                    <div class="d-flex align-items-start gap-2.5">
                                         @if ($produk->foto)
                                             <div
                                                 role="button"
-                                                wire:click="openImageModal({{ $produk->id }})"
-                                                class="position-relative overflow-hidden rounded border flex-shrink-0"
-                                                style="width: 42px; height: 42px; cursor: pointer;"
+                                                @click="$dispatch('open-image-lightbox', {
+                                                    url: {{ \Illuminate\Support\Js::from($produk->foto_url) }},
+                                                    nama: {{ \Illuminate\Support\Js::from($produk->nama) }},
+                                                    kode: {{ \Illuminate\Support\Js::from($produk->kode_katalog) }},
+                                                    kategori: {{ \Illuminate\Support\Js::from($produk->kategori?->nama_kategori) }},
+                                                    ukuran: {{ \Illuminate\Support\Js::from($produk->ukuran) }},
+                                                    harga: {{ \Illuminate\Support\Js::from('Rp ' . number_format((float) $produk->harga_jual, 0, ',', '.')) }},
+                                                    satuan: {{ \Illuminate\Support\Js::from($produk->satuan?->label()) }},
+                                                    detailUrl: {{ \Illuminate\Support\Js::from(route('master.produk.show', $produk->id)) }}
+                                                })"
+                                                class="position-relative overflow-hidden rounded border flex-shrink-0 mt-0.5"
+                                                style="width: 44px; height: 44px; cursor: pointer;"
                                                 title="Klik untuk memperbesar foto {{ $produk->nama }}"
                                             >
                                                 <img src="{{ $produk->foto_url }}" alt="{{ $produk->nama }}" class="w-100 h-100 object-fit-cover" loading="lazy">
@@ -545,88 +569,86 @@
                                                 </div>
                                             </div>
                                         @else
-                                            <div class="bg-light rounded border d-flex align-items-center justify-content-center text-secondary flex-shrink-0" style="width: 42px; height: 42px;" title="Belum ada foto produk">
+                                            <div class="bg-light rounded border d-flex align-items-center justify-content-center text-secondary flex-shrink-0 mt-0.5" style="width: 44px; height: 44px;" title="Belum ada foto produk">
                                                 <i class="bi bi-image text-muted"></i>
                                             </div>
                                         @endif
-                                        <div>
-                                            <a href="{{ route('master.produk.show', $produk->id) }}" class="fw-semibold text-decoration-none text-primary">
+                                        <div class="min-w-0">
+                                            <a href="{{ route('master.produk.show', $produk->id) }}" class="fw-semibold text-decoration-none text-primary d-block" style="line-height: 1.3;">
                                                 {{ $produk->nama }}
                                             </a>
+                                            <div class="d-flex align-items-center flex-wrap gap-1.5 mt-1">
+                                                <span class="badge bg-light text-dark border font-monospace fw-semibold" style="font-size: 0.7rem;">
+                                                    {{ $produk->kode_katalog }}
+                                                </span>
+                                                @if ($produk->trashed())
+                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.68rem;">Nonaktif</span>
+                                                @else
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.68rem;">Aktif</span>
+                                                @endif
+                                                @if ($produk->panjang_meter)
+                                                    <span class="badge bg-light text-primary border" style="font-size: 0.68rem;">
+                                                        {{ number_format($produk->panjang_meter, 1, ',', '.') }} m/lbr
+                                                    </span>
+                                                @endif
+                                            </div>
                                             @if ($produk->ukuran)
-                                                <small class="d-block text-muted">Ukuran: {{ $produk->ukuran }}</small>
+                                                <small class="d-block text-muted mt-0.5" style="font-size: 0.74rem;">Ukuran: {{ $produk->ukuran }}</small>
                                             @endif
                                         </div>
                                     </div>
                                 </td>
                                 <td>
                                     @if ($produk->kategori->parent)
-                                        <div class="small text-muted mb-1" style="font-size: 0.725rem;">
+                                        <div class="small text-muted mb-1" style="font-size: 0.7rem;">
                                             <i class="bi bi-folder-fill me-1 text-primary"></i>{{ $produk->kategori->parent->nama_kategori }}
                                         </div>
                                     @endif
-                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
-                                        {{ $produk->kategori->nama_kategori }}
-                                    </span>
-                                    @if ($produk->merek)
-                                        <span class="badge bg-secondary-subtle text-secondary border">
-                                            {{ $produk->merek->nama_merek }}
+                                    <div class="d-flex flex-wrap gap-1">
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                                            {{ $produk->kategori->nama_kategori }}
                                         </span>
-                                    @endif
+                                        @if ($produk->merek)
+                                            <span class="badge bg-secondary-subtle text-secondary border">
+                                                {{ $produk->merek->nama_merek }}
+                                            </span>
+                                        @endif
+                                    </div>
                                 </td>
-                                <td>
-                                    <span class="badge bg-light text-dark border">
-                                        {{ $produk->satuan->label() }}
-                                    </span>
-                                    @if ($produk->panjang_meter)
-                                        <small class="d-block text-primary fw-semibold" style="font-size: 0.72rem;">
-                                            {{ number_format($produk->panjang_meter, 1, ',', '.') }} m / lbr
+                                <td class="text-end text-nowrap">
+                                    <div>
+                                        <span class="badge {{ $isKritis ? 'bg-danger text-white' : 'bg-light text-dark border' }} font-monospace">
+                                            {{ number_format($stokTotal, 2, ',', '.') }} {{ $produk->satuan->value }}
+                                        </span>
+                                    </div>
+                                    @if ($stokTotal > 0 && $konv['has_conversion'])
+                                        <small class="d-block text-secondary mt-0.5" style="font-size: 0.7rem;" title="{{ $konv['badge_text'] }}">
+                                            {{ $konv['badge_text'] }}
                                         </small>
-                                    @endif
-                                    @if ($produk->isi_per_kemasan)
-                                        <small class="d-block text-muted" style="font-size: 0.7rem;">
+                                    @elseif ($produk->isi_per_kemasan)
+                                        <small class="d-block text-muted mt-0.5" style="font-size: 0.7rem;">
                                             {{ $produk->kemasan ?: 'Dus' }}: {{ number_format($produk->isi_per_kemasan, 0, ',', '.') }}
                                         </small>
                                     @elseif ($produk->satuan === \App\Domains\Catalog\Enums\SatuanProduk::Meter && $produk->panjang_per_roll)
-                                        <small class="d-block text-muted" style="font-size: 0.7rem;">Roll: {{ $produk->panjang_per_roll }} m</small>
-                                    @endif
-                                </td>
-                                <td class="text-end">
-                                    @php
-                                        $stokTotal = (float) ($produk->stok_sum_jumlah ?? 0);
-                                        $isKritis = $stokTotal <= (float) $produk->stok_minimum;
-                                        $konv = $produk->getKonversiFisik($stokTotal);
-                                    @endphp
-                                    <span class="badge {{ $isKritis ? 'bg-danger text-white' : 'bg-light text-dark border' }}">
-                                        {{ number_format($stokTotal, 2, ',', '.') }}
-                                    </span>
-                                    @if ($stokTotal > 0 && $konv['has_conversion'])
-                                        <small class="d-block text-secondary mt-0" style="font-size: 0.68rem;" title="{{ $konv['badge_text'] }}">
-                                            {{ $konv['badge_text'] }}
-                                        </small>
+                                        <small class="d-block text-muted mt-0.5" style="font-size: 0.7rem;">Roll: {{ $produk->panjang_per_roll }} m</small>
                                     @endif
                                     @if ($isKritis)
-                                        <small class="d-block text-danger" style="font-size: 0.7rem;">
+                                        <small class="d-block text-danger fw-semibold" style="font-size: 0.7rem;">
                                             <i class="bi bi-exclamation-triangle-fill"></i> Min: {{ number_format($produk->stok_minimum, 0) }}
                                         </small>
                                     @endif
                                 </td>
-                                @can('view_purchase_prices')
-                                    <td class="text-end text-muted font-monospace">
-                                        Rp {{ number_format($produk->harga_beli, 0, ',', '.') }}
-                                    </td>
-                                @endcan
-                                <td class="text-end fw-bold font-monospace text-dark">
-                                    Rp {{ number_format($produk->harga_jual, 0, ',', '.') }}
+                                <td class="text-end text-nowrap">
+                                    <div class="fw-bold font-monospace text-dark">
+                                        Rp {{ number_format($produk->harga_jual, 0, ',', '.') }}
+                                    </div>
+                                    @can('view_purchase_prices')
+                                        <small class="d-block text-muted font-monospace" style="font-size: 0.74rem;">
+                                            Beli: Rp {{ number_format($produk->harga_beli, 0, ',', '.') }}
+                                        </small>
+                                    @endcan
                                 </td>
-                                <td>
-                                    @if ($produk->trashed())
-                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Nonaktif</span>
-                                    @else
-                                        <span class="badge bg-success-subtle text-success border border-success-subtle">Aktif</span>
-                                    @endif
-                                </td>
-                                <td class="text-end pe-4">
+                                <td class="text-end pe-3 text-nowrap">
                                     @if ($produk->trashed())
                                         @can('restore', $produk)
                                             <button wire:click="restore({{ $produk->id }})" class="btn btn-sm btn-outline-success" title="Pulihkan Produk">
@@ -635,24 +657,24 @@
                                         @endcan
                                     @else
                                         <div class="btn-group btn-group-sm">
-                                            <a href="{{ route('master.produk.show', $produk->id) }}" class="btn btn-outline-secondary" title="Detail Produk">
+                                            <a href="{{ route('master.produk.show', $produk->id) }}" class="btn btn-outline-secondary px-2" title="Detail Produk">
                                                 <i class="bi bi-eye"></i>
                                             </a>
-                                            <button type="button" wire:click="openBarcodeModal({{ $produk->id }})" class="btn btn-outline-dark" title="Cetak Label Rak & Barcode">
+                                            <button type="button" wire:click="openBarcodeModal({{ $produk->id }})" class="btn btn-outline-dark px-2" title="Cetak Label Rak & Barcode">
                                                 <i class="bi bi-upc-scan"></i>
                                             </button>
                                             @can('create', App\Domains\Catalog\Models\Produk::class)
-                                                <button wire:click="duplicate({{ $produk->id }})" class="btn btn-outline-info" title="Duplikat / Salin Produk ini">
+                                                <button wire:click="duplicate({{ $produk->id }})" class="btn btn-outline-info px-2" title="Duplikat / Salin Produk ini">
                                                     <i class="bi bi-copy"></i>
                                                 </button>
                                             @endcan
                                             @can('update', $produk)
-                                                <button wire:click="openEditModal({{ $produk->id }})" class="btn btn-outline-primary" title="Edit">
+                                                <button wire:click="openEditModal({{ $produk->id }})" class="btn btn-outline-primary px-2" title="Edit">
                                                     <i class="bi bi-pencil"></i>
                                                 </button>
                                             @endcan
                                             @can('delete', $produk)
-                                                <button wire:click="confirmDelete({{ $produk->id }})" class="btn btn-outline-danger" title="Nonaktifkan">
+                                                <button wire:click="confirmDelete({{ $produk->id }})" class="btn btn-outline-danger px-2" title="Nonaktifkan">
                                                     <i class="bi bi-trash"></i>
                                                 </button>
                                             @endcan
@@ -662,7 +684,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="{{ auth()->user()->can('view_purchase_prices') ? '10' : '9' }}" class="text-center py-5">
+                                <td colspan="6" class="text-center py-5">
                                     <div class="text-muted">
                                         <i class="bi bi-box-seam display-4 d-block mb-2 text-secondary"></i>
                                         <p class="mb-0">Tidak ada data produk yang sesuai filter.</p>

@@ -1,5 +1,8 @@
 <div>
     <style>
+        .min-w-0 {
+            min-width: 0 !important;
+        }
         .role-sticky-panel {
             position: sticky;
             top: 1.25rem;
@@ -64,9 +67,9 @@
         </div>
     @endif
 
-    <div class="row g-3 g-lg-4 align-items-start">
+    <div class="row g-3 g-lg-4">
         <!-- Left Column: Role Selector (Responsive Grid on Mobile/Tablet, Sticky List on Desktop) -->
-        <div class="col-12 col-lg-4 col-xl-3">
+        <div class="col-12 col-lg-4 col-xxl-3">
             <!-- Mobile & Tablet Responsive Role Grid (< 992px) — Zero Horizontal Scrollbar -->
             <div class="d-lg-none card border-0 shadow-sm mb-3">
                 <div class="card-body p-3">
@@ -185,7 +188,7 @@
         </div>
 
         <!-- Right Column: Role Detail & Friendly Permission Matrix -->
-        <div class="col-12 col-lg-8 col-xl-9">
+        <div class="col-12 col-lg-8 col-xxl-9">
             @if($selectedRole)
                 @php
                     $canManage = auth()->user()->can('manage_roles');
@@ -365,7 +368,7 @@
                                                 $cardStateClass = 'perm-card-inactive';
                                             }
                                         @endphp
-                                        <div class="col-12 col-md-6 col-lg-12 col-xl-6" wire:key="perm-{{ $selectedRole->id }}-{{ $perm['name'] }}">
+                                        <div class="col-12 col-xl-6" wire:key="perm-{{ $selectedRole->id }}-{{ $perm['name'] }}">
                                             <div
                                                 @if($canManage && ! $isLockedOwner)
                                                     wire:click="togglePermission({{ $selectedRole->id }}, '{{ $perm['name'] }}')"
