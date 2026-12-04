@@ -150,8 +150,13 @@ body {
     font-weight: 600;
 }
 
+[x-cloak] {
+    display: none !important;
+}
+
 // Responsive sidebar behavior
-@media (max-width: 991.98px) {
+// Mobile (< 768px): Off-canvas slide-over drawer
+@media (max-width: 767.98px) {
     #sidebar {
         position: fixed;
         top: 0;
@@ -169,6 +174,75 @@ body {
         inset: 0;
         background-color: rgba(0, 0, 0, 0.4);
         z-index: 999;
+    }
+}
+
+// Tablet & Desktop (>= 768px): Sticky sidebar with collapsible Mini Rail mode (70px)
+@media (min-width: 768px) {
+    #sidebar {
+        position: sticky;
+        top: 0;
+        height: 100vh;
+    }
+
+    html.sidebar-collapsed #sidebar {
+        width: 70px;
+
+        .sidebar-brand {
+            justify-content: center;
+            padding: 1.1rem 0.5rem;
+            gap: 0;
+        }
+
+        .sidebar-brand-text {
+            display: none !important;
+        }
+
+        .sidebar-nav {
+            padding: 0.75rem 0.4rem;
+        }
+
+        .nav-header {
+            font-size: 0;
+            line-height: 0;
+            padding: 0;
+            margin: 0.65rem 0.65rem;
+            height: 1px;
+            background-color: rgba(255, 255, 255, 0.12);
+
+            &:first-child {
+                display: none;
+            }
+        }
+
+        .nav-link {
+            justify-content: center;
+            padding: 0.625rem 0.5rem;
+            gap: 0;
+
+            i {
+                font-size: 1.2rem;
+                width: auto;
+            }
+
+            span {
+                display: none;
+            }
+        }
+
+        .sidebar-footer {
+            justify-content: center !important;
+            padding: 0.75rem 0.25rem;
+            text-align: center;
+
+            .sidebar-footer-full {
+                display: none;
+            }
+
+            .sidebar-footer-mini {
+                display: block !important;
+            }
+        }
     }
 }
 

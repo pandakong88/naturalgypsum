@@ -1,7 +1,14 @@
 <header id="topbar">
     <div class="d-flex align-items-center gap-3">
-        <button class="btn btn-sm btn-outline-secondary d-lg-none" @click="sidebarOpen = !sidebarOpen" aria-label="Toggle Navigation">
-            <i class="bi bi-list fs-5"></i>
+        <button
+            type="button"
+            class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center"
+            @click="toggleSidebar()"
+            :title="sidebarCollapsed ? 'Perlebar Sidebar (Ctrl+B)' : 'Kecilkan Sidebar (Ctrl+B)'"
+            aria-label="Toggle Navigation"
+        >
+            <i class="bi bi-list fs-5 d-md-none"></i>
+            <i class="bi fs-5 d-none d-md-inline" :class="sidebarCollapsed ? 'bi-layout-sidebar' : 'bi-layout-sidebar-inset'"></i>
         </button>
         <div class="d-none d-sm-block">
             <span class="text-muted small">Sistem Operasional & Manajemen Stok</span>

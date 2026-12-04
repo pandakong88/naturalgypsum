@@ -16,11 +16,42 @@
 
     <!-- Livewire Styles -->
     @livewireStyles
+
+    <!-- Pre-paint Sidebar State (Anti-Flicker) -->
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('sidebarCollapsed');
+                var isTablet = window.innerWidth >= 768 && window.innerWidth < 1200;
+                var collapsed = saved !== null ? saved === 'true' : isTablet;
+                if (collapsed && window.innerWidth >= 768) {
+                    document.documentElement.classList.add('sidebar-collapsed');
+                }
+            } catch (e) {}
+        })();
+    </script>
 </head>
-<body x-data="{ sidebarOpen: false }">
+<body
+    x-data="{
+        sidebarOpen: false,
+        sidebarCollapsed: document.documentElement.classList.contains('sidebar-collapsed'),
+        toggleSidebar() {
+            if (window.innerWidth < 768) {
+                this.sidebarOpen = !this.sidebarOpen;
+            } else {
+                this.sidebarCollapsed = !this.sidebarCollapsed;
+                document.documentElement.classList.toggle('sidebar-collapsed', this.sidebarCollapsed);
+                try {
+                    localStorage.setItem('sidebarCollapsed', this.sidebarCollapsed ? 'true' : 'false');
+                } catch (e) {}
+            }
+        }
+    }"
+    @keydown.window.ctrl.b.prevent="if (window.innerWidth >= 768) toggleSidebar()"
+>
     <div id="app-wrapper">
-        <!-- Sidebar Overlay (Mobile) -->
-        <div class="sidebar-overlay d-lg-none" x-show="sidebarOpen" @click="sidebarOpen = false" x-cloak></div>
+        <!-- Sidebar Overlay (Mobile < 768px) -->
+        <div class="sidebar-overlay d-md-none" x-show="sidebarOpen" @click="sidebarOpen = false" x-cloak></div>
 
         <!-- Sidebar Navigation -->
         @include('partials.sidebar')

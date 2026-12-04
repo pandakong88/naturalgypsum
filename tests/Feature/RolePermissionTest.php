@@ -67,3 +67,40 @@ test('owner dapat memberikan dan mencabut izin cancel_sales pada role via RoleIn
 
     expect($roleStaff->fresh()->hasPermissionTo('cancel_sales'))->toBeFalse();
 });
+
+test('RoleIndex displays user-friendly Indonesian labels, search, filters, and group toggling safely', function () {
+    $this->seed(RoleAndPermissionSeeder::class);
+
+    $owner = User::factory()->create();
+    $owner->assignRole('Owner');
+
+    $roleStaff = Role::where('name', 'Staff Penjualan')->first();
+    $roleOwner = Role::where('name', 'Owner')->first();
+
+    $this->actingAs($owner);
+
+    Livewire::test(RoleIndex::class)
+        ->assertStatus(200)
+        ->assertSee('Role & Hak Akses Karyawan')
+        ->assertSee('Lihat Harga Beli / Modal & Laba')
+        ->assertSee('Batalkan Nota Penjualan')
+        ->assertDontSee('Spatie Permission RBAC')
+        ->set('searchPermission', 'harga beli')
+        ->assertSee('Lihat Harga Beli / Modal & Laba')
+        ->assertDontSee('Buka Halaman Dashboard')
+        ->call('resetPermissionFilters')
+        ->call('setStatusFilter', 'sensitive')
+        ->assertSee('Rahasia Modal')
+        ->call('selectRole', $roleStaff->id)
+        ->call('toggleGroupPermissions', $roleStaff->id, 'Produksi', true);
+
+    expect($roleStaff->fresh()->hasPermissionTo('create_production'))->toBeTrue();
+
+    // Owner protection when disabling entire Administrasi & Audit group
+    Livewire::test(RoleIndex::class)
+        ->call('selectRole', $roleOwner->id)
+        ->call('toggleGroupPermissions', $roleOwner->id, 'Administrasi & Audit', false);
+
+    expect($roleOwner->fresh()->hasPermissionTo('manage_roles'))->toBeTrue()
+        ->and($roleOwner->fresh()->hasPermissionTo('view_roles'))->toBeTrue();
+});
