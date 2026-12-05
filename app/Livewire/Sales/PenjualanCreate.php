@@ -211,6 +211,8 @@ class PenjualanCreate extends Component
 
     public string $catalogStockFilter = 'all'; // 'all', 'ready'
 
+    public int $catalogLimit = 50;
+
     /** @var array<int, int> */
     public array $catalogSelectedProductIds = [];
 
@@ -631,8 +633,34 @@ class PenjualanCreate extends Component
         $this->catalogKategoriId = null;
         $this->catalogMerekId = null;
         $this->catalogStockFilter = 'all';
+        $this->catalogLimit = 50;
         $this->catalogSelectedProductIds = [];
         $this->isCatalogModalOpen = true;
+    }
+
+    public function loadMoreCatalog(): void
+    {
+        $this->catalogLimit += 50;
+    }
+
+    public function updatedCatalogSearchQuery(): void
+    {
+        $this->catalogLimit = 50;
+    }
+
+    public function updatedCatalogKategoriId(): void
+    {
+        $this->catalogLimit = 50;
+    }
+
+    public function updatedCatalogMerekId(): void
+    {
+        $this->catalogLimit = 50;
+    }
+
+    public function updatedCatalogStockFilter(): void
+    {
+        $this->catalogLimit = 50;
     }
 
     public function closeCatalogModal(): void
@@ -1759,8 +1787,9 @@ class PenjualanCreate extends Component
                 });
         }
 
-        // 2. Catalog modal items with filter — single query withSum stock (eliminates 50 N+1 queries!)
+        // 2. Catalog modal items with filter — single query withSum stock + Load More pagination
         $catalogProducts = [];
+        $catalogTotalCount = 0;
         if ($this->isCatalogModalOpen) {
             $catQuery = Produk::query()
                 ->with(['kategori', 'merek'])
@@ -1795,7 +1824,8 @@ class PenjualanCreate extends Component
                 }
             }
 
-            $catalogProducts = $catQuery->orderBy('nama')->limit(50)->get()->map(function (Produk $p) use ($gudangAktif, $pelanggan, $cartProductIds) {
+            $catalogTotalCount = (clone $catQuery)->count();
+            $catalogProducts = $catQuery->orderBy('nama')->limit($this->catalogLimit)->get()->map(function (Produk $p) use ($gudangAktif, $pelanggan, $cartProductIds) {
                 $stock = $gudangAktif ? (float) ($p->stok_gudang_aktif ?? 0) : 0.0;
                 $tierPrice = $p->getHargaUntukPelanggan($pelanggan?->tipe);
                 $normalPrice = (float) $p->harga_jual;
@@ -1825,12 +1855,15 @@ class PenjualanCreate extends Component
             });
         }
 
-        // 3. Searchable Pelanggan list
-        $pelangganQuery = Pelanggan::query();
-        if (filled(trim($this->pelangganSearchQuery))) {
-            $pelangganQuery->search($this->pelangganSearchQuery);
+        // 3. Searchable Pelanggan list — only query when user is actually searching (avoids redundant query on every keystroke)
+        $pelanggans = collect();
+        if (! $this->pelanggan_id && filled(trim($this->pelangganSearchQuery))) {
+            $pelanggans = Pelanggan::query()
+                ->search($this->pelangganSearchQuery)
+                ->orderBy('nama')
+                ->limit(30)
+                ->get();
         }
-        $pelanggans = $pelangganQuery->orderBy('nama')->limit(50)->get();
 
         // 4. Directory Pelanggan Modal items with filter
         $modalPelanggans = [];
@@ -1845,11 +1878,11 @@ class PenjualanCreate extends Component
             $modalPelanggans = $mQuery->orderBy('nama')->limit(100)->get();
         }
 
-        // Only load full products list if there is an empty row dropdown AND catalog modal is not open
+        // Only load full products list if there is an empty row dropdown AND catalog modal is not open; eager-load 'stok' to prevent N+1 on deficit rows
         $hasEmptyItemRow = collect($this->items)->contains(fn ($row) => empty($row['produk_id']));
         $produksForView = ($hasEmptyItemRow && ! $this->isCatalogModalOpen)
-            ? Produk::with(['kategori', 'merek'])->orderBy('nama')->get()
-            : (! empty($cartProductIds) ? Produk::with(['kategori', 'merek'])->whereIn('id', $cartProductIds)->get() : collect());
+            ? Produk::with(['kategori', 'merek', 'stok'])->orderBy('nama')->get()
+            : (! empty($cartProductIds) ? Produk::with(['kategori', 'merek', 'stok'])->whereIn('id', $cartProductIds)->get() : collect());
 
         return view('livewire.sales.penjualan-create', [
             'pelanggans' => $pelanggans,
@@ -1857,12 +1890,13 @@ class PenjualanCreate extends Component
             'modalPelanggans' => $modalPelanggans,
             'gudangs' => Gudang::orderBy('nama_gudang')->get(),
             'produks' => $produksForView,
-            'kategoris' => Kategori::orderBy('nama_kategori')->get(),
-            'rootKategoris' => Kategori::root()->with('children')->orderBy('nama_kategori')->get(),
-            'mereks' => Merek::whereHas('produks')->orderBy('nama_merek')->get(),
+            'kategoris' => $this->isCatalogModalOpen ? Kategori::orderBy('nama_kategori')->get() : collect(),
+            'rootKategoris' => $this->isCatalogModalOpen ? Kategori::root()->with('children')->orderBy('nama_kategori')->get() : collect(),
+            'mereks' => $this->isCatalogModalOpen ? Merek::whereHas('produks')->orderBy('nama_merek')->get() : collect(),
             'diskonOptions' => JenisDiskon::cases(),
             'quickSearchResults' => $quickSearchResults,
             'catalogProducts' => $catalogProducts,
+            'catalogTotalCount' => $catalogTotalCount,
         ]);
     }
 }
