@@ -355,33 +355,56 @@
 
         <!-- Line Items -->
         @php
-            $subtotalProduk = 0;
-            $totalItemFisik = 0;
+            $subtotalKotor = 0.0;
+            $totalDiskon = 0.0;
+            $totalItemFisik = 0.0;
+            $itemNo = 1;
+            $shortUnitMap = [
+                'meter' => 'm',
+                'lembar' => 'lbr',
+                'batang' => 'btg',
+                'zak' => 'zak',
+                'dus' => 'dus',
+                'pcs' => 'pcs',
+            ];
         @endphp
         @foreach ($penjualan->getGroupedDetailsForInvoice() as $detail)
             @php
                 $qty = (float) $detail->jumlah;
+                $harga = (float) $detail->harga_satuan;
+                $gross = round($qty * $harga, 2);
+                $subtotalNet = (float) $detail->subtotal;
+                $diskonNominal = max(0.0, round($gross - $subtotalNet, 2));
+                $lineDisplayAmount = $diskonNominal > 0 ? $gross : $subtotalNet;
+
                 $totalItemFisik += $qty;
-                $subtotalProduk += (float) $detail->subtotal;
+                $subtotalKotor += $lineDisplayAmount;
+                $totalDiskon += $diskonNominal;
+
+                $unitCode = $detail->produk?->satuan?->value ?? '';
+                $shortUnit = $shortUnitMap[$unitCode] ?? ($detail->produk?->satuan?->label() ?? '');
                 $pkgNote = $detail->produk?->getKonversiFisik($qty);
+                $showPkgNote = $pkgNote
+                    && ! empty($pkgNote['has_conversion'])
+                    && (((int) ($pkgNote['jumlah_kemasan_utuh'] ?? 0)) > 0 || ($pkgNote['qty_lembar'] ?? null) !== null);
             @endphp
             <div class="item-block">
-                <div class="item-name">{{ $detail->produk->nama ?? '-' }}</div>
-                <div class="item-calc">
-                    <span>{{ number_format($qty, 0, ',', '.') }} {{ $detail->produk->satuan->label() ?? '' }} x {{ number_format((float) $detail->harga_satuan, 0, ',', '.') }}</span>
-                    <span>Rp {{ number_format((float) $detail->subtotal, 0, ',', '.') }}</span>
+                <div class="item-name">{{ $itemNo++ }}. {{ $detail->produk->nama ?? '-' }}</div>
+                <div class="item-calc" style="padding-left: 12px;">
+                    <span>{{ number_format($qty, $qty == floor($qty) ? 0 : 2, ',', '.') }}{{ $shortUnit !== '' ? ' ' . $shortUnit : '' }} x {{ number_format($harga, 0, ',', '.') }}</span>
+                    <span>Rp {{ number_format($lineDisplayAmount, 0, ',', '.') }}</span>
                 </div>
-                @if ($pkgNote && $pkgNote['has_conversion'])
-                    <div class="item-badge-note">
+                @if ($showPkgNote)
+                    <div class="item-badge-note" style="padding-left: 12px;">
                         &gt; {{ $pkgNote['badge_text'] }}
                     </div>
                 @endif
-                @if ((float) $detail->nilai_diskon > 0)
-                    <div class="item-calc" style="color: #444;">
-                        <span>&nbsp;&bull; Disc:</span>
+                @if ($diskonNominal > 0)
+                    <div class="item-calc" style="color: #444; padding-left: 12px;">
                         <span>
-                            -{{ $detail->jenis_diskon?->value === 'persentase' ? number_format((float) $detail->nilai_diskon, 1, ',', '.') . '%' : 'Rp ' . number_format((float) $detail->nilai_diskon, 0, ',', '.') }}
+                            Diskon{{ $detail->jenis_diskon?->value === 'persentase' && (float) $detail->nilai_diskon > 0 ? ' (' . number_format((float) $detail->nilai_diskon, 1, ',', '.') . '%)' : '' }}
                         </span>
+                        <span>-Rp {{ number_format($diskonNominal, 0, ',', '.') }}</span>
                     </div>
                 @endif
             </div>
@@ -391,9 +414,15 @@
 
         <!-- Totals -->
         <div class="totals-row">
-            <span>Item ({{ number_format($totalItemFisik, 0, ',', '.') }} unit):</span>
-            <span>Rp {{ number_format($subtotalProduk, 0, ',', '.') }}</span>
+            <span>Subtotal ({{ number_format($totalItemFisik, $totalItemFisik == floor($totalItemFisik) ? 0 : 2, ',', '.') }} unit):</span>
+            <span>Rp {{ number_format($subtotalKotor, 0, ',', '.') }}</span>
         </div>
+        @if ($totalDiskon > 0)
+            <div class="totals-row">
+                <span>Total Diskon (Hemat):</span>
+                <span>-Rp {{ number_format($totalDiskon, 0, ',', '.') }}</span>
+            </div>
+        @endif
         @if ((float) $penjualan->biaya_ongkir > 0)
             <div class="totals-row">
                 <span>Ongkir:</span>

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Catalog\Enums\SatuanProduk;
 use App\Domains\Catalog\Models\Gudang;
 use App\Domains\Catalog\Models\Kategori;
 use App\Domains\Catalog\Models\Merek;
@@ -44,6 +45,7 @@ test('endpoint tes cetak thermal RawBT menghasilkan payload ESC/POS 80mm dan 58m
 
     $decoded80 = base64_decode($res80->json('base64'), true);
     expect($decoded80)->toContain("\x1B@")
+        ->and($decoded80)->toContain("\x1Dv\x30\x00")
         ->and($decoded80)->toContain('TES PRINTER THERMAL')
         ->and($decoded80)->toContain('80mm (48 kol)')
         ->and($decoded80)->toContain("\x1DV\x42\x00");
@@ -74,6 +76,9 @@ test('endpoint thermal RawBT penjualan menghasilkan struk ESC/POS lengkap dan me
         'nama' => 'Boardpanel Vifon 30cm CA-303',
         'kategori_id' => $kategori->id,
         'merek_id' => $merek->id,
+        'satuan' => SatuanProduk::Lembar,
+        'kemasan' => 'Dus',
+        'isi_per_kemasan' => 10,
     ]);
 
     $penjualan = Penjualan::factory()->create([
@@ -82,7 +87,7 @@ test('endpoint thermal RawBT penjualan menghasilkan struk ESC/POS lengkap dan me
         'gudang_id' => $gudang->id,
         'user_id' => $this->owner->id,
         'biaya_ongkir' => 15000,
-        'total_akhir' => 205000,
+        'total_akhir' => 235000,
         'total_dibayar' => 250000,
         'sisa_piutang' => 0,
         'metode_pembayaran' => 'tunai',
@@ -94,9 +99,9 @@ test('endpoint thermal RawBT penjualan menghasilkan struk ESC/POS lengkap dan me
         'produk_id' => $produk->id,
         'gudang_id' => $gudang->id,
         'jumlah' => 2,
-        'harga_satuan' => 95000,
-        'nilai_diskon' => 0,
-        'subtotal' => 190000,
+        'harga_satuan' => 112000,
+        'nilai_diskon' => 4000,
+        'subtotal' => 220000,
     ]);
 
     // Unauthorized user ditolak 403
@@ -109,7 +114,8 @@ test('endpoint thermal RawBT penjualan menghasilkan struk ESC/POS lengkap dan me
         ->get(route('penjualan.print.thermal', $penjualan))
         ->assertOk()
         ->assertSee('Cetak Langsung Thermal (RawBT + Auto-Cut)')
-        ->assertSee('INV-RAWBT-001');
+        ->assertSee('INV-RAWBT-001')
+        ->assertSee('Total Diskon (Hemat):');
 
     $res = $this->actingAs($this->owner)
         ->getJson(route('penjualan.print.thermal.rawbt', ['penjualan' => $penjualan, 'width' => 80]))
@@ -122,9 +128,14 @@ test('endpoint thermal RawBT penjualan menghasilkan struk ESC/POS lengkap dan me
     $decoded = base64_decode($res->json('base64'), true);
     expect($decoded)->toContain('INV-RAWBT-001')
         ->and($decoded)->toContain('Pak Budi Proyek')
-        ->and($decoded)->toContain('Boardpanel Vifon 30cm CA-303')
-        ->and($decoded)->toContain('Rp 205.000')
-        ->and($decoded)->toContain('Rp 45.000')
+        ->and($decoded)->toContain('1. Boardpanel Vifon 30cm CA-303')
+        ->and($decoded)->toContain('   2 lbr x 112.000')
+        ->and($decoded)->toContain('Rp 224.000')
+        ->and($decoded)->toContain('-Rp 4.000')
+        ->and($decoded)->toContain('Total Diskon (Hemat):')
+        ->and($decoded)->toContain('Rp 235.000')
+        ->and($decoded)->toContain('Rp 15.000')
+        ->and($decoded)->not->toContain('lbr eceran')
         ->and($decoded)->toContain('[LUNAS]')
         ->and($decoded)->toContain("\x1DV\x42\x00");
 });

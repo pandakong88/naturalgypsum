@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Domains\Administration\Models\ProfilPerusahaan;
+use App\Domains\Catalog\Enums\SatuanProduk;
 use App\Domains\Receivables\Models\Pembayaran;
 use App\Domains\Sales\Models\Penjualan;
+use Illuminate\Support\Facades\Storage;
 
 class ThermalEscPosService
 {
@@ -31,8 +33,9 @@ class ThermalEscPosService
         $width = $this->getLineWidth($paperWidthMm);
         $buf = $this->initPrinter();
 
-        // Header Toko (Center + Bold + Double Size)
+        // Header Toko (Logo + Center + Bold + Double Size)
         $buf .= $this->alignCenter();
+        $buf .= $this->buildLogoRaster($toko, $paperWidthMm);
         $buf .= $this->boldOn();
         $buf .= $this->sizeDouble();
         $buf .= $this->wrapCentered($toko->nama_toko ?: 'NATURAL GYPSUM & PVC', (int) floor($width / 2));
@@ -82,43 +85,63 @@ class ThermalEscPosService
         $buf .= $this->divider($width);
 
         // Daftar Item
-        $subtotalProduk = 0.0;
+        $subtotalKotor = 0.0;
+        $totalDiskon = 0.0;
         $totalItemFisik = 0.0;
+        $itemNo = 1;
 
         foreach ($penjualan->getGroupedDetailsForInvoice() as $detail) {
             $qty = (float) $detail->jumlah;
+            $harga = (float) $detail->harga_satuan;
+            $gross = round($qty * $harga, 2);
+            $subtotalNet = (float) $detail->subtotal;
+            $diskonNominal = max(0.0, round($gross - $subtotalNet, 2));
+            $lineDisplayAmount = $diskonNominal > 0 ? $gross : $subtotalNet;
+
             $totalItemFisik += $qty;
-            $subtotalProduk += (float) $detail->subtotal;
-            $satuan = $detail->produk?->satuan?->label() ?? '';
+            $subtotalKotor += $lineDisplayAmount;
+            $totalDiskon += $diskonNominal;
+
+            $satuan = $this->shortUnit($detail->produk?->satuan);
             $namaProduk = $detail->produk->nama ?? '-';
 
             $buf .= $this->boldOn();
-            $buf .= $this->wrapLeft($namaProduk, $width);
+            $buf .= $this->wrapLeft($itemNo.'. '.$namaProduk, $width);
             $buf .= $this->boldOff();
 
             $qtyStr = $this->formatNumber($qty, $qty == floor($qty) ? 0 : 2);
-            $hargaStr = $this->formatNumber((float) $detail->harga_satuan);
-            $subStr = 'Rp '.$this->formatNumber((float) $detail->subtotal);
-            $buf .= $this->twoColumn(' '.$qtyStr.' '.$satuan.' x '.$hargaStr, $subStr, $width);
+            $hargaStr = $this->formatNumber($harga);
+            $subStr = 'Rp '.$this->formatNumber($lineDisplayAmount);
+            $unitPart = $satuan !== '' ? ' '.$satuan : '';
+            $buf .= $this->twoColumn($qtyStr.$unitPart.' x '.$hargaStr, $subStr, $width, 3);
 
             $pkgNote = $detail->produk?->getKonversiFisik($qty);
-            if ($pkgNote && ! empty($pkgNote['has_conversion'])) {
-                $buf .= $this->wrapLeft(' > '.$pkgNote['badge_text'], $width);
+            $showPkgNote = $pkgNote
+                && ! empty($pkgNote['has_conversion'])
+                && (((int) ($pkgNote['jumlah_kemasan_utuh'] ?? 0)) > 0 || ($pkgNote['qty_lembar'] ?? null) !== null);
+            if ($showPkgNote) {
+                $buf .= $this->wrapLeft('> '.$pkgNote['badge_text'], $width, 3);
             }
 
-            if ((float) $detail->nilai_diskon > 0) {
-                $discStr = $detail->jenis_diskon?->value === 'persentase'
-                    ? '-'.$this->formatNumber((float) $detail->nilai_diskon, 1).'%'
-                    : '-Rp '.$this->formatNumber((float) $detail->nilai_diskon);
-                $buf .= $this->twoColumn('  * Diskon', $discStr, $width);
+            if ($diskonNominal > 0) {
+                $discLabel = $detail->jenis_diskon?->value === 'persentase' && (float) $detail->nilai_diskon > 0
+                    ? 'Diskon ('.$this->formatNumber((float) $detail->nilai_diskon, 1).'%)'
+                    : 'Diskon';
+                $buf .= $this->twoColumn($discLabel, '-Rp '.$this->formatNumber($diskonNominal), $width, 3);
             }
+
+            $itemNo++;
         }
 
         $buf .= $this->divider($width);
 
         // Ringkasan Total
         $totalItemStr = $this->formatNumber($totalItemFisik, $totalItemFisik == floor($totalItemFisik) ? 0 : 2);
-        $buf .= $this->twoColumn('Item ('.$totalItemStr.' unit):', 'Rp '.$this->formatNumber($subtotalProduk), $width);
+        $buf .= $this->twoColumn('Subtotal ('.$totalItemStr.' unit):', 'Rp '.$this->formatNumber($subtotalKotor), $width);
+
+        if ($totalDiskon > 0) {
+            $buf .= $this->twoColumn('Total Diskon (Hemat):', '-Rp '.$this->formatNumber($totalDiskon), $width);
+        }
 
         if ((float) $penjualan->biaya_ongkir > 0) {
             $buf .= $this->twoColumn('Ongkir:', 'Rp '.$this->formatNumber((float) $penjualan->biaya_ongkir), $width);
@@ -194,6 +217,7 @@ class ThermalEscPosService
         $buf = $this->initPrinter();
 
         $buf .= $this->alignCenter();
+        $buf .= $this->buildLogoRaster($toko, $paperWidthMm);
         $buf .= $this->boldOn();
         $buf .= $this->sizeDouble();
         $buf .= $this->wrapCentered($toko->nama_toko ?: 'NATURAL GYPSUM & PVC', (int) floor($width / 2));
@@ -283,6 +307,7 @@ class ThermalEscPosService
         $buf = $this->initPrinter();
 
         $buf .= $this->alignCenter();
+        $buf .= $this->buildLogoRaster($toko, $paperWidthMm);
         $buf .= $this->boldOn();
         $buf .= $this->sizeDouble();
         $buf .= $this->wrapCentered($toko->nama_toko ?: 'NATURAL GYPSUM & PVC', (int) floor($width / 2));
@@ -305,10 +330,10 @@ class ThermalEscPosService
         $buf .= $this->divider($width);
 
         $buf .= $this->boldOn();
-        $buf .= $this->wrapLeft('Boardpanel Vifon 30cm CA-303 (30cm x 290cm)', $width);
+        $buf .= $this->wrapLeft('1. Boardpanel Vifon 30cm CA-303 (30cm x 290cm)', $width);
         $buf .= $this->boldOff();
-        $buf .= $this->twoColumn(' 10 Lembar x 95.000', 'Rp 950.000', $width);
-        $buf .= $this->wrapLeft(' > 1 Dus pas (10 lbr)', $width);
+        $buf .= $this->twoColumn('10 lbr x 95.000', 'Rp 950.000', $width, 3);
+        $buf .= $this->wrapLeft('> 1 Dus pas (10 lbr)', $width, 3);
         $buf .= $this->divider($width, '=');
 
         $buf .= $this->alignCenter();
@@ -338,6 +363,182 @@ class ThermalEscPosService
             'width_mm' => $paperWidthMm <= 58 ? 58 : 80,
             'columns' => $this->getLineWidth($paperWidthMm),
         ];
+    }
+
+    /**
+     * Render logo toko (upload kustom PNG/JPG/WebP atau monogram default Natural Gypsum & PVC)
+     * menjadi ESC/POS Raster Bit Image (GS v 0) siap cetak di printer thermal.
+     */
+    private function buildLogoRaster(ProfilPerusahaan $toko, int $paperWidthMm): string
+    {
+        if (! extension_loaded('gd')) {
+            return '';
+        }
+
+        try {
+            $maxWidth = $paperWidthMm <= 58 ? 104 : 136;
+            $maxHeight = $paperWidthMm <= 58 ? 88 : 112;
+
+            $canvas = null;
+            $customPath = $this->resolveCustomRasterLogoPath($toko);
+
+            if ($customPath !== null) {
+                $raw = @file_get_contents($customPath);
+                if ($raw !== false) {
+                    $src = @imagecreatefromstring($raw);
+                    if ($src !== false) {
+                        $srcW = imagesx($src);
+                        $srcH = imagesy($src);
+                        if ($srcW > 0 && $srcH > 0) {
+                            $scale = min($maxWidth / $srcW, $maxHeight / $srcH, 1.0);
+                            $dstW = max(8, (int) (floor(($srcW * $scale) / 8) * 8));
+                            $dstH = max(8, (int) round($srcH * $scale));
+
+                            $canvas = imagecreatetruecolor($dstW, $dstH);
+                            $white = imagecolorallocate($canvas, 255, 255, 255);
+                            imagefill($canvas, 0, 0, $white);
+                            imagealphablending($canvas, true);
+                            imagecopyresampled($canvas, $src, 0, 0, 0, 0, $dstW, $dstH, $srcW, $srcH);
+                        }
+                        imagedestroy($src);
+                    }
+                }
+            }
+
+            if ($canvas === null) {
+                $canvas = $this->renderDefaultMonogramImage($maxWidth, $maxHeight);
+            }
+
+            if ($canvas === null) {
+                return '';
+            }
+
+            $raster = $this->gdImageToEscPosRaster($canvas);
+            imagedestroy($canvas);
+
+            return $raster.self::LF;
+        } catch (\Throwable) {
+            return '';
+        }
+    }
+
+    private function resolveCustomRasterLogoPath(ProfilPerusahaan $toko): ?string
+    {
+        if (! filled($toko->logo_path)) {
+            return null;
+        }
+
+        $path = (string) $toko->logo_path;
+        $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        if (! in_array($ext, ['png', 'jpg', 'jpeg', 'webp'], true)) {
+            return null;
+        }
+
+        if (str_starts_with($path, 'images/')) {
+            $full = public_path($path);
+
+            return is_file($full) ? $full : null;
+        }
+
+        if (Storage::disk('public')->exists($path)) {
+            $full = Storage::disk('public')->path($path);
+
+            return is_file($full) ? $full : null;
+        }
+
+        return null;
+    }
+
+    /**
+     * Render monogram arsitektural 'N' + 3 bilah fluted PVC dari logo-natural-modern-kop.svg
+     * secara presisi ke kanvas GD monokrom (sangat tajam di printer thermal).
+     */
+    private function renderDefaultMonogramImage(int $maxWidth, int $maxHeight): ?\GdImage
+    {
+        $svgW = 200.0;
+        $svgH = 184.0;
+        $scale = min($maxWidth / $svgW, $maxHeight / $svgH);
+
+        $w = max(8, (int) (ceil(($svgW * $scale) / 8) * 8));
+        $h = max(8, (int) round($svgH * $scale));
+
+        $canvas = imagecreatetruecolor($w, $h);
+        if ($canvas === false) {
+            return null;
+        }
+
+        $white = imagecolorallocate($canvas, 255, 255, 255);
+        $black = imagecolorallocate($canvas, 0, 0, 0);
+        imagefill($canvas, 0, 0, $white);
+
+        $sx = fn (float $x): int => (int) round($x * $scale);
+        $sy = fn (float $y): int => (int) round($y * $scale);
+
+        // Pilar kiri + diagonal Gypsum ('N' solid hitam)
+        $nPoints = [
+            $sx(12), $sy(8),
+            $sx(68), $sy(8),
+            $sx(123), $sy(94),
+            $sx(123), $sy(176),
+            $sx(68), $sy(90),
+            $sx(68), $sy(176),
+            $sx(12), $sy(176),
+        ];
+        imagefilledpolygon($canvas, $nPoints, $black);
+
+        // 3 Bilah vertikal Fluted PVC/WPC dengan alur tengah tipis agar kontras di kertas thermal
+        $slats = [
+            [128, 143],
+            [150, 165],
+            [172, 187],
+        ];
+
+        foreach ($slats as [$x1, $x2]) {
+            imagefilledrectangle($canvas, $sx($x1), $sy(8), $sx($x2), $sy(176), $black);
+            $mid = ($x1 + $x2) / 2.0;
+            imagefilledrectangle($canvas, $sx($mid - 1.5), $sy(14), $sx($mid + 1.5), $sy(170), $white);
+        }
+
+        return $canvas;
+    }
+
+    /**
+     * Konversi GdImage ke perintah ESC/POS Raster Bit Image (GS v 0).
+     */
+    private function gdImageToEscPosRaster(\GdImage $image): string
+    {
+        $w = imagesx($image);
+        $h = imagesy($image);
+        $widthBytes = (int) ceil($w / 8);
+
+        $data = '';
+        for ($y = 0; $y < $h; $y++) {
+            for ($bx = 0; $bx < $widthBytes; $bx++) {
+                $byte = 0;
+                for ($bit = 0; $bit < 8; $bit++) {
+                    $x = ($bx * 8) + $bit;
+                    if ($x < $w) {
+                        $rgb = imagecolorat($image, $x, $y);
+                        $r = ($rgb >> 16) & 0xFF;
+                        $g = ($rgb >> 8) & 0xFF;
+                        $b = $rgb & 0xFF;
+                        $luminance = (0.299 * $r) + (0.587 * $g) + (0.114 * $b);
+                        if ($luminance < 165) {
+                            $byte |= (1 << (7 - $bit));
+                        }
+                    }
+                }
+                $data .= chr($byte);
+            }
+        }
+
+        $xL = chr($widthBytes & 0xFF);
+        $xH = chr(($widthBytes >> 8) & 0xFF);
+        $yL = chr($h & 0xFF);
+        $yH = chr(($h >> 8) & 0xFF);
+
+        // GS v 0 m xL xH yL yH d1...dk (m = 0 normal mode)
+        return self::GS."v\x30\x00".$xL.$xH.$yL.$yH.$data;
     }
 
     private function initPrinter(): string
@@ -406,16 +607,31 @@ class ThermalEscPosService
         return $this->sanitize($text).self::LF;
     }
 
-    private function wrapLeft(string $text, int $width): string
+    private function shortUnit(?SatuanProduk $satuan): string
+    {
+        return match ($satuan) {
+            SatuanProduk::Meter => 'm',
+            SatuanProduk::Lembar => 'lbr',
+            SatuanProduk::Batang => 'btg',
+            SatuanProduk::Zak => 'zak',
+            SatuanProduk::Dus => 'dus',
+            SatuanProduk::Pcs => 'pcs',
+            default => '',
+        };
+    }
+
+    private function wrapLeft(string $text, int $width, int $indent = 0): string
     {
         $clean = $this->sanitize($text);
         if ($clean === '') {
             return '';
         }
 
-        $wrapped = wordwrap($clean, $width, self::LF, true);
+        $prefix = $indent > 0 ? str_repeat(' ', $indent) : '';
+        $usableWidth = max(10, $width - $indent);
+        $lines = explode(self::LF, wordwrap($clean, $usableWidth, self::LF, true));
 
-        return $wrapped.self::LF;
+        return implode(self::LF, array_map(fn (string $l): string => $prefix.$l, $lines)).self::LF;
     }
 
     private function wrapCentered(string $text, int $width): string
@@ -423,9 +639,10 @@ class ThermalEscPosService
         return $this->wrapLeft($text, max(10, $width));
     }
 
-    private function twoColumn(string $left, string $right, int $width): string
+    private function twoColumn(string $left, string $right, int $width, int $indent = 0): string
     {
-        $cleanLeft = $this->sanitize($left);
+        $prefix = $indent > 0 ? str_repeat(' ', $indent) : '';
+        $cleanLeft = $prefix.$this->sanitize($left);
         $cleanRight = $this->sanitize($right);
 
         $rightLen = strlen($cleanRight);
