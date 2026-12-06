@@ -1085,42 +1085,94 @@
         </div>
     </form>
 
-    <!-- Sticky Bottom Mini-Summary Bar (Visible when items exist so cashier sees Grand Total while scrolling) -->
+    <!-- Floating POS Checkout Dock (Auto-hides when scrolled into Payment Section) -->
     @php
         $filledItemsCount = collect($items)->filter(fn ($r) => ! empty($r['produk_id']))->count();
     @endphp
     @if ($filledItemsCount > 0)
         <div
-            class="position-sticky bottom-0 bg-white border-top shadow-lg rounded-top-3 px-3 py-2.5 mt-3 d-flex align-items-center justify-content-between gap-2 flex-wrap"
-            style="z-index: 980;"
+            x-data="{
+                atPayment: false,
+                init() {
+                    try {
+                        const target = document.getElementById('payment-section');
+                        if (!target || !('IntersectionObserver' in window)) return;
+                        const obs = new IntersectionObserver((entries) => {
+                            this.atPayment = entries[0].isIntersecting;
+                        }, { threshold: 0.15 });
+                        obs.observe(target);
+                    } catch (e) {}
+                }
+            }"
+            x-show="!atPayment"
+            x-transition.opacity.duration.150ms
+            class="position-sticky mt-4"
+            style="bottom: 12px; z-index: 980;"
         >
-            <div class="d-flex align-items-center gap-2 gap-sm-3">
-                <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace px-2 py-1.5">
-                    <i class="bi bi-cart-check me-1"></i>{{ $filledItemsCount }} Item
-                </span>
-                <div>
-                    <span class="text-muted d-block" style="font-size: 0.68rem; line-height: 1;">Grand Total</span>
-                    <span class="fw-bolder text-primary font-monospace fs-5">
-                        Rp {{ number_format($this->totalAkhir, 0, ',', '.') }}
-                    </span>
+            <div
+                class="rounded-4 shadow-lg px-3 px-md-4 py-3 text-white border border-secondary border-opacity-25 d-flex align-items-center justify-content-between gap-3 flex-wrap"
+                style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);"
+            >
+                <!-- Left: Item Count, Unit & Customer Info -->
+                <div class="d-flex align-items-center gap-3 flex-wrap">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="rounded-3 bg-primary d-flex align-items-center justify-content-center flex-shrink-0" style="width: 44px; height: 44px;">
+                            <i class="bi bi-cart-check-fill fs-5 text-white"></i>
+                        </div>
+                        <div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="fw-bold fs-6">{{ $filledItemsCount }} Jenis Barang</span>
+                                <span class="badge bg-white bg-opacity-10 text-light border border-light border-opacity-25 font-monospace" style="font-size: 0.72rem;">
+                                    {{ number_format($this->totalKuantitasFisik, $this->totalKuantitasFisik == floor($this->totalKuantitasFisik) ? 0 : 2, ',', '.') }} unit
+                                </span>
+                            </div>
+                            @if ($selectedPelanggan)
+                                <div class="text-white-50 small text-truncate" style="max-width: 240px; font-size: 0.78rem;">
+                                    <i class="bi bi-person me-1"></i>{{ $selectedPelanggan->nama }}
+                                    <span class="ms-1 text-info">({{ $selectedPelanggan->tipe->label() }})</span>
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+
+                    <div class="vr bg-white opacity-25 d-none d-lg-block" style="height: 38px;"></div>
+
+                    <!-- Grand Total Highlight -->
+                    <div>
+                        <span class="text-uppercase text-white-50 fw-semibold d-block" style="font-size: 0.7rem; letter-spacing: 0.06em; line-height: 1.1;">
+                            Total Tagihan
+                            @if ((float) $biaya_ongkir > 0)
+                                <span class="text-warning ms-1">(+ Ongkir Rp {{ number_format((float) $biaya_ongkir, 0, ',', '.') }})</span>
+                            @endif
+                        </span>
+                        <div class="fw-bolder font-monospace text-white fs-3" style="line-height: 1.15;">
+                            Rp {{ number_format($this->totalAkhir, 0, ',', '.') }}
+                        </div>
+                    </div>
                 </div>
-            </div>
-            <div class="d-flex align-items-center gap-2 ms-auto">
-                <button
-                    type="button"
-                    wire:click="openCatalogModal"
-                    class="btn btn-sm btn-outline-primary d-none d-sm-inline-flex align-items-center gap-1"
-                >
-                    <i class="bi bi-grid-3x3-gap"></i>
-                    <span>+ Katalog</span>
-                </button>
-                <button
-                    type="button"
-                    onclick="document.getElementById('payment-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })"
-                    class="btn btn-sm btn-primary fw-bold px-3 py-1.5 shadow-sm"
-                >
-                    <i class="bi bi-wallet2 me-1"></i>Lanjut Bayar <i class="bi bi-arrow-down-short"></i>
-                </button>
+
+                <!-- Right: Touch-Friendly Full-Size Action Buttons -->
+                <div class="d-flex align-items-center gap-2 ms-auto w-100 w-md-auto">
+                    <button
+                        type="button"
+                        wire:click="openCatalogModal"
+                        class="btn btn-outline-light fw-semibold px-3 py-2 flex-fill flex-md-grow-0 d-inline-flex align-items-center justify-content-center gap-1.5"
+                        style="min-height: 46px;"
+                    >
+                        <i class="bi bi-grid-3x3-gap-fill"></i>
+                        <span>+ Katalog</span>
+                    </button>
+                    <button
+                        type="button"
+                        onclick="document.getElementById('payment-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })"
+                        class="btn btn-success fw-bold px-4 py-2 fs-6 shadow-sm flex-fill flex-md-grow-0 d-inline-flex align-items-center justify-content-center gap-1.5"
+                        style="min-height: 46px;"
+                    >
+                        <i class="bi bi-wallet2"></i>
+                        <span>Lanjut Bayar</span>
+                        <i class="bi bi-arrow-down-circle-fill ms-0.5"></i>
+                    </button>
+                </div>
             </div>
         </div>
     @endif
