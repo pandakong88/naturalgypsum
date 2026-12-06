@@ -23,12 +23,41 @@
 
         /* Screen Action Bar */
         .action-bar {
-            max-width: 360px;
-            margin: 0 auto 16px auto;
+            max-width: 340px;
+            margin: 0 auto 14px auto;
             display: flex;
             flex-direction: column;
             gap: 8px;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        .doc-tabs {
+            display: flex;
+            background: #e2e8f0;
+            padding: 3px;
+            border-radius: 8px;
+            gap: 3px;
+        }
+        .doc-tab {
+            flex: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 7px 10px;
+            font-size: 12px;
+            font-weight: 600;
+            color: #475569;
+            text-decoration: none;
+            border-radius: 6px;
+            transition: all 0.15s ease;
+        }
+        .doc-tab:hover {
+            color: #0f172a;
+        }
+        .doc-tab.active {
+            background: #ffffff;
+            color: #0f172a;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
         }
         .btn-row {
             display: flex;
@@ -39,15 +68,16 @@
             align-items: center;
             justify-content: center;
             gap: 6px;
-            padding: 8px 12px;
+            padding: 9px 12px;
             font-size: 12px;
             font-weight: 600;
             text-decoration: none;
-            border-radius: 5px;
+            border-radius: 7px;
             cursor: pointer;
             border: 1px solid transparent;
             flex: 1;
             transition: all 0.15s ease;
+            white-space: nowrap;
         }
         .btn-dark {
             background-color: #0f172a;
@@ -56,20 +86,13 @@
         .btn-dark:hover {
             background-color: #1e293b;
         }
-        .btn-success {
-            background-color: #059669;
-            color: #ffffff;
-        }
-        .btn-success:hover {
-            background-color: #047857;
-        }
         .rawbt-notice {
             display: none;
             font-size: 11px;
-            background: #fef3c7;
-            color: #92400e;
-            border: 1px solid #fcd34d;
-            border-radius: 5px;
+            background: #eff6ff;
+            color: #1e40af;
+            border: 1px solid #bfdbfe;
+            border-radius: 7px;
             padding: 8px 10px;
             line-height: 1.4;
         }
@@ -80,24 +103,35 @@
         }
         .btn-outline:hover {
             background-color: #f8fafc;
+            border-color: #94a3b8;
+        }
+        .btn-sm {
+            padding: 6px 10px;
+            font-size: 11.5px;
+        }
+        .meta-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
         }
         .width-switcher {
-            display: flex;
+            display: inline-flex;
             background: #ffffff;
             border: 1px solid #cbd5e1;
-            border-radius: 5px;
+            border-radius: 7px;
             overflow: hidden;
             font-size: 11px;
+            flex-shrink: 0;
         }
         .width-btn {
-            flex: 1;
-            padding: 6px;
+            padding: 6px 10px;
             border: none;
             background: transparent;
             cursor: pointer;
             font-weight: 600;
-            color: #475569;
-            text-align: center;
+            color: #64748b;
+            white-space: nowrap;
         }
         .width-btn.active {
             background: #0f172a;
@@ -267,44 +301,58 @@
 </head>
 <body>
 
-    <!-- Screen Action Bar (Clean Monochrome SVG Icons — Zero Emoji) -->
+    <!-- Screen Action Bar (Clean, Unified & Anti-Confusing) -->
     <div class="action-bar">
-        <button type="button" onclick="printDirectRawBt('struk')" class="btn btn-success" id="btnRawBtDirect">
+        <!-- Tab Pindah Preview Dokumen Thermal -->
+        <div class="doc-tabs">
+            <span class="doc-tab active">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/></svg>
+                <span>Struk Kasir</span>
+            </span>
+            <a href="{{ route('penjualan.print.surat-jalan-thermal', $penjualan) }}" class="doc-tab">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+                <span>Surat Jalan Thermal</span>
+            </a>
+        </div>
+
+        <!-- Tombol Cetak Utama -->
+        <button type="button" onclick="printDirectRawBt('struk')" class="btn btn-dark" id="btnRawBtDirect">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
             <span>Cetak Langsung Thermal (RawBT + Auto-Cut)</span>
         </button>
+
+        <!-- Tombol Cetak Sekunder Seragam -->
         <div class="btn-row">
-            <button type="button" onclick="printDirectRawBt('paket')" class="btn btn-dark" style="font-size: 11px;">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/><path d="M8 22h11a2 2 0 0 0 2-2v-5"/></svg>
-                <span>Struk + Surat Jalan (2x Cut)</span>
+            <button type="button" onclick="printDirectRawBt('paket')" class="btn btn-outline btn-sm">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/><path d="M8 22h11a2 2 0 0 0 2-2v-5"/></svg>
+                <span>Struk + SJ (2x Cut)</span>
             </button>
-            <button type="button" onclick="printDirectRawBt('sj')" class="btn btn-outline" style="font-size: 11px;">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-                <span>Surat Jalan Thermal</span>
+            <button type="button" onclick="window.print()" class="btn btn-outline btn-sm">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                <span>Print Browser (PC)</span>
             </button>
         </div>
+
         <div id="rawbtNotice" class="rawbt-notice"></div>
-        <button onclick="window.print()" class="btn btn-outline">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-            <span>Cetak via Browser (PC / Fallback)</span>
-        </button>
-        <div class="width-switcher">
-            <button type="button" class="width-btn active" data-width="80mm" onclick="setWidth('80mm')">Lebar 80mm (Epson TM-T81)</button>
-            <button type="button" class="width-btn" data-width="58mm" onclick="setWidth('58mm')">Lebar 58mm (Mini)</button>
-        </div>
-        <div class="btn-row">
-            <a href="{{ route('penjualan.show', $penjualan->id) }}" class="btn btn-outline">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-                <span>Detail</span>
-            </a>
-            <a href="{{ route('penjualan.print.faktur', $penjualan) }}" class="btn btn-outline">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                <span>Faktur A4</span>
-            </a>
-            <a href="{{ route('penjualan.print.surat-jalan', $penjualan) }}" class="btn btn-outline">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-                <span>Surat Jalan A4</span>
-            </a>
+
+        <!-- Ukuran Kertas + Navigasi -->
+        <div class="meta-toolbar">
+            <div class="width-switcher" title="Ukuran kertas thermal">
+                <button type="button" class="width-btn active" data-width="80mm" onclick="setWidth('80mm')">80mm</button>
+                <button type="button" class="width-btn" data-width="58mm" onclick="setWidth('58mm')">58mm</button>
+            </div>
+            <div class="btn-row" style="flex: 1;">
+                <a href="{{ route('penjualan.show', $penjualan->id) }}" class="btn btn-outline btn-sm">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    <span>Detail</span>
+                </a>
+                <a href="{{ route('penjualan.print.faktur', $penjualan) }}" class="btn btn-outline btn-sm">
+                    <span>Faktur A4</span>
+                </a>
+                <a href="{{ route('penjualan.print.surat-jalan', $penjualan) }}" class="btn btn-outline btn-sm">
+                    <span>SJ A4</span>
+                </a>
+            </div>
         </div>
     </div>
 
