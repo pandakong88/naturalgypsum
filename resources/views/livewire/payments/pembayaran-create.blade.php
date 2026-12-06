@@ -248,9 +248,8 @@
                                 type="text"
                                 inputmode="numeric"
                                 autocomplete="off"
-                                x-data="moneyInput($wire, 'jumlah_bayar', {{ (int) round((float) ($jumlah_bayar ?: 0)) }})"
-                                :value="display"
-                                x-effect="if (!focused && $el.value !== display) $el.value = display"
+                                wire:ignore
+                                x-data="moneyInput($wire, 'jumlah_bayar')"
                                 @focus="onFocus($el)"
                                 @input="onInput($el)"
                                 @blur="onBlur()"
@@ -450,9 +449,8 @@
                                                     type="text"
                                                     inputmode="numeric"
                                                     autocomplete="off"
-                                                    x-data="moneyInput($wire, 'allocations.{{ $index }}.jumlah_dialokasikan', {{ (int) round((float) ($alloc['jumlah_dialokasikan'] ?? 0)) }})"
-                                                    :value="display"
-                                                    x-effect="if (!focused && $el.value !== display) $el.value = display"
+                                                    wire:ignore
+                                                    x-data="moneyInput($wire, 'allocations.{{ $index }}.jumlah_dialokasikan')"
                                                     @focus="onFocus($el)"
                                                     @input="onInput($el)"
                                                     @blur="onBlur()"

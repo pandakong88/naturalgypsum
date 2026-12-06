@@ -392,9 +392,8 @@
                                             <input type="text"
                                                    inputmode="numeric"
                                                    autocomplete="off"
-                                                   x-data="moneyInput($wire, 'items.{{ $index }}.harga_beli_satuan', {{ (int) round((float) ($item['harga_beli_satuan'] ?? 0)) }})"
-                                                   :value="display"
-                                                   x-effect="if (!focused && $el.value !== display) $el.value = display"
+                                                   wire:ignore
+                                                   x-data="moneyInput($wire, 'items.{{ $index }}.harga_beli_satuan')"
                                                    @focus="onFocus($el)"
                                                    @input="onInput($el)"
                                                    @blur="onBlur()"
