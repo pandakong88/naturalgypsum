@@ -7,7 +7,10 @@ use App\Domains\Receivables\Models\Pembayaran;
 use App\Domains\Sales\Models\Penjualan;
 use App\Http\Controllers\Controller;
 use App\Livewire\Receivables\PiutangIndex;
+use App\Services\ThermalEscPosService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 class PembayaranPrintController extends Controller
@@ -67,7 +70,7 @@ class PembayaranPrintController extends Controller
     /**
      * Cetak Struk Kuitansi Kasir Thermal (58mm / 80mm POS).
      */
-    public function thermal(Pembayaran $pembayaran): View
+    public function thermal(Pembayaran $pembayaran, ThermalEscPosService $escPos): View
     {
         Gate::authorize('view', $pembayaran);
 
@@ -80,7 +83,29 @@ class PembayaranPrintController extends Controller
 
         return view('print.kuitansi-thermal', [
             'pembayaran' => $pembayaran,
+            'rawBt80' => $escPos->toRawBtPayload($escPos->buildPembayaranReceipt($pembayaran, 80), 80),
+            'rawBt58' => $escPos->toRawBtPayload($escPos->buildPembayaranReceipt($pembayaran, 58), 58),
         ]);
+    }
+
+    /**
+     * Endpoint JSON ESC/POS RawBT untuk cetak 1-klik struk pembayaran dari Tablet/Android.
+     */
+    public function thermalRawBt(Request $request, Pembayaran $pembayaran, ThermalEscPosService $escPos): JsonResponse
+    {
+        Gate::authorize('view', $pembayaran);
+
+        $pembayaran->load([
+            'pelanggan',
+            'user',
+            'creator',
+            'alokasi.penjualan',
+        ]);
+
+        $width = (int) $request->integer('width', 80) <= 58 ? 58 : 80;
+        $binary = $escPos->buildPembayaranReceipt($pembayaran, $width);
+
+        return response()->json($escPos->toRawBtPayload($binary, $width));
     }
 
     /**

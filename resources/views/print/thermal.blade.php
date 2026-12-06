@@ -56,6 +56,23 @@
         .btn-dark:hover {
             background-color: #1e293b;
         }
+        .btn-success {
+            background-color: #059669;
+            color: #ffffff;
+        }
+        .btn-success:hover {
+            background-color: #047857;
+        }
+        .rawbt-notice {
+            display: none;
+            font-size: 11px;
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #fcd34d;
+            border-radius: 5px;
+            padding: 8px 10px;
+            line-height: 1.4;
+        }
         .btn-outline {
             background-color: #ffffff;
             color: #334155;
@@ -252,12 +269,16 @@
 
     <!-- Screen Action Bar -->
     <div class="action-bar">
+        <button type="button" onclick="printDirectRawBt()" class="btn btn-success" id="btnRawBtDirect">
+            ⚡ Cetak Langsung Thermal (RawBT + Auto-Cut)
+        </button>
+        <div id="rawbtNotice" class="rawbt-notice"></div>
         <button onclick="window.print()" class="btn btn-dark">
-            🖨️ Cetak Struk Kasir (POS)
+            🖨️ Cetak via Browser (PC / Fallback)
         </button>
         <div class="width-switcher">
-            <button type="button" class="width-btn active" onclick="setWidth('80mm')">Lebar 80mm (Standar)</button>
-            <button type="button" class="width-btn" onclick="setWidth('58mm')">Lebar 58mm (Mini)</button>
+            <button type="button" class="width-btn active" data-width="80mm" onclick="setWidth('80mm')">Lebar 80mm (Epson TM-T81)</button>
+            <button type="button" class="width-btn" data-width="58mm" onclick="setWidth('58mm')">Lebar 58mm (Mini)</button>
         </div>
         <div class="btn-row">
             <a href="{{ route('penjualan.show', $penjualan->id) }}" class="btn btn-outline">
@@ -436,19 +457,61 @@
     </div>
 
     <script>
-        function setWidth(mode) {
+        const RAWBT_PAYLOADS = {
+            '80mm': @json($rawBt80 ?? null),
+            '58mm': @json($rawBt58 ?? null),
+        };
+        const RAWBT_API_URL = @json(route('penjualan.print.thermal.rawbt', $penjualan));
+        let activeThermalWidth = localStorage.getItem('ngp_thermal_width') === '58mm' ? '58mm' : '80mm';
+
+        function applyWidthUI(mode) {
+            activeThermalWidth = mode === '58mm' ? '58mm' : '80mm';
+            localStorage.setItem('ngp_thermal_width', activeThermalWidth);
             const ticket = document.getElementById('thermalTicket');
             const btns = document.querySelectorAll('.width-btn');
-            btns.forEach(b => b.classList.remove('active'));
-
-            if (mode === '58mm') {
+            btns.forEach(b => b.classList.toggle('active', b.dataset.width === activeThermalWidth));
+            if (activeThermalWidth === '58mm') {
                 ticket.classList.add('mode-58mm');
-                event.target.classList.add('active');
             } else {
                 ticket.classList.remove('mode-58mm');
-                event.target.classList.add('active');
             }
         }
+
+        function setWidth(mode) {
+            applyWidthUI(mode);
+        }
+
+        async function printDirectRawBt() {
+            const notice = document.getElementById('rawbtNotice');
+            const isAndroid = /Android/i.test(navigator.userAgent || '');
+
+            if (!isAndroid) {
+                notice.style.display = 'block';
+                notice.innerHTML = '<strong>Info:</strong> Tombol <b>RawBT</b> khusus untuk Tablet/HP Android (seperti Samsung Tab A9). Di PC/Laptop, silakan pakai tombol <b>Cetak via Browser</b> di bawah.';
+                return;
+            }
+
+            notice.style.display = 'none';
+            let payload = RAWBT_PAYLOADS[activeThermalWidth];
+
+            if (!payload || !payload.intent_url) {
+                const widthNum = activeThermalWidth === '58mm' ? 58 : 80;
+                const res = await fetch(`${RAWBT_API_URL}?width=${widthNum}`, {
+                    headers: { 'Accept': 'application/json' },
+                    credentials: 'same-origin'
+                });
+                if (!res.ok) {
+                    notice.style.display = 'block';
+                    notice.textContent = 'Gagal menyiapkan data struk thermal. Coba muat ulang halaman.';
+                    return;
+                }
+                payload = await res.json();
+            }
+
+            window.location.href = payload.intent_url;
+        }
+
+        document.addEventListener('DOMContentLoaded', () => applyWidthUI(activeThermalWidth));
     </script>
 </body>
 </html>

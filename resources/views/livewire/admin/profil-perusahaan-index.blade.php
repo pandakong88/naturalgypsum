@@ -225,6 +225,128 @@
                         <div class="form-text small">Teks ini akan tercetak di bagian catatan bawah faktur penjualan dan tanda terima.</div>
                     </div>
                 </div>
+
+                <!-- Card 4: Pengaturan & Tes Printer Thermal (Tablet Android / RawBT) -->
+                <div
+                    class="card border-0 shadow-sm mb-4"
+                    x-data="{
+                        width: localStorage.getItem('ngp_thermal_width') === '58mm' ? '58mm' : '80mm',
+                        testing: false,
+                        statusMsg: '',
+                        statusType: 'info',
+                        setWidth(val) {
+                            this.width = val === '58mm' ? '58mm' : '80mm';
+                            localStorage.setItem('ngp_thermal_width', this.width);
+                            this.statusType = 'success';
+                            this.statusMsg = 'Ukuran kertas perangkat ini disimpan ke ' + this.width + '.';
+                        },
+                        async testPrint() {
+                            const isAndroid = /Android/i.test(navigator.userAgent || '');
+                            if (!isAndroid) {
+                                this.statusType = 'warning';
+                                this.statusMsg = 'Tes cetak langsung RawBT hanya berjalan di Tablet/HP Android (misal Samsung Tab A9 5G). Buka halaman ini dari Chrome tablet untuk tes koneksi printer USB/Bluetooth.';
+                                return;
+                            }
+                            this.testing = true;
+                            this.statusMsg = '';
+                            try {
+                                const w = this.width === '58mm' ? 58 : 80;
+                                const res = await fetch('{{ route('printer.thermal.test-rawbt') }}?width=' + w, {
+                                    headers: { 'Accept': 'application/json' },
+                                    credentials: 'same-origin'
+                                });
+                                if (!res.ok) throw new Error('HTTP ' + res.status);
+                                const data = await res.json();
+                                this.statusType = 'success';
+                                this.statusMsg = 'Perintah tes cetak (' + data.width_mm + 'mm / ' + data.columns + ' kolom) dikirim ke RawBT!';
+                                window.location.href = data.intent_url;
+                            } catch (e) {
+                                this.statusType = 'danger';
+                                this.statusMsg = 'Gagal menyiapkan data tes cetak. Pastikan koneksi aktif dan coba lagi.';
+                            } finally {
+                                this.testing = false;
+                            }
+                        }
+                    }"
+                >
+                    <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <h6 class="card-title fw-bold mb-0 text-success">
+                            <i class="bi bi-printer-fill me-2"></i>Pengaturan &amp; Tes Printer Thermal (RawBT Android)
+                        </h6>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">
+                            Perangkat Ini: <span x-text="width"></span>
+                        </span>
+                    </div>
+                    <div class="card-body p-3 p-md-4">
+                        <p class="small text-muted mb-3">
+                            Atur lebar kertas default untuk <strong>perangkat kasir ini</strong> (tersimpan otomatis di browser tablet) dan lakukan tes cetak langsung ke <strong>Epson TM-T81 / Printer Thermal USB/Bluetooth/LAN</strong> melalui aplikasi <strong>RawBT</strong>.
+                        </p>
+
+                        <div class="row g-3 align-items-end mb-3">
+                            <div class="col-md-7">
+                                <label class="form-label fw-bold small text-dark mb-1">Lebar Kertas Printer Thermal (Perangkat Ini)</label>
+                                <div class="btn-group w-100" role="group">
+                                    <button
+                                        type="button"
+                                        @click="setWidth('80mm')"
+                                        class="btn btn-sm fw-semibold"
+                                        :class="width === '80mm' ? 'btn-dark' : 'btn-outline-secondary'"
+                                    >
+                                        <i class="bi bi-receipt me-1"></i>80mm (48 Kolom — TM-T81)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="setWidth('58mm')"
+                                        class="btn btn-sm fw-semibold"
+                                        :class="width === '58mm' ? 'btn-dark' : 'btn-outline-secondary'"
+                                    >
+                                        <i class="bi bi-receipt-cutoff me-1"></i>58mm (32 Kolom — Mini)
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="col-md-5">
+                                <button
+                                    type="button"
+                                    @click="testPrint()"
+                                    :disabled="testing"
+                                    class="btn btn-success btn-sm w-100 py-2 fw-bold shadow-sm"
+                                >
+                                    <span x-show="!testing">
+                                        <i class="bi bi-lightning-charge-fill me-1"></i>Tes Cetak Printer (RawBT)
+                                    </span>
+                                    <span x-show="testing" x-cloak>
+                                        <span class="spinner-border spinner-border-sm me-1"></span>Mengirim...
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div
+                            x-show="statusMsg"
+                            x-cloak
+                            class="alert py-2 px-3 small mb-3"
+                            :class="{
+                                'alert-success': statusType === 'success',
+                                'alert-warning': statusType === 'warning',
+                                'alert-danger': statusType === 'danger',
+                                'alert-info': statusType === 'info'
+                            }"
+                            x-text="statusMsg"
+                        ></div>
+
+                        <div class="bg-light border rounded-3 p-3 small">
+                            <div class="fw-bold text-dark mb-1.5">
+                                <i class="bi bi-usb-symbol me-1 text-primary"></i>Panduan Singkat Setup Samsung Tab A9 + USB-C Hub + Epson TM-T81:
+                            </div>
+                            <ol class="mb-0 ps-3 text-muted" style="line-height: 1.6;">
+                                <li>Pasang aplikasi <strong>RawBT Print Service</strong> dari Google Play Store di tablet.</li>
+                                <li>Colok <strong>USB-C Hub (PD)</strong> ke tablet, colok <strong>Charger PD</strong> ke lubang petir (PD), lalu colok <strong>Kabel USB Printer</strong> ke lubang USB-A.</li>
+                                <li>Buka aplikasi <strong>RawBT</strong> &rarr; Pengaturan &rarr; Koneksi: pilih <strong>USB</strong> &rarr; izinkan akses USB &rarr; pastikan lebar kertas di RawBT diset <strong>80mm (48 char)</strong>.</li>
+                                <li>Kembali ke halaman ini lalu tekan tombol <strong>Tes Cetak Printer (RawBT)</strong> di atas — struk tes &amp; penggaris kolom akan langsung tercetak dan terpotong otomatis!</li>
+                            </ol>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- Kolom Kanan: Upload Logo & Live Preview Dokumen -->

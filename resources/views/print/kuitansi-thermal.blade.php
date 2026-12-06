@@ -54,6 +54,47 @@
         .btn-dark:hover {
             background-color: #1a1e21;
         }
+        .btn-success {
+            background-color: #059669;
+            color: #fff;
+        }
+        .btn-success:hover {
+            background-color: #047857;
+        }
+        .rawbt-notice {
+            display: none;
+            font-size: 11px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #fcd34d;
+            border-radius: 5px;
+            padding: 8px 10px;
+            line-height: 1.4;
+        }
+        .width-switcher {
+            display: flex;
+            background: #fff;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            overflow: hidden;
+            font-size: 11px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        .width-btn {
+            flex: 1;
+            padding: 6px;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            font-weight: 600;
+            color: #495057;
+            text-align: center;
+        }
+        .width-btn.active {
+            background: #212529;
+            color: #fff;
+        }
         .btn-outline {
             background-color: #fff;
             color: #333;
@@ -65,12 +106,18 @@
 
         /* Thermal Ticket Container */
         .receipt-ticket {
-            max-width: 300px;
+            max-width: 320px;
             margin: 0 auto;
             background: #fff;
             padding: 15px 12px;
             box-shadow: 0 2px 8px rgba(0,0,0,0.1);
             border-radius: 2px;
+            transition: max-width 0.2s ease;
+        }
+        .receipt-ticket.mode-58mm {
+            max-width: 245px;
+            padding: 12px 10px;
+            font-size: 10px;
         }
 
         .text-center { text-align: center; }
@@ -179,9 +226,17 @@
 
     <!-- Screen Action Bar -->
     <div class="action-bar">
-        <button onclick="window.print()" class="btn btn-dark">
-            🖨️ Cetak Struk Kasir (POS)
+        <button type="button" onclick="printDirectRawBt()" class="btn btn-success">
+            ⚡ Cetak Langsung Thermal (RawBT + Auto-Cut)
         </button>
+        <div id="rawbtNotice" class="rawbt-notice"></div>
+        <button onclick="window.print()" class="btn btn-dark">
+            🖨️ Cetak via Browser (PC / Fallback)
+        </button>
+        <div class="width-switcher">
+            <button type="button" class="width-btn active" data-width="80mm" onclick="setWidth('80mm')">Lebar 80mm (Epson TM-T81)</button>
+            <button type="button" class="width-btn" data-width="58mm" onclick="setWidth('58mm')">Lebar 58mm (Mini)</button>
+        </div>
         <div class="btn-row">
             <a href="{{ route('pembayaran.show', $pembayaran->id) }}" class="btn btn-outline">
                 &larr; Detail
@@ -193,7 +248,7 @@
     </div>
 
     <!-- Thermal Struk Ticket -->
-    <div class="receipt-ticket">
+    <div class="receipt-ticket" id="thermalTicket">
 
         @php
             $toko = \App\Domains\Administration\Models\ProfilPerusahaan::getSettings();
@@ -298,6 +353,64 @@
         </div>
 
     </div>
+
+    <script>
+        const RAWBT_PAYLOADS = {
+            '80mm': @json($rawBt80 ?? null),
+            '58mm': @json($rawBt58 ?? null),
+        };
+        const RAWBT_API_URL = @json(route('pembayaran.print.thermal.rawbt', $pembayaran));
+        let activeThermalWidth = localStorage.getItem('ngp_thermal_width') === '58mm' ? '58mm' : '80mm';
+
+        function applyWidthUI(mode) {
+            activeThermalWidth = mode === '58mm' ? '58mm' : '80mm';
+            localStorage.setItem('ngp_thermal_width', activeThermalWidth);
+            const ticket = document.getElementById('thermalTicket');
+            const btns = document.querySelectorAll('.width-btn');
+            btns.forEach(b => b.classList.toggle('active', b.dataset.width === activeThermalWidth));
+            if (activeThermalWidth === '58mm') {
+                ticket.classList.add('mode-58mm');
+            } else {
+                ticket.classList.remove('mode-58mm');
+            }
+        }
+
+        function setWidth(mode) {
+            applyWidthUI(mode);
+        }
+
+        async function printDirectRawBt() {
+            const notice = document.getElementById('rawbtNotice');
+            const isAndroid = /Android/i.test(navigator.userAgent || '');
+
+            if (!isAndroid) {
+                notice.style.display = 'block';
+                notice.innerHTML = '<strong>Info:</strong> Tombol <b>RawBT</b> khusus untuk Tablet/HP Android (seperti Samsung Tab A9). Di PC/Laptop, silakan pakai tombol <b>Cetak via Browser</b> di bawah.';
+                return;
+            }
+
+            notice.style.display = 'none';
+            let payload = RAWBT_PAYLOADS[activeThermalWidth];
+
+            if (!payload || !payload.intent_url) {
+                const widthNum = activeThermalWidth === '58mm' ? 58 : 80;
+                const res = await fetch(`${RAWBT_API_URL}?width=${widthNum}`, {
+                    headers: { 'Accept': 'application/json' },
+                    credentials: 'same-origin'
+                });
+                if (!res.ok) {
+                    notice.style.display = 'block';
+                    notice.textContent = 'Gagal menyiapkan data struk thermal. Coba muat ulang halaman.';
+                    return;
+                }
+                payload = await res.json();
+            }
+
+            window.location.href = payload.intent_url;
+        }
+
+        document.addEventListener('DOMContentLoaded', () => applyWidthUI(activeThermalWidth));
+    </script>
 
 </body>
 </html>

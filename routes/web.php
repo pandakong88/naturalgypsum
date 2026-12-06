@@ -126,6 +126,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/{penjualan}/cetak/faktur', [PenjualanPrintController::class, 'faktur'])->name('print.faktur');
         Route::get('/{penjualan}/cetak/surat-jalan', [PenjualanPrintController::class, 'suratJalan'])->name('print.surat-jalan');
         Route::get('/{penjualan}/cetak/thermal', [PenjualanPrintController::class, 'thermal'])->name('print.thermal');
+        Route::get('/{penjualan}/cetak/thermal/rawbt', [PenjualanPrintController::class, 'thermalRawBt'])->name('print.thermal.rawbt');
     });
 
     // Payments & Receivables (Phase 5)
@@ -135,7 +136,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/{id}', PembayaranDetail::class)->name('show');
         Route::get('/{pembayaran}/cetak/kuitansi', [PembayaranPrintController::class, 'kuitansi'])->name('print.kuitansi');
         Route::get('/{pembayaran}/cetak/thermal', [PembayaranPrintController::class, 'thermal'])->name('print.thermal');
+        Route::get('/{pembayaran}/cetak/thermal/rawbt', [PembayaranPrintController::class, 'thermalRawBt'])->name('print.thermal.rawbt');
     });
+
+    // Thermal Printer RawBT Test Print Endpoint
+    Route::get('/printer/thermal/test-rawbt', [PenjualanPrintController::class, 'testThermalRawBt'])->name('printer.thermal.test-rawbt');
 
     Route::prefix('piutang')->name('piutang.')->group(function () {
         Route::get('/', PiutangIndex::class)->name('index');

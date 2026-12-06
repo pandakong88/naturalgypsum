@@ -1238,19 +1238,71 @@
                             <span>Pilih Dokumen untuk Dicetak (1-Klik):</span>
                         </h6>
 
-                        <!-- 3 Big 1-Click Print Buttons -->
-                        <div class="d-grid gap-2 mb-3">
+                        <!-- Big 1-Click Print Buttons (Direct RawBT + Preview/Formal) -->
+                        <div
+                            class="d-grid gap-2 mb-3"
+                            x-data="{
+                                printingRawBt: false,
+                                rawBtNotice: '',
+                                async printDirectRawBt(url, previewUrl) {
+                                    const isAndroid = /Android/i.test(navigator.userAgent || '');
+                                    if (!isAndroid) {
+                                        this.rawBtNotice = 'Cetak langsung RawBT khusus Tablet/HP Android. Membuka preview cetak browser...';
+                                        window.open(previewUrl, '_blank');
+                                        return;
+                                    }
+                                    this.printingRawBt = true;
+                                    this.rawBtNotice = '';
+                                    try {
+                                        const width = localStorage.getItem('ngp_thermal_width') === '58mm' ? 58 : 80;
+                                        const res = await fetch(`${url}?width=${width}`, {
+                                            headers: { 'Accept': 'application/json' },
+                                            credentials: 'same-origin'
+                                        });
+                                        if (!res.ok) throw new Error('Gagal membuat struk ESC/POS');
+                                        const data = await res.json();
+                                        window.location.href = data.intent_url;
+                                    } catch (e) {
+                                        this.rawBtNotice = 'Gagal kirim ke RawBT. Silakan gunakan tombol Preview Struk di bawah.';
+                                    } finally {
+                                        this.printingRawBt = false;
+                                    }
+                                }
+                            }"
+                        >
+                            <button
+                                type="button"
+                                @click="printDirectRawBt('{{ route('penjualan.print.thermal.rawbt', $lastSavedPenjualanId) }}', '{{ route('penjualan.print.thermal', $lastSavedPenjualanId) }}')"
+                                :disabled="printingRawBt"
+                                class="btn btn-success py-2.5 px-3 d-flex justify-content-between align-items-center rounded-3 shadow-sm"
+                                style="min-height: 52px;"
+                            >
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="bi bi-lightning-charge-fill fs-5 text-white"></i>
+                                    <div class="text-start">
+                                        <div class="fw-bold text-white" style="font-size: 0.9rem;">
+                                            <span x-show="!printingRawBt">Cetak Langsung Thermal (1-Klik RawBT)</span>
+                                            <span x-show="printingRawBt" x-cloak>Mengirim ke Printer...</span>
+                                        </div>
+                                        <div class="text-white-50" style="font-size: 0.72rem;">Langsung cetak + auto-cut di Tablet Android (Epson TM-T81 / 80mm)</div>
+                                    </div>
+                                </div>
+                                <span class="badge bg-white text-success fw-bold">1-Klik ⚡</span>
+                            </button>
+
+                            <div x-show="rawBtNotice" x-cloak class="alert alert-warning py-1.5 px-2.5 small mb-0 rounded-2" x-text="rawBtNotice"></div>
+
                             <a
                                 href="{{ route('penjualan.print.thermal', $lastSavedPenjualanId) }}"
                                 target="_blank"
-                                class="btn btn-outline-dark py-2.5 px-3 d-flex justify-content-between align-items-center rounded-3 text-decoration-none shadow-sm"
-                                style="min-height: 48px;"
+                                class="btn btn-outline-dark py-2 px-3 d-flex justify-content-between align-items-center rounded-3 text-decoration-none shadow-sm"
+                                style="min-height: 46px;"
                             >
                                 <div class="d-flex align-items-center gap-2">
                                     <i class="bi bi-receipt-cutoff fs-5 text-secondary"></i>
                                     <div class="text-start">
-                                        <div class="fw-bold text-dark" style="font-size: 0.88rem;">Cetak Struk Kasir (Thermal)</div>
-                                        <div class="text-muted" style="font-size: 0.72rem;">Ukuran kertas 58mm / 80mm printer kasir</div>
+                                        <div class="fw-bold text-dark" style="font-size: 0.86rem;">Cetak Struk Kasir (Thermal)</div>
+                                        <div class="text-muted" style="font-size: 0.72rem;">Preview tampilan struk 80mm / 58mm &amp; cetak via browser</div>
                                     </div>
                                 </div>
                                 <span class="badge bg-secondary-subtle text-secondary border">Buka &bull; 🖨️</span>
