@@ -84,8 +84,8 @@ class ThermalEscPosService
 
         $buf .= $this->divider($width);
 
-        // Daftar Item
-        $subtotalKotor = 0.0;
+        // Daftar Item (Opsi 3: Inline Diskon 2 Baris — Ringkas & Transparan)
+        $subtotalNetTotal = 0.0;
         $totalDiskon = 0.0;
         $totalItemFisik = 0.0;
         $itemNo = 1;
@@ -96,10 +96,9 @@ class ThermalEscPosService
             $gross = round($qty * $harga, 2);
             $subtotalNet = (float) $detail->subtotal;
             $diskonNominal = max(0.0, round($gross - $subtotalNet, 2));
-            $lineDisplayAmount = $diskonNominal > 0 ? $gross : $subtotalNet;
 
             $totalItemFisik += $qty;
-            $subtotalKotor += $lineDisplayAmount;
+            $subtotalNetTotal += $subtotalNet;
             $totalDiskon += $diskonNominal;
 
             $satuan = $this->shortUnit($detail->produk?->satuan);
@@ -111,9 +110,21 @@ class ThermalEscPosService
 
             $qtyStr = $this->formatNumber($qty, $qty == floor($qty) ? 0 : 2);
             $hargaStr = $this->formatNumber($harga);
-            $subStr = 'Rp '.$this->formatNumber($lineDisplayAmount);
+            $subStr = 'Rp '.$this->formatNumber($subtotalNet);
             $unitPart = $satuan !== '' ? ' '.$satuan : '';
-            $buf .= $this->twoColumn($qtyStr.$unitPart.' x '.$hargaStr, $subStr, $width, 3);
+            $baseCalc = $qtyStr.$unitPart.' x '.$hargaStr;
+
+            if ($diskonNominal > 0) {
+                $inlineCalc = $baseCalc.' (Disc -'.$this->formatNumber($diskonNominal).')';
+                if ((3 + strlen($inlineCalc) + 1 + strlen($subStr)) <= $width) {
+                    $buf .= $this->twoColumn($inlineCalc, $subStr, $width, 3);
+                } else {
+                    $buf .= $this->twoColumn($baseCalc, $subStr, $width, 3);
+                    $buf .= $this->wrapLeft('(Disc -Rp '.$this->formatNumber($diskonNominal).')', $width, 3);
+                }
+            } else {
+                $buf .= $this->twoColumn($baseCalc, $subStr, $width, 3);
+            }
 
             $pkgNote = $detail->produk?->getKonversiFisik($qty);
             $showPkgNote = $pkgNote
@@ -123,13 +134,6 @@ class ThermalEscPosService
                 $buf .= $this->wrapLeft('> '.$pkgNote['badge_text'], $width, 3);
             }
 
-            if ($diskonNominal > 0) {
-                $discLabel = $detail->jenis_diskon?->value === 'persentase' && (float) $detail->nilai_diskon > 0
-                    ? 'Diskon ('.$this->formatNumber((float) $detail->nilai_diskon, 1).'%)'
-                    : 'Diskon';
-                $buf .= $this->twoColumn($discLabel, '-Rp '.$this->formatNumber($diskonNominal), $width, 3);
-            }
-
             $itemNo++;
         }
 
@@ -137,10 +141,10 @@ class ThermalEscPosService
 
         // Ringkasan Total
         $totalItemStr = $this->formatNumber($totalItemFisik, $totalItemFisik == floor($totalItemFisik) ? 0 : 2);
-        $buf .= $this->twoColumn('Subtotal ('.$totalItemStr.' unit):', 'Rp '.$this->formatNumber($subtotalKotor), $width);
+        $buf .= $this->twoColumn('Total Item ('.$totalItemStr.' unit):', 'Rp '.$this->formatNumber($subtotalNetTotal), $width);
 
         if ($totalDiskon > 0) {
-            $buf .= $this->twoColumn('Total Diskon (Hemat):', '-Rp '.$this->formatNumber($totalDiskon), $width);
+            $buf .= $this->twoColumn('Anda Hemat Diskon:', 'Rp '.$this->formatNumber($totalDiskon), $width);
         }
 
         if ((float) $penjualan->biaya_ongkir > 0) {
@@ -205,6 +209,139 @@ class ThermalEscPosService
         $buf .= $this->feedAndCut(4, $openDrawer);
 
         return $buf;
+    }
+
+    /**
+     * Hasilkan binary ESC/POS untuk Surat Jalan / Slip Muat Gudang (TANPA HARGA).
+     */
+    public function buildSuratJalanReceipt(Penjualan $penjualan, int $paperWidthMm = 80): string
+    {
+        $toko = ProfilPerusahaan::getSettings();
+        $width = $this->getLineWidth($paperWidthMm);
+        $buf = $this->initPrinter();
+
+        // Header Toko + Judul Surat Jalan
+        $buf .= $this->alignCenter();
+        $buf .= $this->buildLogoRaster($toko, $paperWidthMm);
+        $buf .= $this->boldOn();
+        $buf .= $this->sizeDoubleHeight();
+        $buf .= $this->line('SURAT JALAN / SLIP MUAT');
+        $buf .= $this->sizeNormal();
+        $buf .= $this->wrapCentered($toko->nama_toko ?: 'NATURAL GYPSUM & PVC', $width);
+        $buf .= $this->boldOff();
+
+        if (filled($toko->telepon)) {
+            $buf .= $this->wrapCentered('Telp/WA: '.$toko->telepon, $width);
+        }
+
+        $buf .= $this->alignLeft();
+        $buf .= $this->divider($width, '=');
+
+        // Info Pengiriman & Pelanggan (Tanpa Nominal Uang)
+        $waktu = $penjualan->tanggal->format('d/m/y').($penjualan->created_at ? ' '.$penjualan->created_at->format('H:i') : '');
+        $buf .= $this->twoColumn('No. SJ: SJ-'.$penjualan->no_penjualan, $waktu, $width);
+        $buf .= $this->twoColumn('Penerima:', $penjualan->pelanggan->nama ?? 'Umum', $width);
+
+        if (filled($penjualan->pelanggan?->kontak)) {
+            $buf .= $this->twoColumn('Kontak:', (string) $penjualan->pelanggan->kontak, $width);
+        }
+        if (filled($penjualan->pelanggan?->alamat)) {
+            $buf .= $this->wrapLeft('Alamat: '.$penjualan->pelanggan->alamat, $width);
+        }
+        if (filled($penjualan->nama_sopir) || filled($penjualan->plat_nomor)) {
+            $buf .= $this->twoColumn(
+                'Armada: '.($penjualan->nama_sopir ?: 'Sopir Toko'),
+                (string) ($penjualan->plat_nomor ?: ''),
+                $width
+            );
+        }
+
+        $buf .= $this->divider($width);
+        $buf .= $this->boldOn();
+        $buf .= $this->line('DAFTAR BARANG MUATAN (CEK FISIK):');
+        $buf .= $this->boldOff();
+
+        // Kelompokkan per gudang asal agar petugas gudang langsung tahu lokasi ambil
+        $groupedByGudang = $penjualan->details->groupBy(fn ($d) => $d->gudang?->nama_gudang ?? ($penjualan->gudang?->nama_gudang ?? 'Gudang Utama'));
+        $totalFisik = 0.0;
+        $itemNo = 1;
+
+        foreach ($groupedByGudang as $namaGudang => $details) {
+            $buf .= $this->boldOn();
+            $buf .= $this->line('[GUDANG: '.$namaGudang.']');
+            $buf .= $this->boldOff();
+
+            foreach ($details as $detail) {
+                $qty = (float) $detail->jumlah;
+                $totalFisik += $qty;
+                $satuan = $this->shortUnit($detail->produk?->satuan);
+                $namaProduk = $detail->produk->nama ?? '-';
+                $qtyStr = $this->formatNumber($qty, $qty == floor($qty) ? 0 : 2);
+                $qtyBadge = $qtyStr.($satuan !== '' ? ' '.$satuan : ' unit');
+
+                $buf .= $this->boldOn();
+                $buf .= $this->wrapLeft($itemNo.'. '.$namaProduk, $width);
+                $buf .= $this->boldOff();
+
+                $skuPart = filled($detail->produk?->kode_katalog) ? 'SKU: '.$detail->produk->kode_katalog : 'Cek Muat';
+                $buf .= $this->boldOn();
+                $buf .= $this->twoColumn('[ ] '.$skuPart, 'QTY: '.$qtyBadge, $width, 3);
+                $buf .= $this->boldOff();
+
+                $pkgNote = $detail->produk?->getKonversiFisik($qty);
+                $showPkgNote = $pkgNote
+                    && ! empty($pkgNote['has_conversion'])
+                    && (((int) ($pkgNote['jumlah_kemasan_utuh'] ?? 0)) > 0 || ($pkgNote['qty_lembar'] ?? null) !== null);
+                if ($showPkgNote) {
+                    $buf .= $this->wrapLeft('> '.$pkgNote['badge_text'], $width, 3);
+                }
+
+                $itemNo++;
+            }
+        }
+
+        $buf .= $this->divider($width, '=');
+        $totalFisikStr = $this->formatNumber($totalFisik, $totalFisik == floor($totalFisik) ? 0 : 2);
+        $buf .= $this->boldOn();
+        $buf .= $this->twoColumn('TOTAL MUATAN FISIK:', $totalFisikStr.' unit', $width);
+        $buf .= $this->boldOff();
+
+        if (filled($penjualan->keterangan)) {
+            $buf .= $this->divider($width);
+            $buf .= $this->wrapLeft('Catatan: '.$penjualan->keterangan, $width);
+        }
+
+        $buf .= $this->divider($width);
+
+        // 3 Kolom Tanda Tangan Ringkas (presisi spasi)
+        $buf .= $this->alignCenter();
+        $buf .= $this->line('Harap cek fisik barang saat serah terima.');
+        $buf .= self::LF;
+        $buf .= $this->alignLeft();
+        if ($width >= 42) {
+            $buf .= '    Gudang           Sopir          Penerima'.self::LF;
+            $buf .= self::LF.self::LF.self::LF;
+            $buf .= ' (__________)    (__________)    (__________)'.self::LF;
+        } else {
+            $buf .= '  Gudang     Sopir    Penerima'.self::LF;
+            $buf .= self::LF.self::LF.self::LF;
+            $buf .= ' (______)  (______)  (______)'.self::LF;
+        }
+
+        $buf .= $this->feedAndCut(4);
+
+        return $buf;
+    }
+
+    /**
+     * Paket 1-Klik 2 Lembar Auto-Cut:
+     * Lembar 1 = Struk Kasir (harga) -> Potong Otomatis
+     * Lembar 2 = Surat Jalan / Slip Muat (tanpa harga) -> Potong Otomatis
+     */
+    public function buildPenjualanWithSuratJalanReceipt(Penjualan $penjualan, int $paperWidthMm = 80, bool $openDrawer = false): string
+    {
+        return $this->buildPenjualanReceipt($penjualan, $paperWidthMm, $openDrawer)
+            .$this->buildSuratJalanReceipt($penjualan, $paperWidthMm);
     }
 
     /**

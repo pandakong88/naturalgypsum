@@ -125,8 +125,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/{id}', PenjualanDetail::class)->name('show');
         Route::get('/{penjualan}/cetak/faktur', [PenjualanPrintController::class, 'faktur'])->name('print.faktur');
         Route::get('/{penjualan}/cetak/surat-jalan', [PenjualanPrintController::class, 'suratJalan'])->name('print.surat-jalan');
+        Route::get('/{penjualan}/cetak/surat-jalan-thermal', [PenjualanPrintController::class, 'suratJalanThermal'])->name('print.surat-jalan-thermal');
+        Route::get('/{penjualan}/cetak/surat-jalan/rawbt', [PenjualanPrintController::class, 'suratJalanRawBt'])->name('print.surat-jalan.rawbt');
         Route::get('/{penjualan}/cetak/thermal', [PenjualanPrintController::class, 'thermal'])->name('print.thermal');
         Route::get('/{penjualan}/cetak/thermal/rawbt', [PenjualanPrintController::class, 'thermalRawBt'])->name('print.thermal.rawbt');
+        Route::get('/{penjualan}/cetak/thermal-paket/rawbt', [PenjualanPrintController::class, 'thermalPaketRawBt'])->name('print.thermal-paket.rawbt');
     });
 
     // Payments & Receivables (Phase 5)

@@ -60,7 +60,7 @@ class PenjualanCreate extends Component
 
     public bool $isManualJumlahBayar = false;
 
-    public string $pasca_simpan = 'lihat'; // 'lihat', 'baru', 'cetak_kilat'
+    public string $pasca_simpan = 'cetak_kilat'; // 'cetak_kilat', 'baru', 'lihat'
 
     // Quick Print Modal State (Tablet / POS)
     public bool $isPrintModalOpen = false;
@@ -1311,27 +1311,7 @@ class PenjualanCreate extends Component
         session()->flash('message', $pesanSukses);
 
         if ($this->pasca_simpan === 'baru') {
-            $this->reset([
-                'keterangan',
-                'biaya_ongkir',
-                'nama_sopir',
-                'plat_nomor',
-                'alamat_pengiriman',
-                'quickSearchQuery',
-                'pelangganSearchQuery',
-                'tipe_pembayaran',
-                'jumlah_bayar',
-                'isManualJumlahBayar',
-                'subtotalPenjualan',
-                'totalKuantitasFisik',
-                'totalAkhir',
-                'kembalian',
-                'sisaPiutangBaru',
-            ]);
-            $this->items = [];
-            $this->confirmedShortage = false;
-            $this->addItem();
-            $this->recalculateSubtotals();
+            $this->resetCashierForm();
 
             return null;
         }
@@ -1342,6 +1322,10 @@ class PenjualanCreate extends Component
             $this->lastSavedTotal = (float) $penjualan->total_akhir;
             $this->lastSavedKembalian = (float) $kembalian;
             $this->lastSavedMetode = $this->tipe_pembayaran;
+
+            // Kosongkan form kasir segera setelah tersimpan agar tidak mungkin tersimpan ganda
+            // bila kasir menekan Tutup, klik Cetak, atau kembali dari halaman lain.
+            $this->resetCashierForm();
             $this->isPrintModalOpen = true;
 
             return null;
@@ -1350,9 +1334,8 @@ class PenjualanCreate extends Component
         return redirect()->route('penjualan.show', $penjualan->id);
     }
 
-    public function startNewTransaction(): void
+    private function resetCashierForm(): void
     {
-        $this->isPrintModalOpen = false;
         $this->reset([
             'keterangan',
             'biaya_ongkir',
@@ -1369,16 +1352,24 @@ class PenjualanCreate extends Component
             'totalAkhir',
             'kembalian',
             'sisaPiutangBaru',
+        ]);
+        $this->items = [];
+        $this->confirmedShortage = false;
+        $this->addItem();
+        $this->recalculateSubtotals();
+    }
+
+    public function startNewTransaction(): void
+    {
+        $this->isPrintModalOpen = false;
+        $this->reset([
             'lastSavedPenjualanId',
             'lastSavedNoPenjualan',
             'lastSavedTotal',
             'lastSavedKembalian',
             'lastSavedMetode',
         ]);
-        $this->items = [];
-        $this->confirmedShortage = false;
-        $this->addItem();
-        $this->recalculateSubtotals();
+        $this->resetCashierForm();
     }
 
     public function closePrintModal(): void

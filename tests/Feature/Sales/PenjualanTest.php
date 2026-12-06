@@ -350,7 +350,7 @@ test('TEST 11 — Backend total tampering resistance', function () {
         ])
         ->call('save')
         ->assertHasNoErrors()
-        ->assertRedirect();
+        ->assertSet('isPrintModalOpen', true);
 
     $penjualan = Penjualan::latest('id')->first();
 
@@ -712,7 +712,7 @@ test('TEST 25 — Duplicate submission protection in Livewire', function () {
         ])
         ->call('save')
         ->assertHasNoErrors()
-        ->assertRedirect();
+        ->assertSet('isPrintModalOpen', true);
 
     expect(Penjualan::count())->toBe(1);
 });
@@ -941,7 +941,7 @@ test('TEST 33 — Multi-warehouse line items split and decrease stock from respe
     // Save transaction
     $component->call('save')
         ->assertHasNoErrors()
-        ->assertRedirect();
+        ->assertSet('isPrintModalOpen', true);
 
     $penjualan = Penjualan::with('details')->latest('id')->first();
     expect($penjualan->details)->toHaveCount(2)
@@ -1584,8 +1584,9 @@ test('TEST 54 — Post-save cetak_kilat opens quick print dialog modal with save
     $component->assertSee('Transaksi Berhasil Disimpan!')
         ->assertSee($penjualan->no_penjualan)
         ->assertSee('Cetak Struk Kasir (Thermal)')
-        ->assertSee('Cetak Faktur Penjualan (A4 / A5)')
-        ->assertSee('Cetak Surat Jalan & Muatan', false);
+        ->assertSee('Cetak Struk + Surat Jalan (2 Lembar)')
+        ->assertSee('Faktur A4/A5')
+        ->assertSee('Surat Jalan A4');
 });
 
 test('TEST 55 — startNewTransaction from quick print dialog resets cashier form ready for next customer', function () {
@@ -1657,4 +1658,42 @@ test('TEST 56 — Surat Jalan groups items by warehouse and shows subheaders whe
         ->assertSee('📍 LOKASI PENGAMBILAN / MUAT: <strong>GUDANG CABANG BARAT</strong>', false)
         ->assertSee($this->produkA->nama)
         ->assertSee($this->produkB->nama);
+});
+
+test('TEST 57 — Quick print modal immediately clears cashier items so closing modal or re-submitting cannot double-save', function () {
+    $this->stockService->increase($this->produkA, $this->gudang, 50, JenisMutasiStok::PembelianMasuk, 'INIT-POS-NODUP');
+    $this->actingAs($this->owner);
+
+    $component = Livewire::test(PenjualanCreate::class)
+        ->set('pelanggan_id', $this->pelanggan->id)
+        ->set('gudang_id', $this->gudang->id)
+        ->set('tanggal', '2026-09-17')
+        ->set('items', [
+            [
+                'produk_id' => $this->produkA->id,
+                'harga_satuan' => 65000,
+                'jumlah' => 2,
+                'jenis_diskon' => 'nominal',
+                'nilai_diskon' => 0,
+                'subtotal' => 130000,
+                'current_stock' => 50,
+            ],
+        ])
+        ->set('tipe_pembayaran', 'tunai')
+        ->set('jumlah_bayar', 130000)
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSet('isPrintModalOpen', true);
+
+    expect(Penjualan::count())->toBe(1)
+        ->and(count($component->get('items')))->toBe(1)
+        ->and($component->get('items.0.produk_id'))->toBeNull();
+
+    // Even if user closes modal and accidentally clicks save again, no duplicate invoice is created
+    $component->call('closePrintModal')
+        ->assertSet('isPrintModalOpen', false)
+        ->call('save')
+        ->assertHasErrors('items.0.produk_id');
+
+    expect(Penjualan::count())->toBe(1);
 });

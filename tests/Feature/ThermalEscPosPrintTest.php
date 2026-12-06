@@ -115,7 +115,7 @@ test('endpoint thermal RawBT penjualan menghasilkan struk ESC/POS lengkap dan me
         ->assertOk()
         ->assertSee('Cetak Langsung Thermal (RawBT + Auto-Cut)')
         ->assertSee('INV-RAWBT-001')
-        ->assertSee('Total Diskon (Hemat):');
+        ->assertSee('Anda Hemat Diskon:');
 
     $res = $this->actingAs($this->owner)
         ->getJson(route('penjualan.print.thermal.rawbt', ['penjualan' => $penjualan, 'width' => 80]))
@@ -129,15 +129,50 @@ test('endpoint thermal RawBT penjualan menghasilkan struk ESC/POS lengkap dan me
     expect($decoded)->toContain('INV-RAWBT-001')
         ->and($decoded)->toContain('Pak Budi Proyek')
         ->and($decoded)->toContain('1. Boardpanel Vifon 30cm CA-303')
-        ->and($decoded)->toContain('   2 lbr x 112.000')
-        ->and($decoded)->toContain('Rp 224.000')
-        ->and($decoded)->toContain('-Rp 4.000')
-        ->and($decoded)->toContain('Total Diskon (Hemat):')
+        ->and($decoded)->toContain('   2 lbr x 112.000 (Disc -4.000)')
+        ->and($decoded)->toContain('Rp 220.000')
+        ->and($decoded)->toContain('Anda Hemat Diskon:')
         ->and($decoded)->toContain('Rp 235.000')
         ->and($decoded)->toContain('Rp 15.000')
         ->and($decoded)->not->toContain('lbr eceran')
         ->and($decoded)->toContain('[LUNAS]')
         ->and($decoded)->toContain("\x1DV\x42\x00");
+
+    // Halaman Preview Browser Surat Jalan Thermal (bisa dilihat & dicetak di PC lokal maupun tablet)
+    $this->actingAs($this->owner)
+        ->get(route('penjualan.print.surat-jalan-thermal', $penjualan))
+        ->assertOk()
+        ->assertSee('SURAT JALAN / SLIP MUAT')
+        ->assertSee('SJ-INV-RAWBT-001')
+        ->assertSee('[GUDANG: Gudang Utama]')
+        ->assertSee('QTY: 2 lbr')
+        ->assertDontSee('Rp 220.000')
+        ->assertDontSee('Rp 235.000');
+
+    // Surat Jalan Thermal RawBT: harus tanpa harga & memiliki auto-cut
+    $resSj = $this->actingAs($this->owner)
+        ->getJson(route('penjualan.print.surat-jalan.rawbt', ['penjualan' => $penjualan, 'width' => 80]))
+        ->assertOk();
+
+    $decodedSj = base64_decode($resSj->json('base64'), true);
+    expect($decodedSj)->toContain('SURAT JALAN / SLIP MUAT')
+        ->and($decodedSj)->toContain('SJ-INV-RAWBT-001')
+        ->and($decodedSj)->toContain('[GUDANG: Gudang Utama]')
+        ->and($decodedSj)->toContain('QTY: 2 lbr')
+        ->and($decodedSj)->toContain('TOTAL MUATAN FISIK:')
+        ->and($decodedSj)->not->toContain('Rp 220.000')
+        ->and($decodedSj)->not->toContain('Rp 235.000')
+        ->and($decodedSj)->toContain("\x1DV\x42\x00");
+
+    // Paket 1-Klik 2 Lembar Auto-Cut: memuat Struk + Surat Jalan + 2x perintah potong
+    $resPaket = $this->actingAs($this->owner)
+        ->getJson(route('penjualan.print.thermal-paket.rawbt', ['penjualan' => $penjualan, 'width' => 80]))
+        ->assertOk();
+
+    $decodedPaket = base64_decode($resPaket->json('base64'), true);
+    expect($decodedPaket)->toContain('INV-RAWBT-001')
+        ->and($decodedPaket)->toContain('SURAT JALAN / SLIP MUAT')
+        ->and(substr_count($decodedPaket, "\x1DV\x42\x00"))->toBe(2);
 });
 
 test('endpoint thermal RawBT pembayaran menghasilkan kuitansi ESC/POS lengkap', function () {

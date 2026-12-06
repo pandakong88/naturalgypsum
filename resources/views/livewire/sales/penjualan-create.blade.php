@@ -1017,31 +1017,6 @@
                                 </div>
                             @endif
                         @endif
-
-                        <!-- Pilihan Tindakan Setelah Simpan -->
-                        <div class="pt-2 border-top">
-                            <label class="form-label fw-bold small mb-2 text-dark">Tindakan Setelah Simpan:</label>
-                            <div class="d-flex flex-column gap-1.5">
-                                <div class="form-check">
-                                    <input class="form-check-input" type="radio" wire:model="pasca_simpan" id="pasca_cetak_kilat" value="cetak_kilat">
-                                    <label class="form-check-label cursor-pointer small fw-semibold text-primary" for="pasca_cetak_kilat">
-                                        <i class="bi bi-printer me-1"></i>Dialog Cetak Kilat (Rekomendasi POS)
-                                    </label>
-                                </div>
-                                <div class="form-check">
-                                    <input class="form-check-input" type="radio" wire:model="pasca_simpan" id="pasca_baru" value="baru">
-                                    <label class="form-check-label cursor-pointer small" for="pasca_baru">
-                                        <i class="bi bi-plus-circle me-1"></i>Transaksi Baru Langsung (Kasir Cepat)
-                                    </label>
-                                </div>
-                                <div class="form-check">
-                                    <input class="form-check-input" type="radio" wire:model="pasca_simpan" id="pasca_lihat" value="lihat">
-                                    <label class="form-check-label cursor-pointer small" for="pasca_lihat">
-                                        <i class="bi bi-file-text me-1"></i>Lihat Rincian Faktur
-                                    </label>
-                                </div>
-                            </div>
-                        </div>
                     </div><!-- /col-lg-7 -->
 
                     <!-- KOLOM KANAN (col-lg-5): Ringkasan Tagihan & Tombol Selesaikan -->
@@ -1184,175 +1159,278 @@
         </div>
     @endif
 
-    <!-- Modal Dialog Cetak Kilat Pasca Simpan (Tablet / POS Quick Print) -->
+    <!-- Modal Dialog Cetak Kilat Pasca Simpan (Landscape Modern 2-Kolom — Ramah Tablet) -->
     @if ($isPrintModalOpen && $lastSavedPenjualanId)
         <div
             class="modal fade show d-block"
             tabindex="-1"
-            style="background-color: rgba(15, 23, 42, 0.72); z-index: 1075;"
+            style="background-color: rgba(15, 23, 42, 0.58); z-index: 1075;"
             aria-modal="true"
             role="dialog"
             @keydown.window.enter="$wire.startNewTransaction()"
         >
-            <div class="modal-dialog modal-dialog-centered" style="max-width: 540px;">
-                <div class="modal-content border-0 shadow-2xl rounded-4 overflow-hidden">
-                    <div class="modal-header bg-success text-white py-3 px-4 border-0">
-                        <div class="d-flex align-items-center gap-2">
-                            <i class="bi bi-check-circle-fill fs-4"></i>
+            <div class="modal-dialog modal-dialog-centered modal-lg" style="max-width: 780px;">
+                <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                    <!-- Clean Sleek Header -->
+                    <div class="modal-header bg-white py-3 px-4 border-bottom d-flex align-items-center justify-content-between">
+                        <div class="d-flex align-items-center gap-3">
+                            <div
+                                class="rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0"
+                                style="width: 42px; height: 42px; background-color: #dcfce7; color: #15803d;"
+                            >
+                                <i class="bi bi-check-lg fs-4"></i>
+                            </div>
                             <div>
-                                <h5 class="modal-title fw-bold mb-0">Transaksi Berhasil Disimpan!</h5>
-                                <div class="small text-white-50">Faktur Penjualan: <strong class="text-white font-monospace">{{ $lastSavedNoPenjualan }}</strong></div>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <h5 class="modal-title fw-bold mb-0 text-dark" style="letter-spacing: -0.01em;">Transaksi Berhasil Disimpan!</h5>
+                                    <span class="badge rounded-pill font-monospace fw-semibold px-3 py-1" style="background-color: #f1f5f9; color: #0f172a; border: 1px solid #cbd5e1; font-size: 0.75rem;">
+                                        {{ $lastSavedNoPenjualan }}
+                                    </span>
+                                </div>
+                                <div class="text-muted small mt-1">Pilih dokumen yang ingin dicetak, lalu lanjutkan transaksi berikutnya.</div>
                             </div>
                         </div>
-                        <button type="button" wire:click="closePrintModal" class="btn-close btn-close-white" aria-label="Close"></button>
+                        <button type="button" wire:click="closePrintModal" class="btn-close" aria-label="Close"></button>
                     </div>
 
-                    <div class="modal-body p-4 bg-white">
-                        <!-- Invoice Summary Details -->
-                        <div class="d-flex justify-content-between align-items-center p-3 rounded bg-light border mb-3">
-                            <div>
-                                <span class="text-muted small d-block">Metode Bayar:</span>
-                                <span class="badge {{ $lastSavedMetode === 'tunai' ? 'bg-success' : ($lastSavedMetode === 'transfer' ? 'bg-primary' : 'bg-warning text-dark') }} text-uppercase fw-bold">
-                                    {{ $lastSavedMetode === 'belum_bayar' ? 'TEMPO (PIUTANG)' : $lastSavedMetode }}
-                                </span>
-                            </div>
-                            <div class="text-end">
-                                <span class="text-muted small d-block">Total Transaksi:</span>
-                                <strong class="fs-5 font-monospace text-dark">
-                                    Rp {{ number_format($lastSavedTotal, 0, ',', '.') }}
-                                </strong>
-                            </div>
-                        </div>
+                    <!-- Landscape 2-Column Body -->
+                    <div class="modal-body p-0 bg-white">
+                        <div class="row g-0">
+                            <!-- KOLOM KIRI: Ringkasan Transaksi & Kembalian -->
+                            <div class="col-md-5 p-4 d-flex flex-column justify-content-between border-bottom border-md-bottom-0 border-md-end" style="background-color: #f8fafc;">
+                                <div>
+                                    <div class="text-uppercase fw-bold text-muted mb-3" style="font-size: 0.68rem; letter-spacing: 0.08em;">
+                                        Ringkasan Pembayaran
+                                    </div>
 
-                        @if ($lastSavedKembalian > 0)
-                            <div class="p-3 bg-success-subtle border border-success rounded-3 text-center mb-4">
-                                <span class="text-success small fw-bold text-uppercase d-block" style="letter-spacing: 0.5px;">Uang Kembalian Kasir</span>
-                                <span class="fs-1 fw-bolder font-monospace text-success d-block mt-1">
-                                    Rp {{ number_format($lastSavedKembalian, 0, ',', '.') }}
-                                </span>
-                            </div>
-                        @endif
-
-                        <h6 class="fw-bold text-dark mb-2.5 d-flex align-items-center gap-1.5" style="font-size: 0.9rem;">
-                            <i class="bi bi-printer text-primary"></i>
-                            <span>Pilih Dokumen untuk Dicetak (1-Klik):</span>
-                        </h6>
-
-                        <!-- Big 1-Click Print Buttons (Direct RawBT + Preview/Formal) -->
-                        <div
-                            class="d-grid gap-2 mb-3"
-                            x-data="{
-                                printingRawBt: false,
-                                rawBtNotice: '',
-                                async printDirectRawBt(url, previewUrl) {
-                                    const isAndroid = /Android/i.test(navigator.userAgent || '');
-                                    if (!isAndroid) {
-                                        this.rawBtNotice = 'Cetak langsung RawBT khusus Tablet/HP Android. Membuka preview cetak browser...';
-                                        window.open(previewUrl, '_blank');
-                                        return;
-                                    }
-                                    this.printingRawBt = true;
-                                    this.rawBtNotice = '';
-                                    try {
-                                        const width = localStorage.getItem('ngp_thermal_width') === '58mm' ? 58 : 80;
-                                        const res = await fetch(`${url}?width=${width}`, {
-                                            headers: { 'Accept': 'application/json' },
-                                            credentials: 'same-origin'
-                                        });
-                                        if (!res.ok) throw new Error('Gagal membuat struk ESC/POS');
-                                        const data = await res.json();
-                                        window.location.href = data.intent_url;
-                                    } catch (e) {
-                                        this.rawBtNotice = 'Gagal kirim ke RawBT. Silakan gunakan tombol Preview Struk di bawah.';
-                                    } finally {
-                                        this.printingRawBt = false;
-                                    }
-                                }
-                            }"
-                        >
-                            <button
-                                type="button"
-                                @click="printDirectRawBt('{{ route('penjualan.print.thermal.rawbt', $lastSavedPenjualanId) }}', '{{ route('penjualan.print.thermal', $lastSavedPenjualanId) }}')"
-                                :disabled="printingRawBt"
-                                class="btn btn-success py-2.5 px-3 d-flex justify-content-between align-items-center rounded-3 shadow-sm"
-                                style="min-height: 52px;"
-                            >
-                                <div class="d-flex align-items-center gap-2">
-                                    <i class="bi bi-lightning-charge-fill fs-5 text-white"></i>
-                                    <div class="text-start">
-                                        <div class="fw-bold text-white" style="font-size: 0.9rem;">
-                                            <span x-show="!printingRawBt">Cetak Langsung Thermal (1-Klik RawBT)</span>
-                                            <span x-show="printingRawBt" x-cloak>Mengirim ke Printer...</span>
+                                    <!-- Total Box -->
+                                    <div class="bg-white border rounded-3 p-3 mb-3 shadow-xs">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <span class="text-muted small">Metode</span>
+                                            <span class="badge rounded-pill px-2.5 py-1 {{ $lastSavedMetode === 'tunai' ? 'bg-success-subtle text-success border border-success-subtle' : ($lastSavedMetode === 'transfer' ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle') }} fw-semibold" style="font-size: 0.72rem;">
+                                                {{ $lastSavedMetode === 'belum_bayar' ? 'Tempo (Piutang)' : ucfirst($lastSavedMetode) }}
+                                            </span>
                                         </div>
-                                        <div class="text-white-50" style="font-size: 0.72rem;">Langsung cetak + auto-cut di Tablet Android (Epson TM-T81 / 80mm)</div>
+                                        <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                                            <span class="text-muted small">Waktu</span>
+                                            <span class="text-dark small font-monospace fw-medium">{{ now()->format('d/m/Y H:i') }} WIB</span>
+                                        </div>
+                                        <div class="pt-1">
+                                            <span class="text-muted d-block" style="font-size: 0.74rem;">Total Transaksi</span>
+                                            <div class="fs-3 fw-bolder font-monospace text-dark lh-sm mt-0.5">
+                                                Rp {{ number_format($lastSavedTotal, 0, ',', '.') }}
+                                            </div>
+                                        </div>
                                     </div>
+
+                                    @if ($lastSavedKembalian > 0)
+                                        <div class="rounded-3 p-3 text-center mb-2" style="background-color: #ecfdf5; border: 1px solid #a7f3d0;">
+                                            <span class="text-uppercase fw-bold d-block" style="font-size: 0.68rem; letter-spacing: 0.06em; color: #047857;">
+                                                Uang Kembalian Kasir
+                                            </span>
+                                            <div class="fs-2 fw-bolder font-monospace lh-sm mt-1" style="color: #059669;">
+                                                Rp {{ number_format($lastSavedKembalian, 0, ',', '.') }}
+                                            </div>
+                                        </div>
+                                    @else
+                                        <div class="rounded-3 p-2.5 px-3 d-flex align-items-center gap-2 small" style="background-color: #f1f5f9; color: #475569;">
+                                            <i class="bi bi-shield-check text-success fs-5 flex-shrink-0"></i>
+                                            <span style="font-size: 0.78rem;">Stok gudang &amp; catatan pembayaran sudah otomatis diperbarui.</span>
+                                        </div>
+                                    @endif
                                 </div>
-                                <span class="badge bg-white text-success fw-bold">1-Klik ⚡</span>
-                            </button>
 
-                            <div x-show="rawBtNotice" x-cloak class="alert alert-warning py-1.5 px-2.5 small mb-0 rounded-2" x-text="rawBtNotice"></div>
+                                <div class="text-muted mt-3 d-none d-md-flex align-items-center gap-2" style="font-size: 0.75rem;">
+                                    <i class="bi bi-keyboard"></i>
+                                    <span>Tekan <kbd class="bg-white text-dark border px-2 py-0">Enter</kbd> untuk transaksi baru</span>
+                                </div>
+                            </div>
 
-                            <a
-                                href="{{ route('penjualan.print.thermal', $lastSavedPenjualanId) }}"
-                                target="_blank"
-                                class="btn btn-outline-dark py-2 px-3 d-flex justify-content-between align-items-center rounded-3 text-decoration-none shadow-sm"
-                                style="min-height: 46px;"
+                            <!-- KOLOM KANAN: Pilihan Cetak (Landscape Grid) -->
+                            <div
+                                class="col-md-7 p-4 d-flex flex-column justify-content-between"
+                                x-data="{
+                                    printingMode: null,
+                                    rawBtNotice: '',
+                                    async printRawBt(mode, url, fallbackPreviewUrl) {
+                                        const isAndroid = /Android/i.test(navigator.userAgent || '');
+                                        if (!isAndroid) {
+                                            this.rawBtNotice = 'Cetak langsung RawBT khusus Tablet/HP Android. Membuka tampilan cetak browser...';
+                                            window.open(fallbackPreviewUrl, '_blank');
+                                            return;
+                                        }
+                                        this.printingMode = mode;
+                                        this.rawBtNotice = '';
+                                        try {
+                                            const width = localStorage.getItem('ngp_thermal_width') === '58mm' ? 58 : 80;
+                                            const res = await fetch(`${url}?width=${width}`, {
+                                                headers: { 'Accept': 'application/json' },
+                                                credentials: 'same-origin'
+                                            });
+                                            if (!res.ok) throw new Error('Gagal menyiapkan perintah ESC/POS');
+                                            const data = await res.json();
+                                            window.location.href = data.intent_url;
+                                        } catch (e) {
+                                            this.rawBtNotice = 'Gagal mengirim ke RawBT. Gunakan tombol Preview Struk di bawah.';
+                                        } finally {
+                                            this.printingMode = null;
+                                        }
+                                    }
+                                }"
                             >
-                                <div class="d-flex align-items-center gap-2">
-                                    <i class="bi bi-receipt-cutoff fs-5 text-secondary"></i>
-                                    <div class="text-start">
-                                        <div class="fw-bold text-dark" style="font-size: 0.86rem;">Cetak Struk Kasir (Thermal)</div>
-                                        <div class="text-muted" style="font-size: 0.72rem;">Preview tampilan struk 80mm / 58mm &amp; cetak via browser</div>
+                                <!-- Grup 1: Thermal 80mm -->
+                                <div class="mb-3">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span class="text-uppercase fw-bold text-muted" style="font-size: 0.7rem; letter-spacing: 0.06em;">
+                                            <i class="bi bi-printer-fill text-dark me-2"></i>Printer Kasir Thermal 80mm
+                                        </span>
+                                        <span class="badge rounded-pill px-2 py-1 fw-medium" style="background-color: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; font-size: 0.7rem;">
+                                            <i class="bi bi-scissors me-1"></i>Auto-Cut
+                                        </span>
                                     </div>
-                                </div>
-                                <span class="badge bg-secondary-subtle text-secondary border">Buka &bull; 🖨️</span>
-                            </a>
 
-                            <a
-                                href="{{ route('penjualan.print.faktur', $lastSavedPenjualanId) }}"
-                                target="_blank"
-                                class="btn btn-outline-primary py-2.5 px-3 d-flex justify-content-between align-items-center rounded-3 text-decoration-none shadow-sm"
-                                style="min-height: 48px;"
-                            >
-                                <div class="d-flex align-items-center gap-2">
-                                    <i class="bi bi-file-earmark-text fs-5 text-primary"></i>
-                                    <div class="text-start">
-                                        <div class="fw-bold text-primary" style="font-size: 0.88rem;">Cetak Faktur Penjualan (A4 / A5)</div>
-                                        <div class="text-muted" style="font-size: 0.72rem;">Faktur resmi invoice dengan harga & rincian pembayaran</div>
-                                    </div>
-                                </div>
-                                <span class="badge bg-primary-subtle text-primary border">Buka &bull; 🖨️</span>
-                            </a>
+                                    <!-- 2 Main Thermal Cards Side-by-Side -->
+                                    <div class="row g-2 mb-2">
+                                        <div class="col-6">
+                                            <button
+                                                type="button"
+                                                @click="printRawBt('struk', '{{ route('penjualan.print.thermal.rawbt', $lastSavedPenjualanId) }}', '{{ route('penjualan.print.thermal', $lastSavedPenjualanId) }}')"
+                                                :disabled="printingMode !== null"
+                                                class="btn w-100 h-100 text-start p-3 rounded-3 border-0 shadow-sm d-flex flex-column justify-content-between"
+                                                style="background-color: #0f172a; color: #ffffff; min-height: 118px;"
+                                            >
+                                                <div class="d-flex justify-content-between align-items-start w-100 mb-2">
+                                                    <span class="rounded-2 d-inline-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: rgba(255,255,255,0.14);">
+                                                        <i class="bi bi-receipt-cutoff fs-5 text-white"></i>
+                                                    </span>
+                                                    <span class="badge rounded-pill px-2 py-1" style="background-color: rgba(255,255,255,0.16); color: #f1f5f9; font-size: 0.68rem;">1 Lembar</span>
+                                                </div>
+                                                <div>
+                                                    <div class="fw-bold" style="font-size: 0.88rem; line-height: 1.3;">
+                                                        <span x-show="printingMode !== 'struk'">Cetak Struk Kasir (Thermal)</span>
+                                                        <span x-show="printingMode === 'struk'" x-cloak>Mencetak...</span>
+                                                    </div>
+                                                    <div class="mt-1" style="font-size: 0.74rem; color: #cbd5e1;">Struk harga eceran</div>
+                                                </div>
+                                            </button>
+                                        </div>
 
-                            <a
-                                href="{{ route('penjualan.print.surat-jalan', $lastSavedPenjualanId) }}"
-                                target="_blank"
-                                class="btn btn-outline-success py-2.5 px-3 d-flex justify-content-between align-items-center rounded-3 text-decoration-none shadow-sm"
-                                style="min-height: 48px;"
-                            >
-                                <div class="d-flex align-items-center gap-2">
-                                    <i class="bi bi-truck fs-5 text-success"></i>
-                                    <div class="text-start">
-                                        <div class="fw-bold text-success" style="font-size: 0.88rem;">Cetak Surat Jalan & Muatan</div>
-                                        <div class="text-muted" style="font-size: 0.72rem;">Dokumen sopir/gudang tanpa harga, rincian per gudang</div>
+                                        <div class="col-6">
+                                            <button
+                                                type="button"
+                                                @click="printRawBt('paket', '{{ route('penjualan.print.thermal-paket.rawbt', $lastSavedPenjualanId) }}', '{{ route('penjualan.print.thermal', $lastSavedPenjualanId) }}')"
+                                                :disabled="printingMode !== null"
+                                                class="btn w-100 h-100 text-start p-3 rounded-3 border-0 shadow-sm d-flex flex-column justify-content-between"
+                                                style="background-color: #059669; color: #ffffff; min-height: 118px;"
+                                            >
+                                                <div class="d-flex justify-content-between align-items-start w-100 mb-2">
+                                                    <span class="rounded-2 d-inline-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: rgba(255,255,255,0.2);">
+                                                        <i class="bi bi-files fs-5 text-white"></i>
+                                                    </span>
+                                                    <span class="badge rounded-pill px-2 py-1" style="background-color: rgba(255,255,255,0.22); color: #ffffff; font-size: 0.68rem;">2x Cut</span>
+                                                </div>
+                                                <div>
+                                                    <div class="fw-bold" style="font-size: 0.88rem; line-height: 1.3;">
+                                                        <span x-show="printingMode !== 'paket'">Cetak Struk + Surat Jalan (2 Lembar)</span>
+                                                        <span x-show="printingMode === 'paket'" x-cloak>Mencetak 2 Lembar...</span>
+                                                    </div>
+                                                    <div class="mt-1" style="font-size: 0.74rem; color: #ecfdf5;">Struk + Slip Gudang</div>
+                                                </div>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Secondary Slim Thermal Button: Surat Jalan Only -->
+                                    <button
+                                        type="button"
+                                        @click="printRawBt('sj', '{{ route('penjualan.print.surat-jalan.rawbt', $lastSavedPenjualanId) }}', '{{ route('penjualan.print.surat-jalan-thermal', $lastSavedPenjualanId) }}')"
+                                        :disabled="printingMode !== null"
+                                        class="btn w-100 py-2 px-3 rounded-3 d-flex justify-content-between align-items-center text-start"
+                                        style="background-color: #f8fafc; border: 1px solid #cbd5e1; color: #1e293b;"
+                                    >
+                                        <div class="d-flex align-items-center gap-2">
+                                            <i class="bi bi-truck text-secondary"></i>
+                                            <span class="fw-semibold" style="font-size: 0.82rem;">
+                                                <span x-show="printingMode !== 'sj'">Surat Jalan Thermal Saja (Tanpa Harga)</span>
+                                                <span x-show="printingMode === 'sj'" x-cloak>Mengirim Surat Jalan...</span>
+                                            </span>
+                                        </div>
+                                        <i class="bi bi-chevron-right text-muted small"></i>
+                                    </button>
+
+                                    <template x-if="rawBtNotice">
+                                        <div class="alert alert-info py-2 px-3 small mt-2 mb-0 rounded-3 d-flex align-items-center gap-2">
+                                            <i class="bi bi-info-circle-fill flex-shrink-0"></i>
+                                            <span x-text="rawBtNotice"></span>
+                                        </div>
+                                    </template>
+                                </div>
+
+                                <!-- Grup 2: Dokumen Proyek A4 / A5 -->
+                                <div class="pt-3 border-top">
+                                    <div class="text-uppercase fw-bold text-muted mb-2" style="font-size: 0.7rem; letter-spacing: 0.06em;">
+                                        <i class="bi bi-folder2-open text-primary me-2"></i>Dokumen Proyek (A4 / A5 &amp; PDF)
+                                    </div>
+                                    <div class="row g-2">
+                                        <div class="col-4">
+                                            <a
+                                                href="{{ route('penjualan.print.faktur', $lastSavedPenjualanId) }}"
+                                                target="_blank"
+                                                class="btn btn-sm w-100 py-2 px-2 d-flex align-items-center justify-content-center gap-2 rounded-3 text-decoration-none fw-semibold"
+                                                style="background-color: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; font-size: 0.78rem;"
+                                            >
+                                                <i class="bi bi-file-earmark-text"></i>
+                                                <span>Faktur A4/A5</span>
+                                            </a>
+                                        </div>
+                                        <div class="col-4">
+                                            <a
+                                                href="{{ route('penjualan.print.surat-jalan', $lastSavedPenjualanId) }}"
+                                                target="_blank"
+                                                class="btn btn-sm w-100 py-2 px-2 d-flex align-items-center justify-content-center gap-2 rounded-3 text-decoration-none fw-semibold"
+                                                style="background-color: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; font-size: 0.78rem;"
+                                            >
+                                                <i class="bi bi-clipboard2-check"></i>
+                                                <span>Surat Jalan A4</span>
+                                            </a>
+                                        </div>
+                                        <div class="col-4">
+                                            <a
+                                                href="{{ route('penjualan.print.thermal', $lastSavedPenjualanId) }}"
+                                                target="_blank"
+                                                class="btn btn-sm w-100 py-2 px-2 d-flex align-items-center justify-content-center gap-2 rounded-3 text-decoration-none fw-semibold"
+                                                style="background-color: #f8fafc; color: #334155; border: 1px solid #cbd5e1; font-size: 0.78rem;"
+                                            >
+                                                <i class="bi bi-eye"></i>
+                                                <span>Preview Struk</span>
+                                            </a>
+                                        </div>
                                     </div>
                                 </div>
-                                <span class="badge bg-success-subtle text-success border">Buka &bull; 🖨️</span>
-                            </a>
+                            </div>
                         </div>
                     </div>
 
-                    <div class="modal-footer bg-light py-3 px-4 border-top d-flex justify-content-between align-items-center">
-                        <button type="button" wire:click="closePrintModal" class="btn btn-outline-secondary">
-                            Tutup
-                        </button>
+                    <!-- Clean Footer -->
+                    <div class="modal-footer bg-white py-3 px-4 border-top d-flex justify-content-between align-items-center gap-2 flex-wrap">
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" wire:click="closePrintModal" class="btn btn-outline-secondary py-2 px-3 rounded-3 fw-medium" style="font-size: 0.85rem;">
+                                Tutup
+                            </button>
+                            <a href="{{ route('penjualan.show', $lastSavedPenjualanId) }}" class="btn btn-outline-primary py-2 px-3 rounded-3 fw-medium d-inline-flex align-items-center gap-2" style="font-size: 0.85rem;">
+                                <i class="bi bi-file-text"></i>
+                                <span>Lihat Detail</span>
+                            </a>
+                        </div>
                         <button
                             type="button"
                             wire:click="startNewTransaction"
-                            class="btn btn-primary py-2.5 px-4 fw-bold fs-6 shadow-sm"
+                            class="btn btn-primary py-2 px-4 fw-bold rounded-3 shadow-sm d-inline-flex align-items-center gap-2"
+                            style="font-size: 0.88rem;"
                             autofocus
                         >
-                            <i class="bi bi-plus-circle-fill me-1.5"></i>Transaksi Baru (Enter)
+                            <i class="bi bi-plus-circle-fill"></i>
+                            <span>Transaksi Baru</span>
                         </button>
                     </div>
                 </div>

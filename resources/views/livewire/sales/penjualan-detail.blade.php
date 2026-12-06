@@ -63,14 +63,94 @@
                 </a>
             @endcan
             @if (! $isBatal)
+                <div
+                    class="btn-group btn-group-sm flex-fill flex-md-grow-0"
+                    x-data="{
+                        open: false,
+                        busy: false,
+                        async printRawBt(url, fallbackUrl) {
+                            this.open = false;
+                            if (!/Android/i.test(navigator.userAgent || '')) {
+                                window.open(fallbackUrl, '_blank');
+                                return;
+                            }
+                            this.busy = true;
+                            try {
+                                const w = localStorage.getItem('ngp_thermal_width') === '58mm' ? 58 : 80;
+                                const res = await fetch(`${url}?width=${w}`, {
+                                    headers: { 'Accept': 'application/json' },
+                                    credentials: 'same-origin'
+                                });
+                                if (!res.ok) throw new Error('HTTP ' + res.status);
+                                const data = await res.json();
+                                window.location.href = data.intent_url;
+                            } catch (e) {
+                                window.open(fallbackUrl, '_blank');
+                            } finally {
+                                this.busy = false;
+                            }
+                        }
+                    }"
+                    @click.outside="open = false"
+                >
+                    <button
+                        type="button"
+                        @click="printRawBt('{{ route('penjualan.print.thermal.rawbt', $penjualan) }}', '{{ route('penjualan.print.thermal', $penjualan) }}')"
+                        :disabled="busy"
+                        class="btn btn-dark shadow-sm"
+                        title="Cetak Langsung Struk Thermal 80mm"
+                    >
+                        <i class="bi bi-printer-fill me-1"></i>Struk Kasir
+                    </button>
+                    <button
+                        type="button"
+                        @click="open = !open"
+                        class="btn btn-dark dropdown-toggle dropdown-toggle-split shadow-sm"
+                        aria-expanded="false"
+                        title="Opsi Cetak Thermal Lainnya"
+                    >
+                        <span class="visually-hidden">Opsi Cetak</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm" :class="open ? 'show' : ''" style="min-width: 245px;">
+                        <li class="dropdown-header small text-uppercase fw-bold text-muted">Thermal 80mm (RawBT)</li>
+                        <li>
+                            <button type="button" class="dropdown-item d-flex align-items-center gap-2 py-2" @click="printRawBt('{{ route('penjualan.print.thermal.rawbt', $penjualan) }}', '{{ route('penjualan.print.thermal', $penjualan) }}')">
+                                <i class="bi bi-receipt-cutoff text-dark"></i>
+                                <span>Cetak Struk Kasir</span>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item d-flex align-items-center gap-2 py-2" @click="printRawBt('{{ route('penjualan.print.thermal-paket.rawbt', $penjualan) }}', '{{ route('penjualan.print.thermal', $penjualan) }}')">
+                                <i class="bi bi-files text-success"></i>
+                                <span>Struk + Surat Jalan (2 Lembar)</span>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item d-flex align-items-center gap-2 py-2" @click="printRawBt('{{ route('penjualan.print.surat-jalan.rawbt', $penjualan) }}', '{{ route('penjualan.print.surat-jalan-thermal', $penjualan) }}')">
+                                <i class="bi bi-truck text-secondary"></i>
+                                <span>Surat Jalan Thermal (Tanpa Harga)</span>
+                            </button>
+                        </li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <a href="{{ route('penjualan.print.thermal', $penjualan) }}" target="_blank" class="dropdown-item d-flex align-items-center gap-2 py-2">
+                                <i class="bi bi-eye text-muted"></i>
+                                <span>Preview Struk di Browser</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('penjualan.print.surat-jalan-thermal', $penjualan) }}" target="_blank" class="dropdown-item d-flex align-items-center gap-2 py-2">
+                                <i class="bi bi-file-earmark-check text-muted"></i>
+                                <span>Preview Surat Jalan Thermal</span>
+                            </a>
+                        </li>
+                    </ul>
+                </div>
                 <a href="{{ route('penjualan.print.faktur', $penjualan) }}" target="_blank" class="btn btn-sm btn-primary shadow-sm flex-fill flex-md-grow-0">
-                    <i class="bi bi-file-earmark-text me-1"></i>Cetak Faktur
+                    <i class="bi bi-file-earmark-text me-1"></i>Faktur A4
                 </a>
                 <a href="{{ route('penjualan.print.surat-jalan', $penjualan) }}" target="_blank" class="btn btn-sm btn-success shadow-sm flex-fill flex-md-grow-0">
-                    <i class="bi bi-truck me-1"></i>Surat Jalan
-                </a>
-                <a href="{{ route('penjualan.print.thermal', $penjualan) }}" target="_blank" class="btn btn-sm btn-outline-dark shadow-sm flex-fill flex-md-grow-0">
-                    <i class="bi bi-receipt me-1"></i>Struk Kasir
+                    <i class="bi bi-clipboard2-check me-1"></i>Surat Jalan A4
                 </a>
                 @can('cancel_sales')
                     <button type="button" wire:click="openCancelModal" class="btn btn-sm btn-outline-danger shadow-sm flex-fill flex-md-grow-0">

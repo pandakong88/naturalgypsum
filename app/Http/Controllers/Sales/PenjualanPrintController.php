@@ -101,6 +101,74 @@ class PenjualanPrintController extends Controller
     }
 
     /**
+     * Preview & Cetak Surat Jalan / Slip Muat Thermal (80mm / 58mm, Tanpa Harga).
+     */
+    public function suratJalanThermal(Penjualan $penjualan, ThermalEscPosService $escPos): View
+    {
+        Gate::authorize('view', $penjualan);
+
+        $penjualan->load([
+            'pelanggan',
+            'gudang',
+            'user',
+            'creator',
+            'details.produk',
+            'details.gudang',
+        ]);
+
+        return view('print.surat-jalan-thermal', [
+            'penjualan' => $penjualan,
+            'rawBt80' => $escPos->toRawBtPayload($escPos->buildSuratJalanReceipt($penjualan, 80), 80),
+            'rawBt58' => $escPos->toRawBtPayload($escPos->buildSuratJalanReceipt($penjualan, 58), 58),
+        ]);
+    }
+
+    /**
+     * Endpoint JSON ESC/POS RawBT khusus Surat Jalan / Slip Muat Gudang (Tanpa Harga).
+     */
+    public function suratJalanRawBt(Request $request, Penjualan $penjualan, ThermalEscPosService $escPos): JsonResponse
+    {
+        Gate::authorize('view', $penjualan);
+
+        $penjualan->load([
+            'pelanggan',
+            'gudang',
+            'user',
+            'creator',
+            'details.produk',
+            'details.gudang',
+        ]);
+
+        $width = (int) $request->integer('width', 80) <= 58 ? 58 : 80;
+        $binary = $escPos->buildSuratJalanReceipt($penjualan, $width);
+
+        return response()->json($escPos->toRawBtPayload($binary, $width));
+    }
+
+    /**
+     * Endpoint JSON ESC/POS RawBT Paket 1-Klik 2 Lembar Auto-Cut (Struk Kasir + Surat Jalan Tanpa Harga).
+     */
+    public function thermalPaketRawBt(Request $request, Penjualan $penjualan, ThermalEscPosService $escPos): JsonResponse
+    {
+        Gate::authorize('view', $penjualan);
+
+        $penjualan->load([
+            'pelanggan',
+            'gudang',
+            'user',
+            'creator',
+            'details.produk',
+            'details.gudang',
+        ]);
+
+        $width = (int) $request->integer('width', 80) <= 58 ? 58 : 80;
+        $openDrawer = $request->boolean('drawer', false);
+        $binary = $escPos->buildPenjualanWithSuratJalanReceipt($penjualan, $width, $openDrawer);
+
+        return response()->json($escPos->toRawBtPayload($binary, $width));
+    }
+
+    /**
      * Endpoint JSON ESC/POS RawBT untuk Tes Cetak & Kalibrasi Printer Thermal.
      */
     public function testThermalRawBt(Request $request, ThermalEscPosService $escPos): JsonResponse

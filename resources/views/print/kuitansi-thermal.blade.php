@@ -224,14 +224,16 @@
 </head>
 <body>
 
-    <!-- Screen Action Bar -->
+    <!-- Screen Action Bar (Clean Monochrome SVG Icons — Zero Emoji) -->
     <div class="action-bar">
         <button type="button" onclick="printDirectRawBt()" class="btn btn-success">
-            ⚡ Cetak Langsung Thermal (RawBT + Auto-Cut)
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            <span>Cetak Langsung Thermal (RawBT + Auto-Cut)</span>
         </button>
         <div id="rawbtNotice" class="rawbt-notice"></div>
         <button onclick="window.print()" class="btn btn-dark">
-            🖨️ Cetak via Browser (PC / Fallback)
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            <span>Cetak via Browser (PC / Fallback)</span>
         </button>
         <div class="width-switcher">
             <button type="button" class="width-btn active" data-width="80mm" onclick="setWidth('80mm')">Lebar 80mm (Epson TM-T81)</button>
@@ -239,10 +241,12 @@
         </div>
         <div class="btn-row">
             <a href="{{ route('pembayaran.show', $pembayaran->id) }}" class="btn btn-outline">
-                &larr; Detail
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                <span>Detail</span>
             </a>
             <a href="{{ route('pembayaran.print.kuitansi', $pembayaran) }}" class="btn btn-outline">
-                📄 Kuitansi A4
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                <span>Kuitansi A4</span>
             </a>
         </div>
     </div>

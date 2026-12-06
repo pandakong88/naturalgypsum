@@ -267,14 +267,26 @@
 </head>
 <body>
 
-    <!-- Screen Action Bar -->
+    <!-- Screen Action Bar (Clean Monochrome SVG Icons — Zero Emoji) -->
     <div class="action-bar">
-        <button type="button" onclick="printDirectRawBt()" class="btn btn-success" id="btnRawBtDirect">
-            ⚡ Cetak Langsung Thermal (RawBT + Auto-Cut)
+        <button type="button" onclick="printDirectRawBt('struk')" class="btn btn-success" id="btnRawBtDirect">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            <span>Cetak Langsung Thermal (RawBT + Auto-Cut)</span>
         </button>
+        <div class="btn-row">
+            <button type="button" onclick="printDirectRawBt('paket')" class="btn btn-dark" style="font-size: 11px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/><path d="M8 22h11a2 2 0 0 0 2-2v-5"/></svg>
+                <span>Struk + Surat Jalan (2x Cut)</span>
+            </button>
+            <button type="button" onclick="printDirectRawBt('sj')" class="btn btn-outline" style="font-size: 11px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+                <span>Surat Jalan Thermal</span>
+            </button>
+        </div>
         <div id="rawbtNotice" class="rawbt-notice"></div>
-        <button onclick="window.print()" class="btn btn-dark">
-            🖨️ Cetak via Browser (PC / Fallback)
+        <button onclick="window.print()" class="btn btn-outline">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            <span>Cetak via Browser (PC / Fallback)</span>
         </button>
         <div class="width-switcher">
             <button type="button" class="width-btn active" data-width="80mm" onclick="setWidth('80mm')">Lebar 80mm (Epson TM-T81)</button>
@@ -282,13 +294,16 @@
         </div>
         <div class="btn-row">
             <a href="{{ route('penjualan.show', $penjualan->id) }}" class="btn btn-outline">
-                &larr; Detail
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                <span>Detail</span>
             </a>
             <a href="{{ route('penjualan.print.faktur', $penjualan) }}" class="btn btn-outline">
-                📄 Faktur A4
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                <span>Faktur A4</span>
             </a>
             <a href="{{ route('penjualan.print.surat-jalan', $penjualan) }}" class="btn btn-outline">
-                🚚 Surat Jalan
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                <span>Surat Jalan A4</span>
             </a>
         </div>
     </div>
@@ -353,9 +368,9 @@
 
         <div class="divider"></div>
 
-        <!-- Line Items -->
+        <!-- Line Items (Opsi 3: Inline Diskon 2 Baris) -->
         @php
-            $subtotalKotor = 0.0;
+            $subtotalNetTotal = 0.0;
             $totalDiskon = 0.0;
             $totalItemFisik = 0.0;
             $itemNo = 1;
@@ -375,10 +390,9 @@
                 $gross = round($qty * $harga, 2);
                 $subtotalNet = (float) $detail->subtotal;
                 $diskonNominal = max(0.0, round($gross - $subtotalNet, 2));
-                $lineDisplayAmount = $diskonNominal > 0 ? $gross : $subtotalNet;
 
                 $totalItemFisik += $qty;
-                $subtotalKotor += $lineDisplayAmount;
+                $subtotalNetTotal += $subtotalNet;
                 $totalDiskon += $diskonNominal;
 
                 $unitCode = $detail->produk?->satuan?->value ?? '';
@@ -391,20 +405,14 @@
             <div class="item-block">
                 <div class="item-name">{{ $itemNo++ }}. {{ $detail->produk->nama ?? '-' }}</div>
                 <div class="item-calc" style="padding-left: 12px;">
-                    <span>{{ number_format($qty, $qty == floor($qty) ? 0 : 2, ',', '.') }}{{ $shortUnit !== '' ? ' ' . $shortUnit : '' }} x {{ number_format($harga, 0, ',', '.') }}</span>
-                    <span>Rp {{ number_format($lineDisplayAmount, 0, ',', '.') }}</span>
+                    <span>
+                        {{ number_format($qty, $qty == floor($qty) ? 0 : 2, ',', '.') }}{{ $shortUnit !== '' ? ' ' . $shortUnit : '' }} x {{ number_format($harga, 0, ',', '.') }}@if ($diskonNominal > 0) (Disc -{{ number_format($diskonNominal, 0, ',', '.') }})@endif
+                    </span>
+                    <span>Rp {{ number_format($subtotalNet, 0, ',', '.') }}</span>
                 </div>
                 @if ($showPkgNote)
                     <div class="item-badge-note" style="padding-left: 12px;">
                         &gt; {{ $pkgNote['badge_text'] }}
-                    </div>
-                @endif
-                @if ($diskonNominal > 0)
-                    <div class="item-calc" style="color: #444; padding-left: 12px;">
-                        <span>
-                            Diskon{{ $detail->jenis_diskon?->value === 'persentase' && (float) $detail->nilai_diskon > 0 ? ' (' . number_format((float) $detail->nilai_diskon, 1, ',', '.') . '%)' : '' }}
-                        </span>
-                        <span>-Rp {{ number_format($diskonNominal, 0, ',', '.') }}</span>
                     </div>
                 @endif
             </div>
@@ -414,13 +422,13 @@
 
         <!-- Totals -->
         <div class="totals-row">
-            <span>Subtotal ({{ number_format($totalItemFisik, $totalItemFisik == floor($totalItemFisik) ? 0 : 2, ',', '.') }} unit):</span>
-            <span>Rp {{ number_format($subtotalKotor, 0, ',', '.') }}</span>
+            <span>Total Item ({{ number_format($totalItemFisik, $totalItemFisik == floor($totalItemFisik) ? 0 : 2, ',', '.') }} unit):</span>
+            <span>Rp {{ number_format($subtotalNetTotal, 0, ',', '.') }}</span>
         </div>
         @if ($totalDiskon > 0)
             <div class="totals-row">
-                <span>Total Diskon (Hemat):</span>
-                <span>-Rp {{ number_format($totalDiskon, 0, ',', '.') }}</span>
+                <span>Anda Hemat Diskon:</span>
+                <span>Rp {{ number_format($totalDiskon, 0, ',', '.') }}</span>
             </div>
         @endif
         @if ((float) $penjualan->biaya_ongkir > 0)
@@ -490,7 +498,12 @@
             '80mm': @json($rawBt80 ?? null),
             '58mm': @json($rawBt58 ?? null),
         };
-        const RAWBT_API_URL = @json(route('penjualan.print.thermal.rawbt', $penjualan));
+        const RAWBT_API_URLS = {
+            struk: @json(route('penjualan.print.thermal.rawbt', $penjualan)),
+            paket: @json(route('penjualan.print.thermal-paket.rawbt', $penjualan)),
+            sj: @json(route('penjualan.print.surat-jalan.rawbt', $penjualan)),
+        };
+        const SJ_THERMAL_PREVIEW_URL = @json(route('penjualan.print.surat-jalan-thermal', $penjualan));
         let activeThermalWidth = localStorage.getItem('ngp_thermal_width') === '58mm' ? '58mm' : '80mm';
 
         function applyWidthUI(mode) {
@@ -510,22 +523,27 @@
             applyWidthUI(mode);
         }
 
-        async function printDirectRawBt() {
+        async function printDirectRawBt(mode = 'struk') {
             const notice = document.getElementById('rawbtNotice');
             const isAndroid = /Android/i.test(navigator.userAgent || '');
 
             if (!isAndroid) {
+                if (mode === 'sj') {
+                    window.location.href = SJ_THERMAL_PREVIEW_URL;
+                    return;
+                }
                 notice.style.display = 'block';
                 notice.innerHTML = '<strong>Info:</strong> Tombol <b>RawBT</b> khusus untuk Tablet/HP Android (seperti Samsung Tab A9). Di PC/Laptop, silakan pakai tombol <b>Cetak via Browser</b> di bawah.';
                 return;
             }
 
             notice.style.display = 'none';
-            let payload = RAWBT_PAYLOADS[activeThermalWidth];
+            let payload = mode === 'struk' ? RAWBT_PAYLOADS[activeThermalWidth] : null;
 
             if (!payload || !payload.intent_url) {
                 const widthNum = activeThermalWidth === '58mm' ? 58 : 80;
-                const res = await fetch(`${RAWBT_API_URL}?width=${widthNum}`, {
+                const endpoint = RAWBT_API_URLS[mode] || RAWBT_API_URLS.struk;
+                const res = await fetch(`${endpoint}?width=${widthNum}`, {
                     headers: { 'Accept': 'application/json' },
                     credentials: 'same-origin'
                 });
