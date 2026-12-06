@@ -389,9 +389,17 @@
                                     <td data-label="Harga Beli Satuan">
                                         <div class="input-group input-group-sm justify-content-end ms-md-auto" style="max-width: 180px;">
                                             <span class="input-group-text bg-light text-muted">Rp</span>
-                                            <input type="number" step="any" min="0"
-                                                   wire:model.live.debounce.300ms="items.{{ $index }}.harga_beli_satuan"
-                                                   class="form-control text-end fw-semibold @error('items.'.$index.'.harga_beli_satuan') is-invalid @enderror">
+                                            <input type="text"
+                                                   inputmode="numeric"
+                                                   autocomplete="off"
+                                                   x-data="moneyInput($wire, 'items.{{ $index }}.harga_beli_satuan', {{ (int) round((float) ($item['harga_beli_satuan'] ?? 0)) }})"
+                                                   :value="display"
+                                                   x-effect="if (!focused && $el.value !== display) $el.value = display"
+                                                   @focus="onFocus($el)"
+                                                   @input="onInput($el)"
+                                                   @blur="onBlur()"
+                                                   placeholder="0"
+                                                   class="form-control text-end fw-semibold font-monospace @error('items.'.$index.'.harga_beli_satuan') is-invalid @enderror">
                                         </div>
                                         <div class="text-muted text-md-end mt-1" style="font-size: 0.72rem;">
                                             per {{ $item['satuan'] ?? 'unit' }}

@@ -337,7 +337,6 @@
                             wire:model.live.debounce.250ms="quickSearchQuery"
                             class="form-control form-control-lg fs-6"
                             placeholder="Ketik nama produk atau kode katalog (contoh: 'hollow', 'gypsum', 'aplus')... tekan untuk tambah!"
-                            autofocus
                         >
                         @if (filled($quickSearchQuery))
                             <button type="button" wire:click="$set('quickSearchQuery', '')" class="btn btn-outline-secondary">
@@ -555,13 +554,17 @@
                                         <div class="input-group input-group-sm ms-md-auto" style="max-width: 155px;">
                                             <span class="input-group-text text-muted bg-light px-1.5" style="font-size: 0.72rem;">Rp</span>
                                             <input
-                                                type="number"
-                                                step="any"
-                                                min="0"
-                                                wire:model.live.debounce.300ms="items.{{ $index }}.harga_satuan"
-                                                class="form-control form-control-sm text-end font-monospace no-spinner px-1.5 {{ $isHargaDiubah ? 'border-warning bg-warning-subtle' : '' }} @error("items.{$index}.harga_satuan") is-invalid @enderror"
+                                                type="text"
+                                                inputmode="numeric"
+                                                autocomplete="off"
+                                                x-data="moneyInput($wire, 'items.{{ $index }}.harga_satuan', {{ (int) round((float) ($item['harga_satuan'] ?? 0)) }})"
+                                                :value="display"
+                                                x-effect="if (!focused && $el.value !== display) $el.value = display"
+                                                @focus="onFocus($el)"
+                                                @input="onInput($el)"
+                                                @blur="onBlur()"
+                                                class="form-control form-control-sm text-end font-monospace px-1.5 {{ $isHargaDiubah ? 'border-warning bg-warning-subtle' : '' }} @error("items.{$index}.harga_satuan") is-invalid @enderror"
                                                 placeholder="0"
-                                                onwheel="this.blur()"
                                                 {{ !auth()->user()->can('override_sales_price') ? 'readonly' : '' }}
                                             >
                                             @if ($isHargaDiubah)
@@ -722,13 +725,17 @@
                                     <div class="input-group input-group-sm" style="max-width: 190px;">
                                         <span class="input-group-text text-muted bg-white" style="font-size: 0.75rem;">Rp</span>
                                         <input
-                                            type="number"
-                                            step="any"
-                                            min="0"
-                                            wire:model.live.debounce.300ms="biaya_ongkir"
-                                            class="form-control form-control-sm text-end font-monospace no-spinner @error('biaya_ongkir') is-invalid @enderror"
+                                            type="text"
+                                            inputmode="numeric"
+                                            autocomplete="off"
+                                            x-data="moneyInput($wire, 'biaya_ongkir', {{ (int) round((float) ($biaya_ongkir ?: 0)) }})"
+                                            :value="display"
+                                            x-effect="if (!focused && $el.value !== display) $el.value = display"
+                                            @focus="onFocus($el)"
+                                            @input="onInput($el)"
+                                            @blur="onBlur()"
+                                            class="form-control form-control-sm text-end font-monospace @error('biaya_ongkir') is-invalid @enderror"
                                             placeholder="0"
-                                            onwheel="this.blur()"
                                         >
                                     </div>
                                 </div>
@@ -854,10 +861,15 @@
                                 <div class="input-group input-group-lg mb-2">
                                     <span class="input-group-text fw-bold bg-white text-muted">Rp</span>
                                     <input
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
-                                        wire:model.live.debounce.250ms="jumlah_bayar"
+                                        type="text"
+                                        inputmode="numeric"
+                                        autocomplete="off"
+                                        x-data="moneyInput($wire, 'jumlah_bayar', {{ (int) round((float) ($jumlah_bayar ?: 0)) }})"
+                                        :value="display"
+                                        x-effect="if (!focused && $el.value !== display) $el.value = display"
+                                        @focus="onFocus($el)"
+                                        @input="onInput($el)"
+                                        @blur="onBlur()"
                                         class="form-control fw-bold font-monospace fs-4 text-end bg-white @error('jumlah_bayar') is-invalid @enderror"
                                         placeholder="0"
                                     >
@@ -1398,7 +1410,6 @@
                                     wire:model.live.debounce.350ms="catalogSearchQuery"
                                     class="form-control border-start-0"
                                     placeholder="Cari nama motif, ukuran, atau kode SKU..."
-                                    autofocus
                                 >
                                 @if (filled($catalogSearchQuery))
                                     <button type="button" wire:click="$set('catalogSearchQuery', '')" class="btn btn-outline-secondary">
@@ -2632,6 +2643,10 @@
     @script
     <script>
         $wire.on('focus-qty-row', (event) => {
+            // Pada perangkat sentuh (HP & Tablet), jangan paksa focus input agar keyboard virtual tidak langsung muncul menutupi layar.
+            if (typeof window.isTouchDevice === 'function' && window.isTouchDevice()) {
+                return;
+            }
             setTimeout(() => {
                 const input = document.getElementById('qty-item-' + event.index);
                 if (input) {

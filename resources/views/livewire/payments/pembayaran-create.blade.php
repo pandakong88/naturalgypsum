@@ -245,12 +245,17 @@
                         <div class="input-group">
                             <span class="input-group-text bg-success-subtle text-success fw-bold">Rp</span>
                             <input
-                                type="number"
-                                step="0.01"
-                                min="0.01"
-                                wire:model.live.debounce.300ms="jumlah_bayar"
-                                class="form-control form-control-lg fw-bold text-success @error('jumlah_bayar') is-invalid @enderror"
-                                placeholder="0.00"
+                                type="text"
+                                inputmode="numeric"
+                                autocomplete="off"
+                                x-data="moneyInput($wire, 'jumlah_bayar', {{ (int) round((float) ($jumlah_bayar ?: 0)) }})"
+                                :value="display"
+                                x-effect="if (!focused && $el.value !== display) $el.value = display"
+                                @focus="onFocus($el)"
+                                @input="onInput($el)"
+                                @blur="onBlur()"
+                                class="form-control form-control-lg fw-bold font-monospace text-end text-success @error('jumlah_bayar') is-invalid @enderror"
+                                placeholder="0"
                             >
                             @if (!empty($allocations) && (float) ($jumlah_bayar ?: 0) > 0)
                                 <button
@@ -442,13 +447,17 @@
                                         <td data-label="Alokasi Bayar (Rp)">
                                             <div class="input-group input-group-sm">
                                                 <input
-                                                    type="number"
-                                                    step="0.01"
-                                                    min="0"
-                                                    max="{{ $alloc['sisa_piutang'] }}"
-                                                    wire:model.live.debounce.300ms="allocations.{{ $index }}.jumlah_dialokasikan"
-                                                    class="form-control text-end fw-bold @error("allocations.{$index}.jumlah_dialokasikan") is-invalid @enderror"
-                                                    placeholder="0.00"
+                                                    type="text"
+                                                    inputmode="numeric"
+                                                    autocomplete="off"
+                                                    x-data="moneyInput($wire, 'allocations.{{ $index }}.jumlah_dialokasikan', {{ (int) round((float) ($alloc['jumlah_dialokasikan'] ?? 0)) }})"
+                                                    :value="display"
+                                                    x-effect="if (!focused && $el.value !== display) $el.value = display"
+                                                    @focus="onFocus($el)"
+                                                    @input="onInput($el)"
+                                                    @blur="onBlur()"
+                                                    class="form-control text-end fw-bold font-monospace @error("allocations.{$index}.jumlah_dialokasikan") is-invalid @enderror"
+                                                    placeholder="0"
                                                 >
                                                 <button
                                                     type="button"
