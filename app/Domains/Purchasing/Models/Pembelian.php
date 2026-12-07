@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'no_polisi',
     'tanggal',
     'total',
+    'nilai_diterima',
     'status',
     'status_pembayaran',
     'tanggal_jatuh_tempo',
@@ -59,6 +60,7 @@ class Pembelian extends Model
             'tanggal_jatuh_tempo' => 'date',
             'tanggal_diterima' => 'date',
             'total' => 'decimal:2',
+            'nilai_diterima' => 'decimal:2',
             'nominal_bayar' => 'decimal:2',
             'sisa_hutang' => 'decimal:2',
             'status' => StatusPembelian::class,
@@ -99,6 +101,16 @@ class Pembelian extends Model
     }
 
     /**
+     * Get warehouse receipt / truck delivery history for this purchase.
+     */
+    public function penerimaan(): HasMany
+    {
+        return $this->hasMany(PenerimaanPembelian::class, 'pembelian_id')
+            ->orderBy('tanggal_diterima')
+            ->orderBy('id');
+    }
+
+    /**
      * Get payment history for this purchase.
      */
     public function pembayaran(): HasMany
@@ -135,9 +147,93 @@ class Pembelian extends Model
         return $this->status === StatusPembelian::Received;
     }
 
+    public function isPartial(): bool
+    {
+        return $this->status === StatusPembelian::Partial;
+    }
+
     public function isOrdered(): bool
     {
         return $this->status === StatusPembelian::Ordered;
+    }
+
+    public function canReceive(): bool
+    {
+        return $this->status === StatusPembelian::Ordered || $this->status === StatusPembelian::Partial;
+    }
+
+    public function hasReceivedGoods(): bool
+    {
+        return $this->status === StatusPembelian::Received || $this->status === StatusPembelian::Partial;
+    }
+
+    /**
+     * Active billable amount based on goods physically received in the warehouse.
+     */
+    public function tagihanAktif(): float
+    {
+        if ($this->isOrdered() || $this->isCancelled()) {
+            return 0.00;
+        }
+
+        $nilaiDiterima = (float) $this->nilai_diterima;
+        if ($this->isReceived() && $nilaiDiterima <= 0.00 && (float) $this->total > 0.00) {
+            return (float) $this->total;
+        }
+
+        return round($nilaiDiterima, 2);
+    }
+
+    /**
+     * Remaining PO value for items not yet received at warehouse.
+     */
+    public function estimasiSisaBelumDatang(): float
+    {
+        if ($this->isReceived() || $this->isCancelled()) {
+            return 0.00;
+        }
+
+        return max(0.00, round((float) $this->total - (float) $this->nilai_diterima, 2));
+    }
+
+    /**
+     * Percentage of PO value physically received (0-100).
+     */
+    public function persentaseDiterima(): int
+    {
+        if ($this->isReceived()) {
+            return 100;
+        }
+
+        $total = (float) $this->total;
+        if ($this->isCancelled() || $total <= 0.00) {
+            return 0;
+        }
+
+        return (int) min(100, max(0, round(((float) $this->nilai_diterima / $total) * 100)));
+    }
+
+    /**
+     * Resolve payment status consistently based on received billable value and recorded payments.
+     */
+    public static function resolveStatusPembayaran(
+        StatusPembelian $status,
+        float $total,
+        float $nilaiDiterima,
+        float $nominalBayar
+    ): StatusPembayaranPembelian {
+        $tagihanAktif = ($status === StatusPembelian::Ordered || $status === StatusPembelian::Cancelled)
+            ? 0.00
+            : $nilaiDiterima;
+
+        $sisaHutang = max(0.00, round($tagihanAktif - $nominalBayar, 2));
+
+        return match (true) {
+            $sisaHutang <= 0.00 && $nominalBayar >= $total && $total > 0.00 => StatusPembayaranPembelian::Lunas,
+            $sisaHutang <= 0.00 && $status === StatusPembelian::Received => StatusPembayaranPembelian::Lunas,
+            $nominalBayar > 0.00 => StatusPembayaranPembelian::Sebagian,
+            default => StatusPembayaranPembelian::Tempo,
+        };
     }
 
     public function isTempo(): bool

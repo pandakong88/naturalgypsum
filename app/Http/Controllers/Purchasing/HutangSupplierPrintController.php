@@ -27,7 +27,7 @@ class HutangSupplierPrintController extends Controller
 
         $today = Carbon::today();
         $unpaid = Pembelian::with('supplier')
-            ->where('status', '!=', StatusPembelian::Cancelled->value)
+            ->whereIn('status', [StatusPembelian::Partial->value, StatusPembelian::Received->value])
             ->where('sisa_hutang', '>', 0)
             ->orderByRaw('CASE WHEN tanggal_jatuh_tempo IS NULL THEN 1 ELSE 0 END')
             ->orderBy('tanggal_jatuh_tempo', 'asc')
@@ -47,7 +47,7 @@ class HutangSupplierPrintController extends Controller
                 'supplier' => $supplier,
                 'invoices' => $invoices,
                 'count' => $invoices->count(),
-                'total_tagihan' => (float) $invoices->sum('total'),
+                'total_tagihan' => (float) $invoices->sum(fn (Pembelian $pb): float => $pb->tagihanAktif()),
                 'total_dibayar' => (float) $invoices->sum('nominal_bayar'),
                 'total_sisa' => (float) $invoices->sum('sisa_hutang'),
                 'nearest_due' => $nearestDue,
@@ -63,7 +63,7 @@ class HutangSupplierPrintController extends Controller
             'grouped' => $grouped,
             'supplier' => null,
             'invoices' => $unpaid,
-            'grandTotalTagihan' => (float) $unpaid->sum('total'),
+            'grandTotalTagihan' => (float) $unpaid->sum(fn (Pembelian $pb): float => $pb->tagihanAktif()),
             'grandTotalDibayar' => (float) $unpaid->sum('nominal_bayar'),
             'grandTotalSisa' => $grandTotalSisa,
             'terbilang' => PembelianPrintController::terbilang($grandTotalSisa),
@@ -80,7 +80,7 @@ class HutangSupplierPrintController extends Controller
 
         $invoices = Pembelian::with(['pembayaran'])
             ->where('supplier_id', $supplier->id)
-            ->where('status', '!=', StatusPembelian::Cancelled->value)
+            ->whereIn('status', [StatusPembelian::Partial->value, StatusPembelian::Received->value])
             ->where('sisa_hutang', '>', 0)
             ->orderByRaw('CASE WHEN tanggal_jatuh_tempo IS NULL THEN 1 ELSE 0 END')
             ->orderBy('tanggal_jatuh_tempo', 'asc')
@@ -95,7 +95,7 @@ class HutangSupplierPrintController extends Controller
             'grouped' => collect(),
             'supplier' => $supplier,
             'invoices' => $invoices,
-            'grandTotalTagihan' => (float) $invoices->sum('total'),
+            'grandTotalTagihan' => (float) $invoices->sum(fn (Pembelian $pb): float => $pb->tagihanAktif()),
             'grandTotalDibayar' => (float) $invoices->sum('nominal_bayar'),
             'grandTotalSisa' => $grandTotalSisa,
             'terbilang' => PembelianPrintController::terbilang($grandTotalSisa),

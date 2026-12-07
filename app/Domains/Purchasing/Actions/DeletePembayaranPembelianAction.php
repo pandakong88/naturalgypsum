@@ -3,7 +3,6 @@
 namespace App\Domains\Purchasing\Actions;
 
 use App\Domains\Audit\Services\ActivityLogService;
-use App\Domains\Purchasing\Enums\StatusPembayaranPembelian;
 use App\Domains\Purchasing\Models\PembayaranPembelian;
 use App\Domains\Purchasing\Models\Pembelian;
 use Illuminate\Support\Facades\Auth;
@@ -62,13 +61,15 @@ class DeletePembayaranPembelianAction
             $lockedPembayaran->delete();
 
             $newNominalBayar = round((float) $lockedPembelian->pembayaran()->sum('nominal'), 2);
-            $newSisaHutang = max(0.00, round((float) $lockedPembelian->total - $newNominalBayar, 2));
+            $tagihanAktif = $lockedPembelian->tagihanAktif();
+            $newSisaHutang = max(0.00, round($tagihanAktif - $newNominalBayar, 2));
 
-            $newStatusPembayaran = match (true) {
-                $newSisaHutang <= 0.00 => StatusPembayaranPembelian::Lunas,
-                $newNominalBayar > 0.00 => StatusPembayaranPembelian::Sebagian,
-                default => StatusPembayaranPembelian::Tempo,
-            };
+            $newStatusPembayaran = Pembelian::resolveStatusPembayaran(
+                status: $lockedPembelian->status,
+                total: (float) $lockedPembelian->total,
+                nilaiDiterima: $tagihanAktif,
+                nominalBayar: $newNominalBayar
+            );
 
             $lockedPembelian->update([
                 'nominal_bayar' => $newNominalBayar,

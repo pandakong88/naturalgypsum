@@ -1,14 +1,14 @@
 <div>
     <!-- Page Header -->
-    <div class="d-flex justify-content-between align-items-center mb-3 mb-md-4 flex-wrap gap-2">
+    <div class="d-flex justify-content-between align-items-start align-items-sm-center mb-3 mb-md-4 flex-column flex-sm-row gap-2">
         <div>
             <h4 class="fw-bold mb-1 text-dark">Daftar Penjualan</h4>
             <p class="text-muted small mb-0">Kelola dan pantau seluruh transaksi penjualan barang kepada pelanggan.</p>
         </div>
-        <div class="d-flex gap-2 w-100 w-sm-auto">
+        <div class="d-flex gap-2 w-100 w-sm-auto flex-shrink-0">
             @can('create_sales')
-                <a href="{{ route('penjualan.create') }}" class="btn btn-primary px-3 shadow-sm d-flex align-items-center justify-content-center gap-1.5 flex-fill flex-sm-grow-0">
-                    <i class="bi bi-cart-plus fs-6"></i>
+                <a href="{{ route('penjualan.create') }}" class="btn btn-primary px-3 shadow-sm d-inline-flex align-items-center justify-content-center gap-2 flex-fill flex-sm-grow-0 text-nowrap">
+                    <i class="bi bi-cart-plus"></i>
                     <span class="fw-semibold">Tambah Penjualan</span>
                 </a>
             @endcan

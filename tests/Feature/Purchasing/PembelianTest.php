@@ -1224,7 +1224,7 @@ test('TEST 42: PembelianIndex belum_lunas filter includes both Tempo and DP/Seba
     $pbTempo = $this->action->execute([
         'supplier_id' => $this->supplier->id,
         'tanggal' => '2026-09-18',
-        'status' => StatusPembelian::Ordered,
+        'status' => StatusPembelian::Received,
         'status_pembayaran' => StatusPembayaranPembelian::Tempo,
         'tanggal_jatuh_tempo' => '2026-10-02',
         'user_id' => $this->owner->id,
@@ -1234,7 +1234,7 @@ test('TEST 42: PembelianIndex belum_lunas filter includes both Tempo and DP/Seba
     $pbDp = $this->action->execute([
         'supplier_id' => $this->supplier->id,
         'tanggal' => '2026-09-18',
-        'status' => StatusPembelian::Ordered,
+        'status' => StatusPembelian::Received,
         'status_pembayaran' => StatusPembayaranPembelian::Sebagian,
         'nominal_bayar_awal' => 100000,
         'tanggal_jatuh_tempo' => '2026-10-02',
@@ -1242,11 +1242,21 @@ test('TEST 42: PembelianIndex belum_lunas filter includes both Tempo and DP/Seba
         'items' => [['produk_id' => $this->produkA->id, 'gudang_id' => $this->gudangUtama->id, 'jumlah' => 6, 'harga_beli_satuan' => 50000]],
     ]);
 
+    $pbOrderedOnly = $this->action->execute([
+        'supplier_id' => $this->supplier->id,
+        'tanggal' => '2026-09-18',
+        'status' => StatusPembelian::Ordered,
+        'status_pembayaran' => StatusPembayaranPembelian::Tempo,
+        'user_id' => $this->owner->id,
+        'items' => [['produk_id' => $this->produkA->id, 'gudang_id' => $this->gudangUtama->id, 'jumlah' => 4, 'harga_beli_satuan' => 50000]],
+    ]);
+
     Livewire::test(PembelianIndex::class)
         ->call('setQuickFilter', 'belum_lunas')
         ->assertSee($pbTempo->no_pembelian)
         ->assertSee($pbDp->no_pembelian)
         ->assertDontSee($pbLunas->no_pembelian)
+        ->assertDontSee($pbOrderedOnly->no_pembelian)
         ->call('setQuickFilter', 'sebagian')
         ->assertSee($pbDp->no_pembelian)
         ->assertDontSee($pbTempo->no_pembelian)

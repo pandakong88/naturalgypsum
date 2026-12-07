@@ -86,6 +86,10 @@ class RecordBatchPembayaranPembelianAction
                     throw new InvalidArgumentException("Faktur {$pembelian->no_pembelian} sudah dibatalkan dan tidak dapat dibayar.");
                 }
 
+                if ($pembelian->isOrdered()) {
+                    throw new InvalidArgumentException("PO {$pembelian->no_pembelian} belum memiliki barang diterima di gudang sehingga belum menjadi hutang aktif.");
+                }
+
                 $sisa = (float) $pembelian->sisa_hutang;
                 if ($row['nominal'] > $sisa + 0.01) {
                     throw new InvalidArgumentException(

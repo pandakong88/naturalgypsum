@@ -3,7 +3,6 @@
 namespace App\Domains\Purchasing\Actions;
 
 use App\Domains\Audit\Services\ActivityLogService;
-use App\Domains\Purchasing\Enums\StatusPembelian;
 use App\Domains\Purchasing\Models\DetailPembelian;
 use App\Domains\Purchasing\Models\Pembelian;
 use Illuminate\Support\Facades\Auth;
@@ -21,8 +20,8 @@ class DeletePembelianPOAction
      */
     public function execute(Pembelian $pembelian, ?int $userId = null): bool
     {
-        if ($pembelian->status === StatusPembelian::Received) {
-            throw new InvalidArgumentException("Pembelian {$pembelian->no_pembelian} yang sudah diterima di gudang tidak dapat dihapus. Silakan gunakan fitur Batalkan jika ingin menarik stok kembali.");
+        if ($pembelian->hasReceivedGoods()) {
+            throw new InvalidArgumentException("Pembelian {$pembelian->no_pembelian} yang sudah memiliki barang diterima di gudang tidak dapat dihapus. Silakan gunakan fitur Batalkan jika ingin menarik stok kembali.");
         }
 
         if ($pembelian->pembayaran()->count() > 0 || (float) $pembelian->nominal_bayar > 0) {

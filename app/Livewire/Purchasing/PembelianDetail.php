@@ -3,11 +3,13 @@
 namespace App\Livewire\Purchasing;
 
 use App\Domains\Purchasing\Actions\CancelPembelianAction;
+use App\Domains\Purchasing\Actions\CloseRemainingPOAction;
 use App\Domains\Purchasing\Actions\DeletePembayaranPembelianAction;
 use App\Domains\Purchasing\Actions\DeletePembelianPOAction;
 use App\Domains\Purchasing\Actions\ReceivePembelianAction;
 use App\Domains\Purchasing\Actions\RecordPembayaranPembelianAction;
 use App\Domains\Purchasing\Actions\UpdateShippingDocsAction;
+use App\Domains\Purchasing\Enums\StatusPembelian;
 use App\Domains\Purchasing\Models\PembayaranPembelian;
 use App\Domains\Purchasing\Models\Pembelian;
 use Illuminate\Contracts\View\View;
@@ -23,7 +25,7 @@ class PembelianDetail extends Component
 {
     public Pembelian $pembelian;
 
-    // Receive Goods Modal State
+    // Receive Goods Modal State (Supports Partial Receiving & Cross-PO Backorders)
     public bool $showReceiveModal = false;
 
     public string $receive_no_surat_jalan = '';
@@ -33,6 +35,53 @@ class PembelianDetail extends Component
     public string $receive_no_polisi = '';
 
     public string $receive_tanggal_diterima = '';
+
+    public string $receive_catatan = '';
+
+    /**
+     * Undelivered items belonging to this PO.
+     *
+     * @var array<int, array{
+     *     detail_id: int,
+     *     produk_nama: string,
+     *     kode_katalog: string,
+     *     gudang_nama: string,
+     *     satuan: string,
+     *     jumlah: float,
+     *     jumlah_diterima: float,
+     *     sisa: float,
+     *     qty_now: float|int|string
+     * }>
+     */
+    public array $receiveItems = [];
+
+    /**
+     * Other pending (Ordered/Partial) POs from the SAME supplier that still have undelivered items.
+     *
+     * @var array<int, array{
+     *     pembelian_id: int,
+     *     no_pembelian: string,
+     *     tanggal: string,
+     *     status_label: string,
+     *     items: array<int, array{
+     *         detail_id: int,
+     *         produk_nama: string,
+     *         kode_katalog: string,
+     *         gudang_nama: string,
+     *         satuan: string,
+     *         jumlah: float,
+     *         jumlah_diterima: float,
+     *         sisa: float,
+     *         qty_now: float|int|string
+     *     }>
+     * }>
+     */
+    public array $backorderPos = [];
+
+    // Close Remaining PO Modal State (For Partial POs where factory won't ship remainder)
+    public bool $showCloseRemainingModal = false;
+
+    public string $close_alasan = '';
 
     // Record Payment Modal State
     public bool $showPaymentModal = false;
@@ -95,6 +144,9 @@ class PembelianDetail extends Component
             'details.produk.merek',
             'details.gudang',
             'pembayaran.user',
+            'penerimaan.penerima',
+            'penerimaan.details.produk',
+            'penerimaan.details.gudang',
         ])->findOrFail($id);
     }
 
@@ -102,17 +154,148 @@ class PembelianDetail extends Component
     {
         Gate::authorize('update', $this->pembelian);
 
-        $this->receive_no_surat_jalan = (string) ($this->pembelian->no_surat_jalan ?? '');
-        $this->receive_no_faktur_supplier = (string) ($this->pembelian->no_faktur_supplier ?? '');
-        $this->receive_no_polisi = (string) ($this->pembelian->no_polisi ?? '');
+        if (! $this->pembelian->canReceive()) {
+            return;
+        }
+
+        $this->receive_no_surat_jalan = $this->pembelian->isOrdered() ? (string) ($this->pembelian->no_surat_jalan ?? '') : '';
+        $this->receive_no_faktur_supplier = $this->pembelian->isOrdered() ? (string) ($this->pembelian->no_faktur_supplier ?? '') : '';
+        $this->receive_no_polisi = $this->pembelian->isOrdered() ? (string) ($this->pembelian->no_polisi ?? '') : '';
         $this->receive_tanggal_diterima = now()->toDateString();
+        $this->receive_catatan = '';
+
+        // Populate remaining undelivered items for THIS PO (default prefilled to full remaining qty)
+        $this->receiveItems = [];
+        foreach ($this->pembelian->details as $detail) {
+            $sisa = $detail->sisaBelumDiterima();
+            if ($sisa <= 0.0001) {
+                continue;
+            }
+
+            $this->receiveItems[(int) $detail->id] = [
+                'detail_id' => (int) $detail->id,
+                'produk_nama' => (string) ($detail->produk?->nama ?? "Produk #{$detail->produk_id}"),
+                'kode_katalog' => (string) ($detail->produk?->kode_katalog ?? ''),
+                'gudang_nama' => (string) ($detail->gudang?->nama_gudang ?? '-'),
+                'satuan' => (string) ($detail->produk?->satuan?->label() ?? ''),
+                'jumlah' => (float) $detail->jumlah,
+                'jumlah_diterima' => (float) $detail->jumlah_diterima,
+                'sisa' => $sisa,
+                'qty_now' => $sisa,
+            ];
+        }
+
+        // Auto-detect OTHER pending POs from the same supplier with undelivered items (backorder alert!)
+        $this->backorderPos = [];
+        $otherPending = Pembelian::with(['details.produk', 'details.gudang'])
+            ->where('supplier_id', $this->pembelian->supplier_id)
+            ->where('id', '!=', $this->pembelian->id)
+            ->whereIn('status', [StatusPembelian::Ordered->value, StatusPembelian::Partial->value])
+            ->orderBy('tanggal', 'asc')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        foreach ($otherPending as $po) {
+            $poItems = [];
+            foreach ($po->details as $detail) {
+                $sisa = $detail->sisaBelumDiterima();
+                if ($sisa <= 0.0001) {
+                    continue;
+                }
+
+                $poItems[(int) $detail->id] = [
+                    'detail_id' => (int) $detail->id,
+                    'produk_nama' => (string) ($detail->produk?->nama ?? "Produk #{$detail->produk_id}"),
+                    'kode_katalog' => (string) ($detail->produk?->kode_katalog ?? ''),
+                    'gudang_nama' => (string) ($detail->gudang?->nama_gudang ?? '-'),
+                    'satuan' => (string) ($detail->produk?->satuan?->label() ?? ''),
+                    'jumlah' => (float) $detail->jumlah,
+                    'jumlah_diterima' => (float) $detail->jumlah_diterima,
+                    'sisa' => $sisa,
+                    'qty_now' => 0,
+                ];
+            }
+
+            if (! empty($poItems)) {
+                $this->backorderPos[(int) $po->id] = [
+                    'pembelian_id' => (int) $po->id,
+                    'no_pembelian' => (string) $po->no_pembelian,
+                    'tanggal' => $po->tanggal->format('d/m/Y'),
+                    'status_label' => $po->status->label(),
+                    'items' => $poItems,
+                ];
+            }
+        }
+
+        $this->resetValidation();
         $this->showReceiveModal = true;
     }
 
     public function closeReceiveModal(): void
     {
         $this->showReceiveModal = false;
+        $this->receiveItems = [];
+        $this->backorderPos = [];
+        $this->receive_catatan = '';
         $this->resetValidation();
+    }
+
+    public function fillAllReceiveItems(): void
+    {
+        foreach ($this->receiveItems as $detailId => $item) {
+            $this->receiveItems[$detailId]['qty_now'] = $item['sisa'];
+        }
+    }
+
+    public function clearAllReceiveItems(): void
+    {
+        foreach ($this->receiveItems as $detailId => $item) {
+            $this->receiveItems[$detailId]['qty_now'] = 0;
+        }
+    }
+
+    public function setReceiveItemQty(int $detailId, float $qty): void
+    {
+        if (! isset($this->receiveItems[$detailId])) {
+            return;
+        }
+
+        $max = (float) $this->receiveItems[$detailId]['sisa'];
+        $this->receiveItems[$detailId]['qty_now'] = min(max(0.0, round($qty, 3)), $max);
+    }
+
+    public function fillBackorderPo(int $poId): void
+    {
+        if (! isset($this->backorderPos[$poId])) {
+            return;
+        }
+
+        foreach ($this->backorderPos[$poId]['items'] as $detailId => $item) {
+            $this->backorderPos[$poId]['items'][$detailId]['qty_now'] = $item['sisa'];
+        }
+    }
+
+    public function clearBackorderPo(int $poId): void
+    {
+        if (! isset($this->backorderPos[$poId])) {
+            return;
+        }
+
+        foreach ($this->backorderPos[$poId]['items'] as $detailId => $item) {
+            $this->backorderPos[$poId]['items'][$detailId]['qty_now'] = 0;
+        }
+    }
+
+    public function toggleBackorderItem(int $poId, int $detailId): void
+    {
+        if (! isset($this->backorderPos[$poId]['items'][$detailId])) {
+            return;
+        }
+
+        $current = (float) ($this->backorderPos[$poId]['items'][$detailId]['qty_now'] ?: 0);
+        $sisa = (float) $this->backorderPos[$poId]['items'][$detailId]['sisa'];
+
+        $this->backorderPos[$poId]['items'][$detailId]['qty_now'] = $current > 0 ? 0 : $sisa;
     }
 
     public function processReceive(ReceivePembelianAction $action): void
@@ -124,20 +307,99 @@ class PembelianDetail extends Component
             'receive_no_surat_jalan' => 'nullable|string|max:100',
             'receive_no_faktur_supplier' => 'nullable|string|max:100',
             'receive_no_polisi' => 'nullable|string|max:50',
+            'receive_catatan' => 'nullable|string|max:500',
         ]);
 
-        $action->execute(
-            pembelian: $this->pembelian,
-            userId: (int) auth()->id(),
-            noSuratJalan: filled($this->receive_no_surat_jalan) ? $this->receive_no_surat_jalan : null,
-            noFakturSupplier: filled($this->receive_no_faktur_supplier) ? $this->receive_no_faktur_supplier : null,
-            noPolisi: filled($this->receive_no_polisi) ? $this->receive_no_polisi : null,
-            tanggalDiterima: $this->receive_tanggal_diterima
-        );
+        $primaryPayload = [];
+        foreach ($this->receiveItems as $detailId => $item) {
+            $primaryPayload[(int) $detailId] = (float) ($item['qty_now'] ?: 0);
+        }
 
-        $this->loadPembelian($this->pembelian->id);
-        $this->showReceiveModal = false;
-        session()->flash('message', 'Barang berhasil diverifikasi & diterima! Stok otomatis masuk ke kartu stok gudang.');
+        $backorderPayload = [];
+        $receivedBackorderPoNumbers = [];
+        foreach ($this->backorderPos as $poId => $poData) {
+            $poItemMap = [];
+            foreach ($poData['items'] as $detailId => $item) {
+                $qty = (float) ($item['qty_now'] ?: 0);
+                if ($qty > 0) {
+                    $poItemMap[(int) $detailId] = $qty;
+                }
+            }
+            if (! empty($poItemMap)) {
+                $backorderPayload[(int) $poId] = $poItemMap;
+                $receivedBackorderPoNumbers[] = $poData['no_pembelian'];
+            }
+        }
+
+        try {
+            $updated = $action->execute(
+                pembelian: $this->pembelian,
+                userId: (int) auth()->id(),
+                tanggalDiterima: $this->receive_tanggal_diterima,
+                noSuratJalan: filled($this->receive_no_surat_jalan) ? $this->receive_no_surat_jalan : null,
+                noFakturSupplier: filled($this->receive_no_faktur_supplier) ? $this->receive_no_faktur_supplier : null,
+                noPolisi: filled($this->receive_no_polisi) ? $this->receive_no_polisi : null,
+                receivedItems: $primaryPayload,
+                backorderItems: $backorderPayload,
+                catatan: filled($this->receive_catatan) ? $this->receive_catatan : null
+            );
+
+            $this->loadPembelian($this->pembelian->id);
+            $this->closeReceiveModal();
+
+            $msg = $updated->isPartial()
+                ? 'Penerimaan sebagian berhasil dicatat! Stok & hutang aktif diperbarui sesuai barang yang benar-benar masuk.'
+                : 'Barang berhasil diverifikasi & diterima penuh! Stok otomatis masuk ke kartu stok gudang.';
+
+            if (! empty($receivedBackorderPoNumbers)) {
+                $msg .= ' Sisa barang susulan dari '.implode(', ', $receivedBackorderPoNumbers).' juga ikut diterima dalam armada ini.';
+            }
+
+            session()->flash('message', $msg);
+        } catch (InvalidArgumentException $e) {
+            $this->addError('receive_items_error', $e->getMessage());
+        }
+    }
+
+    public function openCloseRemainingModal(): void
+    {
+        Gate::authorize('update', $this->pembelian);
+
+        if (! $this->pembelian->isPartial()) {
+            return;
+        }
+
+        $this->close_alasan = '';
+        $this->resetValidation();
+        $this->showCloseRemainingModal = true;
+    }
+
+    public function closeCloseRemainingModal(): void
+    {
+        $this->showCloseRemainingModal = false;
+        $this->close_alasan = '';
+        $this->resetValidation();
+    }
+
+    public function processCloseRemaining(CloseRemainingPOAction $action): void
+    {
+        Gate::authorize('update', $this->pembelian);
+
+        $this->validate([
+            'close_alasan' => 'required|string|min:3|max:255',
+        ], [
+            'close_alasan.required' => 'Alasan penutupan sisa PO wajib diisi.',
+            'close_alasan.min' => 'Alasan minimal 3 karakter.',
+        ]);
+
+        try {
+            $action->execute($this->pembelian, $this->close_alasan, (int) auth()->id());
+            $this->loadPembelian($this->pembelian->id);
+            $this->closeCloseRemainingModal();
+            session()->flash('message', "Sisa barang pada PO {$this->pembelian->no_pembelian} berhasil ditutup! Total PO disesuaikan dengan barang yang diterima dan status menjadi Diterima Penuh.");
+        } catch (InvalidArgumentException $e) {
+            $this->addError('close_alasan', $e->getMessage());
+        }
     }
 
     public function openPaymentModal(): void
@@ -145,7 +407,7 @@ class PembelianDetail extends Component
         Gate::authorize('update', $this->pembelian);
         abort_unless(auth()->user()?->can('view_purchase_prices'), 403);
 
-        if ($this->pembelian->isCancelled() || (float) $this->pembelian->sisa_hutang <= 0) {
+        if ($this->pembelian->isCancelled() || $this->pembelian->isOrdered() || (float) $this->pembelian->sisa_hutang <= 0) {
             return;
         }
 
@@ -342,14 +604,14 @@ class PembelianDetail extends Component
         ]);
 
         try {
-            $isPreviouslyReceived = $this->pembelian->isReceived();
+            $hadReceivedGoods = $this->pembelian->hasReceivedGoods();
             $action->execute($this->pembelian, $this->cancel_alasan, (int) auth()->id());
 
             $this->loadPembelian($this->pembelian->id);
             $this->showCancelModal = false;
 
-            $successMsg = $isPreviouslyReceived
-                ? "Transaksi {$this->pembelian->no_pembelian} berhasil dibatalkan dan seluruh stok fisik telah ditarik kembali dari gudang."
+            $successMsg = $hadReceivedGoods
+                ? "Transaksi {$this->pembelian->no_pembelian} berhasil dibatalkan dan stok fisik yang sudah masuk telah ditarik kembali dari gudang."
                 : "Pesanan PO {$this->pembelian->no_pembelian} berhasil dibatalkan.";
 
             session()->flash('message', $successMsg);

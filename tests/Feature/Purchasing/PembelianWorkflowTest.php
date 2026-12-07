@@ -84,7 +84,8 @@ test('WORKFLOW 1: creating PO in ordered status does not increase warehouse stoc
         ->and($pembelian->no_surat_jalan)->toBe('SJ128402-031126-1')
         ->and($pembelian->no_polisi)->toBe('B 9812 UIK')
         ->and((float) $pembelian->total)->toBe(5600000.00) // 400m * 14000
-        ->and((float) $pembelian->sisa_hutang)->toBe(5600000.00);
+        ->and((float) $pembelian->nilai_diterima)->toBe(0.00)
+        ->and((float) $pembelian->sisa_hutang)->toBe(0.00); // Active debt starts only when goods are received
 
     // Assert that stock is NOT increased yet
     $stok = Stok::where('produk_id', $this->plafonProduk->id)
@@ -381,7 +382,7 @@ test('WORKFLOW 8: updating an ordered PO recalculates total and items without to
     ]);
 
     expect((float) $updated->total)->toBe(2700000.00)
-        ->and((float) $updated->sisa_hutang)->toBe(2700000.00)
+        ->and((float) $updated->sisa_hutang)->toBe(0.00) // Active debt starts only when goods are received
         ->and($updated->keterangan)->toBe('Revisi jumlah PO ditambah')
         ->and($updated->details->count())->toBe(1)
         ->and((float) $updated->details->first()->jumlah)->toBe(200.0);

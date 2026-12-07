@@ -35,6 +35,12 @@ class PembayaranIndex extends Component
 
     public string $datePreset = '';
 
+    public string $sortField = 'tanggal'; // 'tanggal' | 'pelanggan' | 'jumlah_bayar'
+
+    public string $sortDirection = 'desc';
+
+    public int $perPage = 15;
+
     public function updatedSearch(): void
     {
         $this->resetPage();
@@ -64,6 +70,79 @@ class PembayaranIndex extends Component
     public function updatedEndDate(): void
     {
         $this->datePreset = '';
+        $this->resetPage();
+    }
+
+    public function updatedPerPage(): void
+    {
+        $this->resetPage();
+    }
+
+    public function sortBy(string $field): void
+    {
+        if ($this->sortField === $field) {
+            $this->sortDirection = $this->sortDirection === 'asc' ? 'desc' : 'asc';
+        } else {
+            $this->sortField = $field;
+            $this->sortDirection = $field === 'pelanggan' ? 'asc' : 'desc';
+        }
+
+        $this->resetPage();
+    }
+
+    public function setQuickFilter(string $filter): void
+    {
+        match ($filter) {
+            'piutang' => [
+                $this->sumberFilter = 'piutang',
+                $this->metodeFilter = '',
+                $this->statusFilter = 'aktif',
+            ],
+            'kasir' => [
+                $this->sumberFilter = 'kasir',
+                $this->metodeFilter = '',
+                $this->statusFilter = 'aktif',
+            ],
+            'tunai' => [
+                $this->metodeFilter = MetodePembayaran::Tunai->value,
+                $this->sumberFilter = '',
+                $this->statusFilter = 'aktif',
+            ],
+            'transfer' => [
+                $this->metodeFilter = MetodePembayaran::Transfer->value,
+                $this->sumberFilter = '',
+                $this->statusFilter = 'aktif',
+            ],
+            'dibatalkan' => [
+                $this->metodeFilter = '',
+                $this->sumberFilter = '',
+                $this->statusFilter = 'dibatalkan',
+            ],
+            default => [
+                $this->metodeFilter = '',
+                $this->sumberFilter = '',
+                $this->statusFilter = 'aktif',
+            ],
+        };
+
+        $this->resetPage();
+    }
+
+    public function toggleMetodeFilter(string $metode): void
+    {
+        $this->metodeFilter = $this->metodeFilter === $metode ? '' : $metode;
+        if ($this->statusFilter === 'dibatalkan') {
+            $this->statusFilter = 'aktif';
+        }
+        $this->resetPage();
+    }
+
+    public function toggleSumberFilter(string $sumber): void
+    {
+        $this->sumberFilter = $this->sumberFilter === $sumber ? '' : $sumber;
+        if ($this->statusFilter === 'dibatalkan') {
+            $this->statusFilter = 'aktif';
+        }
         $this->resetPage();
     }
 
@@ -111,7 +190,38 @@ class PembayaranIndex extends Component
             'endDate',
             'datePreset',
         ]);
+        $this->sortField = 'tanggal';
+        $this->sortDirection = 'desc';
         $this->resetPage();
+    }
+
+    public function activeAdvancedFilterCount(): int
+    {
+        $count = 0;
+        if (filled($this->metodeFilter)) {
+            $count++;
+        }
+        if (filled($this->sumberFilter)) {
+            $count++;
+        }
+        if ($this->statusFilter !== 'aktif') {
+            $count++;
+        }
+        if (filled($this->startDate) || filled($this->endDate)) {
+            $count++;
+        }
+
+        return $count;
+    }
+
+    public function hasActiveFilters(): bool
+    {
+        return filled($this->search)
+            || filled($this->metodeFilter)
+            || filled($this->sumberFilter)
+            || $this->statusFilter !== 'aktif'
+            || filled($this->startDate)
+            || filled($this->endDate);
     }
 
     protected function applyCommonFilters(Builder $query): Builder
@@ -119,8 +229,8 @@ class PembayaranIndex extends Component
         if (filled($this->search)) {
             $search = trim($this->search);
             $query->where(function (Builder $q) use ($search) {
-                $q->where('no_pembayaran', 'like', "%{$search}%")
-                    ->orWhere('catatan', 'like', "%{$search}%")
+                $q->where('pembayaran.no_pembayaran', 'like', "%{$search}%")
+                    ->orWhere('pembayaran.catatan', 'like', "%{$search}%")
                     ->orWhereHas('pelanggan', function (Builder $pq) use ($search) {
                         $pq->where('nama', 'like', "%{$search}%");
                     })
@@ -131,24 +241,24 @@ class PembayaranIndex extends Component
         }
 
         if (filled($this->metodeFilter)) {
-            $query->where('metode', $this->metodeFilter);
+            $query->where('pembayaran.metode', $this->metodeFilter);
         }
 
         if ($this->sumberFilter === 'kasir') {
-            $query->where('catatan', 'like', 'Pembayaran kasir langsung untuk faktur%');
+            $query->where('pembayaran.catatan', 'like', 'Pembayaran kasir langsung untuk faktur%');
         } elseif ($this->sumberFilter === 'piutang') {
             $query->where(function (Builder $q) {
-                $q->whereNull('catatan')
-                    ->orWhere('catatan', 'not like', 'Pembayaran kasir langsung untuk faktur%');
+                $q->whereNull('pembayaran.catatan')
+                    ->orWhere('pembayaran.catatan', 'not like', 'Pembayaran kasir langsung untuk faktur%');
             });
         }
 
         if (filled($this->startDate)) {
-            $query->whereDate('tanggal', '>=', $this->startDate);
+            $query->whereDate('pembayaran.tanggal', '>=', $this->startDate);
         }
 
         if (filled($this->endDate)) {
-            $query->whereDate('tanggal', '<=', $this->endDate);
+            $query->whereDate('pembayaran.tanggal', '<=', $this->endDate);
         }
 
         return $query;
@@ -171,7 +281,21 @@ class PembayaranIndex extends Component
 
         $this->applyCommonFilters($query);
 
-        $pembayarans = $query->latest('tanggal')->latest('id')->paginate(15);
+        // Apply sorting
+        if ($this->sortField === 'pelanggan') {
+            $query->leftJoin('pelanggan', 'pembayaran.pelanggan_id', '=', 'pelanggan.id')
+                ->orderBy('pelanggan.nama', $this->sortDirection)
+                ->orderBy('pembayaran.id', 'desc')
+                ->select('pembayaran.*');
+        } elseif ($this->sortField === 'jumlah_bayar') {
+            $query->orderBy('pembayaran.jumlah_bayar', $this->sortDirection)
+                ->orderBy('pembayaran.id', 'desc');
+        } else {
+            $query->orderBy('pembayaran.tanggal', $this->sortDirection)
+                ->orderBy('pembayaran.id', $this->sortDirection);
+        }
+
+        $pembayarans = $query->paginate($this->perPage);
 
         // KPI Summary calculation (active payments matching current search/date/source/method filters)
         $statsBase = $this->applyCommonFilters(Pembayaran::query());

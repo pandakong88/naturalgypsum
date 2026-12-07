@@ -54,6 +54,31 @@
                 <a href="{{ route('pembelian.print.po', $pembelian->id) }}" target="_blank" class="btn btn-outline-primary" title="Cetak Surat Pesanan PO">
                     <i class="bi bi-printer me-1"></i>Cetak PO
                 </a>
+            @elseif ($pembelian->isPartial())
+                @can('update', $pembelian)
+                    <button wire:click="openReceiveModal" class="btn btn-success shadow-sm">
+                        <i class="bi bi-box-arrow-in-down me-1"></i>Terima Sisa Barang
+                    </button>
+                    <button type="button" wire:click="openCloseRemainingModal" class="btn btn-outline-warning text-dark" title="Tutup sisa barang yang tidak akan dikirim pabrik">
+                        <i class="bi bi-check2-square me-1"></i>Tutup Sisa PO
+                    </button>
+                    <button type="button" wire:click="openEditShippingModal" class="btn btn-outline-info">
+                        <i class="bi bi-pencil-square me-1"></i>Edit Logistik
+                    </button>
+                @endcan
+
+                @can('cancel', $pembelian)
+                    <button type="button" wire:click="openCancelModal" class="btn btn-outline-danger">
+                        <i class="bi bi-x-circle me-1"></i>Batalkan
+                    </button>
+                @endcan
+
+                <a href="{{ route('pembelian.print.faktur', $pembelian->id) }}" target="_blank" class="btn btn-primary" title="Cetak Bukti Penerimaan Barang">
+                    <i class="bi bi-printer me-1"></i>Cetak Bukti
+                </a>
+                <a href="{{ route('pembelian.print.po', $pembelian->id) }}" target="_blank" class="btn btn-outline-secondary" title="Cetak Surat Pesanan PO">
+                    <i class="bi bi-file-earmark-text me-1"></i>Cetak PO
+                </a>
             @else
                 @can('update', $pembelian)
                     <button type="button" wire:click="openEditShippingModal" class="btn btn-outline-info">
@@ -112,7 +137,7 @@
                 <i class="bi bi-info-circle-fill fs-3 text-warning me-3"></i>
                 <div>
                     <h6 class="fw-bold mb-0 text-dark">Status: Pesanan Pembelian (PO) - Menunggu Kedatangan Armada / Surat Jalan</h6>
-                    <small class="text-muted">Kuantitas produk belum dimasukkan ke kartu stok gudang. Klik tombol "Terima Barang" saat truk ekspedisi tiba membawa Surat Jalan fisik.</small>
+                    <small class="text-muted">Stok gudang &amp; hutang supplier aktif baru akan tercatat sesuai barang yang benar-benar datang. Klik "Terima Barang" saat truk ekspedisi tiba (bisa diterima sebagian maupun penuh).</small>
                 </div>
             </div>
             @can('update', $pembelian)
@@ -120,6 +145,38 @@
                     <i class="bi bi-check-lg me-1"></i>Proses Penerimaan Fisik
                 </button>
             @endcan
+        </div>
+    @elseif ($pembelian->isPartial())
+        @php
+            $receivedPct = $pembelian->persentaseDiterima();
+        @endphp
+        <div class="alert alert-info border-info-subtle shadow-sm mb-4">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                <div class="d-flex align-items-center">
+                    <i class="bi bi-truck-flatbed fs-3 text-info me-3"></i>
+                    <div>
+                        <h6 class="fw-bold mb-0 text-dark">
+                            Status: Diterima Sebagian ({{ $receivedPct }}% Masuk Gudang)
+                        </h6>
+                        <small class="text-muted">
+                            Masih ada sisa barang yang belum datang dari supplier. Tagihan hutang aktif saat ini hanya dihitung berdasarkan barang yang sudah diterima di gudang.
+                        </small>
+                    </div>
+                </div>
+                @can('update', $pembelian)
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button wire:click="openReceiveModal" class="btn btn-sm btn-success fw-bold px-3">
+                            <i class="bi bi-box-arrow-in-down me-1"></i>Terima Sisa Barang
+                        </button>
+                        <button type="button" wire:click="openCloseRemainingModal" class="btn btn-sm btn-outline-warning text-dark fw-semibold px-3">
+                            <i class="bi bi-check2-square me-1"></i>Tutup Sisa PO
+                        </button>
+                    </div>
+                @endcan
+            </div>
+            <div class="progress" style="height: 8px;">
+                <div class="progress-bar bg-info fw-bold" role="progressbar" style="width: {{ $receivedPct }}%;" aria-valuenow="{{ $receivedPct }}" aria-valuemin="0" aria-valuemax="100"></div>
+            </div>
         </div>
     @endif
 
@@ -251,18 +308,30 @@
         <!-- Financial & Debt Summary -->
         @php
             $totalVal = (float) $pembelian->total;
+            $tagihanAktif = $pembelian->tagihanAktif();
+            $estimasiBelumDatang = $pembelian->estimasiSisaBelumDatang();
             $paidVal = (float) $pembelian->nominal_bayar;
-            $paidPct = $totalVal > 0 ? min(100, max(0, (int) round(($paidVal / $totalVal) * 100))) : 0;
-            $dueDiffDays = ($pembelian->tanggal_jatuh_tempo && !$pembelian->isLunas() && !$pembelian->isCancelled())
+            $progressBase = $pembelian->isPartial() ? $tagihanAktif : $totalVal;
+            $paidPct = $progressBase > 0 ? min(100, max(0, (int) round(($paidVal / $progressBase) * 100))) : 0;
+            $dueDiffDays = ($pembelian->tanggal_jatuh_tempo && !$pembelian->isLunas() && !$pembelian->isCancelled() && (float) $pembelian->sisa_hutang > 0)
                 ? (int) now()->startOfDay()->diffInDays($pembelian->tanggal_jatuh_tempo->copy()->startOfDay(), false)
                 : null;
+            $cardBgClass = match (true) {
+                $pembelian->isCancelled() => 'bg-secondary text-white',
+                (float) $pembelian->sisa_hutang > 0 => 'bg-danger text-white',
+                $pembelian->isOrdered() => 'bg-warning text-dark',
+                $pembelian->isLunas() => 'bg-primary text-white',
+                default => 'bg-info text-dark',
+            };
         @endphp
         <div class="col-md-12 col-lg-4">
-            <div class="card border-0 shadow-sm h-100 {{ $pembelian->isCancelled() ? 'bg-secondary text-white' : ($pembelian->isTempo() ? 'bg-danger text-white' : ($pembelian->isLunas() ? 'bg-primary text-white' : 'bg-warning text-dark')) }}">
+            <div class="card border-0 shadow-sm h-100 {{ $cardBgClass }}">
                 <div class="card-body d-flex flex-column justify-content-between">
                     <div>
                         <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                            <span class="text-uppercase small fw-semibold opacity-75">Ringkasan Pembayaran</span>
+                            <span class="text-uppercase small fw-semibold opacity-75">
+                                {{ $pembelian->isOrdered() ? 'Estimasi Nilai PO' : 'Ringkasan Pembayaran' }}
+                            </span>
                             <span class="badge {{ $pembelian->status_pembayaran?->badgeClass() ?? 'bg-light text-dark' }}">
                                 {{ $pembelian->status_pembayaran?->label() }}
                             </span>
@@ -275,15 +344,32 @@
                             @endcan
                         </h4>
                         @can('view_purchase_prices')
-                            @if ($totalVal > 0 && !$pembelian->isCancelled())
+                            @if ($pembelian->isPartial())
+                                <div class="small mt-2 pt-2 border-top border-white border-opacity-25">
+                                    <div class="d-flex justify-content-between">
+                                        <span class="opacity-75">Barang Masuk (Tagihan Aktif):</span>
+                                        <strong class="font-monospace">Rp {{ number_format($tagihanAktif, 2, ',', '.') }}</strong>
+                                    </div>
+                                    <div class="d-flex justify-content-between opacity-75">
+                                        <span>Estimasi Belum Datang:</span>
+                                        <span class="font-monospace">Rp {{ number_format($estimasiBelumDatang, 2, ',', '.') }}</span>
+                                    </div>
+                                </div>
+                            @elseif ($pembelian->isOrdered())
+                                <div class="small mt-2 pt-2 border-top border-dark border-opacity-25">
+                                    <i class="bi bi-hourglass-split me-1"></i>Barang belum diterima di gudang. Hutang aktif baru tercatat saat barang masuk.
+                                </div>
+                            @endif
+
+                            @if ($progressBase > 0 && !$pembelian->isCancelled() && !$pembelian->isOrdered())
                                 <div class="mt-2 mb-2">
                                     <div class="d-flex justify-content-between small opacity-75 mb-1" style="font-size: 0.72rem;">
-                                        <span>Progress Pelunasan</span>
+                                        <span>{{ $pembelian->isPartial() ? 'Pelunasan Barang Masuk' : 'Progress Pelunasan' }}</span>
                                         <span class="fw-bold">{{ $paidPct }}%</span>
                                     </div>
                                     <div class="progress" style="height: 6px; background-color: rgba(255,255,255,0.28);">
                                         <div
-                                            class="progress-bar {{ $pembelian->isLunas() ? 'bg-white' : ($pembelian->isTempo() ? 'bg-light' : 'bg-dark') }}"
+                                            class="progress-bar {{ (float) $pembelian->sisa_hutang > 0 ? 'bg-light' : ($pembelian->isLunas() ? 'bg-white' : 'bg-dark') }}"
                                             role="progressbar"
                                             style="width: {{ $paidPct }}%;"
                                             aria-valuenow="{{ $paidPct }}"
@@ -296,11 +382,11 @@
 
                             <div class="small mt-2">
                                 <div class="d-flex justify-content-between opacity-75">
-                                    <span>Dibayar:</span>
+                                    <span>{{ $pembelian->isOrdered() ? 'DP / Dibayar Awal:' : 'Dibayar:' }}</span>
                                     <strong class="font-monospace">Rp {{ number_format($paidVal, 2, ',', '.') }}</strong>
                                 </div>
                                 <div class="d-flex justify-content-between mt-1">
-                                    <span class="opacity-75">Sisa Hutang:</span>
+                                    <span class="opacity-75">Sisa Hutang Aktif:</span>
                                     <strong class="fs-6 font-monospace">Rp {{ number_format((float) $pembelian->sisa_hutang, 2, ',', '.') }}</strong>
                                 </div>
                                 @if ($pembelian->tanggal_jatuh_tempo && !$pembelian->isLunas() && !$pembelian->isCancelled())
@@ -327,7 +413,7 @@
                         @endcan
                     </div>
                     @can('view_purchase_prices')
-                        @if ((float) $pembelian->sisa_hutang > 0 && !$pembelian->isCancelled())
+                        @if ((float) $pembelian->sisa_hutang > 0 && !$pembelian->isCancelled() && !$pembelian->isOrdered())
                             <div class="mt-3 pt-2 border-top border-white border-opacity-25">
                                 @can('update', $pembelian)
                                     <button wire:click="openPaymentModal" class="btn btn-sm btn-light w-100 fw-bold shadow-sm">
@@ -343,18 +429,29 @@
     </div>
 
     <!-- Line Items Table -->
+    @php
+        $showReceiveProgress = $pembelian->isPartial() || $pembelian->isOrdered() || $pembelian->penerimaan->count() > 1;
+    @endphp
     <div class="card border-0 shadow-sm mb-4">
         <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
             <h6 class="card-title fw-bold mb-0 text-primary">
                 <i class="bi bi-list-check me-1"></i> Rincian Barang & Distribusi Gudang ({{ $pembelian->details->count() }} Line Item)
             </h6>
             @if ($pembelian->isOrdered())
-                <span class="badge bg-warning-subtle text-warning-emphasis">
-                    <i class="bi bi-hourglass-split me-1"></i>Status Item: Dipesan
+                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                    <i class="bi bi-hourglass-split me-1"></i>Status Item: Dipesan (Belum Masuk)
+                </span>
+            @elseif ($pembelian->isPartial())
+                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                    <i class="bi bi-truck-flatbed me-1"></i>Status Item: Diterima Sebagian ({{ $pembelian->persentaseDiterima() }}%)
+                </span>
+            @elseif ($pembelian->isCancelled())
+                <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                    <i class="bi bi-x-circle me-1"></i>Status Item: Dibatalkan
                 </span>
             @else
-                <span class="badge bg-success-subtle text-success">
-                    <i class="bi bi-check2-circle me-1"></i>Status Item: Masuk Gudang
+                <span class="badge bg-success-subtle text-success border border-success-subtle">
+                    <i class="bi bi-check2-circle me-1"></i>Status Item: Masuk Gudang Penuh
                 </span>
             @endif
         </div>
@@ -365,6 +462,7 @@
                     @foreach ($pembelian->details as $index => $detail)
                         @php
                             $konv = $detail->produk?->getKonversiFisik((float) $detail->jumlah);
+                            $sisaItem = $detail->sisaBelumDiterima();
                         @endphp
                         <div class="list-group-item p-3">
                             <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
@@ -424,8 +522,25 @@
                                     <span class="fw-bold text-dark">
                                         {{ number_format((float) $detail->jumlah, 2, ',', '.') }} {{ $detail->produk->satuan->label() ?? '' }}
                                     </span>
+                                    @if ($showReceiveProgress)
+                                        <div class="mt-1">
+                                            @if ($detail->isFullyReceived())
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.68rem;">
+                                                    <i class="bi bi-check-circle me-1"></i>Masuk Penuh
+                                                </span>
+                                            @elseif ((float) $detail->jumlah_diterima > 0)
+                                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.68rem;">
+                                                    Masuk {{ number_format((float) $detail->jumlah_diterima, 2, ',', '.') }} &bull; Sisa {{ number_format($sisaItem, 2, ',', '.') }}
+                                                </span>
+                                            @else
+                                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size: 0.68rem;">
+                                                    Belum Datang (Sisa {{ number_format($sisaItem, 2, ',', '.') }})
+                                                </span>
+                                            @endif
+                                        </div>
+                                    @endif
                                     @can('view_purchase_prices')
-                                        <small class="text-muted d-block font-monospace" style="font-size: 0.72rem;">
+                                        <small class="text-muted d-block font-monospace mt-1" style="font-size: 0.72rem;">
                                             @ Rp {{ number_format((float) $detail->harga_beli_satuan, 0, ',', '.') }}
                                         </small>
                                     @endcan
@@ -466,13 +581,16 @@
                             <th>Kategori & Merek</th>
                             <th>Gudang Tujuan</th>
                             <th class="text-end">Rincian Fisik / Kemasan</th>
-                            <th class="text-end">Total Kuantitas</th>
+                            <th class="text-end">{{ $showReceiveProgress ? 'Dipesan / Masuk' : 'Total Kuantitas' }}</th>
                             <th class="text-end">Harga Beli Satuan</th>
                             <th class="text-end pe-4">Subtotal</th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach ($pembelian->details as $index => $detail)
+                            @php
+                                $sisaItem = $detail->sisaBelumDiterima();
+                            @endphp
                             <tr>
                                 <td class="ps-4 text-muted">{{ $index + 1 }}</td>
                                 <td>
@@ -535,8 +653,27 @@
                                     @endif
                                 </td>
                                 <td class="text-end fw-bold">
-                                    {{ number_format((float) $detail->jumlah, 2, ',', '.') }}
-                                    <span class="text-muted fw-normal small">{{ $detail->produk->satuan->label() ?? '' }}</span>
+                                    <div>
+                                        {{ number_format((float) $detail->jumlah, 2, ',', '.') }}
+                                        <span class="text-muted fw-normal small">{{ $detail->produk->satuan->label() ?? '' }}</span>
+                                    </div>
+                                    @if ($showReceiveProgress)
+                                        <div class="mt-1">
+                                            @if ($detail->isFullyReceived())
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.68rem;">
+                                                    <i class="bi bi-check-circle me-1"></i>Masuk Penuh
+                                                </span>
+                                            @elseif ((float) $detail->jumlah_diterima > 0)
+                                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.68rem;">
+                                                    Masuk {{ number_format((float) $detail->jumlah_diterima, 2, ',', '.') }} &bull; Sisa {{ number_format($sisaItem, 2, ',', '.') }}
+                                                </span>
+                                            @else
+                                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size: 0.68rem;">
+                                                    Belum Datang (Sisa {{ number_format($sisaItem, 2, ',', '.') }})
+                                                </span>
+                                            @endif
+                                        </div>
+                                    @endif
                                 </td>
                                 <td class="text-end">
                                     @can('view_purchase_prices')
@@ -576,6 +713,89 @@
             </div>
         </div>
     </div>
+
+    <!-- Riwayat Penerimaan Barang / Kedatangan Truk -->
+    @if ($pembelian->penerimaan->isNotEmpty())
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h6 class="card-title fw-bold mb-0 text-info-emphasis">
+                    <i class="bi bi-truck me-1"></i> Riwayat Penerimaan Barang / Kedatangan Armada ({{ $pembelian->penerimaan->count() }} Kali Kirim)
+                </h6>
+                @can('view_purchase_prices')
+                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle font-monospace">
+                        Total Nilai Masuk: Rp {{ number_format($pembelian->tagihanAktif(), 2, ',', '.') }}
+                    </span>
+                @endcan
+            </div>
+            <div class="card-body p-0">
+                <div class="list-group list-group-flush">
+                    @foreach ($pembelian->penerimaan as $rIdx => $trm)
+                        <div class="list-group-item p-3">
+                            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                                <div>
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                                            Kedatangan #{{ $rIdx + 1 }}
+                                        </span>
+                                        <span class="fw-bold font-monospace text-dark">{{ $trm->no_penerimaan }}</span>
+                                        <span class="small text-muted">
+                                            <i class="bi bi-calendar3 me-1"></i>{{ $trm->tanggal_diterima->format('d/m/Y') }}
+                                            &bull; {{ $trm->penerima->name ?? 'Gudang' }}
+                                        </span>
+                                    </div>
+                                    @if ($trm->no_surat_jalan || $trm->no_faktur_supplier || $trm->no_polisi)
+                                        <div class="d-flex flex-wrap gap-1 mt-1">
+                                            @if ($trm->no_surat_jalan)
+                                                <span class="badge bg-light text-dark border font-monospace" style="font-size: 0.72rem;">
+                                                    <i class="bi bi-file-earmark-check text-primary me-1"></i>SJ: {{ $trm->no_surat_jalan }}
+                                                </span>
+                                            @endif
+                                            @if ($trm->no_faktur_supplier)
+                                                <span class="badge bg-light text-dark border font-monospace" style="font-size: 0.72rem;">
+                                                    <i class="bi bi-receipt text-secondary me-1"></i>Faktur: {{ $trm->no_faktur_supplier }}
+                                                </span>
+                                            @endif
+                                            @if ($trm->no_polisi)
+                                                <span class="badge bg-secondary-subtle text-secondary font-monospace" style="font-size: 0.72rem;">
+                                                    <i class="bi bi-truck me-1"></i>{{ $trm->no_polisi }}
+                                                </span>
+                                            @endif
+                                        </div>
+                                    @endif
+                                </div>
+                                @can('view_purchase_prices')
+                                    <div class="text-end">
+                                        <span class="text-muted d-block" style="font-size: 0.7rem;">Nilai Barang Masuk</span>
+                                        <span class="fw-bold text-success font-monospace">
+                                            Rp {{ number_format((float) $trm->nilai_diterima, 0, ',', '.') }}
+                                        </span>
+                                    </div>
+                                @endcan
+                            </div>
+
+                            <div class="bg-light rounded-2 border p-2 small">
+                                <div class="d-flex flex-wrap gap-2">
+                                    @foreach ($trm->details as $trmDetail)
+                                        <span class="badge bg-white text-dark border fw-normal py-1 px-2">
+                                            <strong>{{ $trmDetail->produk->nama ?? 'Produk #' . $trmDetail->produk_id }}</strong>:
+                                            <span class="text-success fw-bold font-monospace">+{{ number_format((float) $trmDetail->jumlah_diterima, 2, ',', '.') }}</span>
+                                            {{ $trmDetail->produk?->satuan?->label() ?? '' }}
+                                            <span class="text-muted">({{ $trmDetail->gudang->nama_gudang ?? '-' }})</span>
+                                        </span>
+                                    @endforeach
+                                </div>
+                                @if ($trm->catatan)
+                                    <div class="text-muted fst-italic mt-1 pt-1 border-top" style="font-size: 0.76rem;">
+                                        <i class="bi bi-chat-left-text me-1"></i>{{ $trm->catatan }}
+                                    </div>
+                                @endif
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+    @endif
 
     <!-- Payment History Table -->
     @can('view_purchase_prices')
@@ -698,56 +918,296 @@
         @endif
     @endcan
 
-    <!-- Receive Goods Modal -->
+    <!-- Receive Goods Modal (Supports Partial Receiving & Cross-PO Backorders) -->
     @if ($showReceiveModal)
-        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
-            <div class="modal-dialog modal-dialog-centered">
-                <div class="modal-content border-0 shadow-lg">
-                    <div class="modal-header bg-success text-white">
-                        <h5 class="modal-title fw-bold">
-                            <i class="bi bi-box-arrow-in-down me-2"></i>Verifikasi & Penerimaan Barang Masuk
-                        </h5>
+        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.55); z-index: 1060;" aria-modal="true" role="dialog">
+            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+                <form wire:submit.prevent="processReceive" class="modal-content border-0 shadow-lg">
+                    <div class="modal-header bg-success text-white py-3">
+                        <div>
+                            <h5 class="modal-title fw-bold mb-0">
+                                <i class="bi bi-box-arrow-in-down me-2"></i>Verifikasi &amp; Penerimaan Barang Masuk
+                            </h5>
+                            <small class="text-white-50">
+                                PO {{ $pembelian->no_pembelian }} &bull; {{ $pembelian->supplier->nama_supplier ?? '-' }}
+                            </small>
+                        </div>
                         <button type="button" wire:click="closeReceiveModal" class="btn-close btn-close-white"></button>
                     </div>
-                    <form wire:submit.prevent="processReceive">
-                        <div class="modal-body p-4">
-                            <div class="alert alert-info py-2 small mb-3">
-                                <i class="bi bi-info-circle me-1"></i>
-                                Masukkan nomor dokumen Surat Jalan dan armada yang datang membawa fisik barang. Stok akan bertambah otomatis ke kartu stok masing-masing gudang.
+                    <div class="modal-body p-3 p-md-4">
+                        @error('receive_items_error')
+                            <div class="alert alert-danger py-2 small mb-3">
+                                <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ $message }}
                             </div>
+                        @enderror
 
-                            <div class="mb-3">
-                                <label class="form-label small fw-semibold">Tanggal Barang Diterima <span class="text-danger">*</span></label>
-                                <input type="date" wire:model="receive_tanggal_diterima" class="form-control @error('receive_tanggal_diterima') is-invalid @enderror" required>
+                        <!-- Auto-Detected Cross-PO Backorders from the SAME Supplier (Shown Prominent at Top!) -->
+                        @if (!empty($backorderPos))
+                            <div class="border border-warning rounded-3 overflow-hidden bg-warning-subtle bg-opacity-25 mb-3">
+                                <div class="bg-warning-subtle px-3 py-2 border-bottom border-warning d-flex align-items-center gap-2">
+                                    <i class="bi bi-exclamation-triangle-fill text-warning-emphasis fs-5 flex-shrink-0"></i>
+                                    <div>
+                                        <div class="fw-bold small text-dark">
+                                            Masih Ada Sisa Barang Belum Datang dari PO Lama ({{ $pembelian->supplier->nama_supplier }})
+                                        </div>
+                                        <div class="text-muted" style="font-size: 0.73rem;">
+                                            Jika armada hari ini juga membawa barang susulan dari PO lama di bawah ini, centang atau isi jumlahnya agar langsung masuk stok dengan Surat Jalan yang sama.
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="p-2 d-flex flex-column gap-2">
+                                    @foreach ($backorderPos as $boPoId => $boPo)
+                                        <div class="bg-white border rounded-2 overflow-hidden" wire:key="backorder-po-{{ $boPoId }}">
+                                            <div class="px-3 py-2 bg-light border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                                <div class="small">
+                                                    <span class="fw-bold font-monospace text-primary">{{ $boPo['no_pembelian'] }}</span>
+                                                    <span class="text-muted ms-1">&bull; Tgl {{ $boPo['tanggal'] }}</span>
+                                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" style="font-size: 0.66rem;">
+                                                        {{ $boPo['status_label'] }}
+                                                    </span>
+                                                </div>
+                                                <div class="btn-group btn-group-sm">
+                                                    <button type="button" wire:click="fillBackorderPo({{ $boPoId }})" class="btn btn-outline-success py-0 px-2" style="font-size: 0.7rem;">
+                                                        <i class="bi bi-plus-circle me-1"></i>Ikut Terima Semua
+                                                    </button>
+                                                    <button type="button" wire:click="clearBackorderPo({{ $boPoId }})" class="btn btn-outline-secondary py-0 px-2" style="font-size: 0.7rem;">
+                                                        Batal
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <div class="table-responsive">
+                                                <table class="table table-sm align-middle mb-0 small">
+                                                    <tbody>
+                                                        @foreach ($boPo['items'] as $boDetailId => $boItem)
+                                                            @php
+                                                                $boActive = (float) ($boItem['qty_now'] ?: 0) > 0;
+                                                            @endphp
+                                                            <tr class="{{ $boActive ? 'table-success' : '' }}" wire:key="backorder-item-{{ $boPoId }}-{{ $boDetailId }}">
+                                                                <td class="ps-3" style="width: 34px;">
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        class="form-check-input"
+                                                                        {{ $boActive ? 'checked' : '' }}
+                                                                        wire:click="toggleBackorderItem({{ $boPoId }}, {{ $boDetailId }})"
+                                                                    >
+                                                                </td>
+                                                                <td>
+                                                                    <div class="fw-semibold text-dark">{{ $boItem['produk_nama'] }}</div>
+                                                                    <div class="text-muted" style="font-size: 0.7rem;">
+                                                                        {{ $boItem['gudang_nama'] }} &bull; Sisa belum datang:
+                                                                        <strong class="text-warning-emphasis">{{ number_format((float) $boItem['sisa'], 2, ',', '.') }} {{ $boItem['satuan'] }}</strong>
+                                                                    </div>
+                                                                </td>
+                                                                <td class="pe-3" style="width: 140px;">
+                                                                    <input
+                                                                        type="number"
+                                                                        step="any"
+                                                                        min="0"
+                                                                        max="{{ $boItem['sisa'] }}"
+                                                                        wire:model="backorderPos.{{ $boPoId }}.items.{{ $boDetailId }}.qty_now"
+                                                                        class="form-control form-control-sm text-end fw-bold font-monospace no-spinner"
+                                                                        placeholder="0"
+                                                                    >
+                                                                </td>
+                                                            </tr>
+                                                        @endforeach
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
+
+                        <!-- Logistics Inputs -->
+                        <div class="row g-2 mb-3">
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small fw-semibold mb-1">Tgl Diterima <span class="text-danger">*</span></label>
+                                <input type="date" wire:model="receive_tanggal_diterima" class="form-control form-control-sm @error('receive_tanggal_diterima') is-invalid @enderror" required>
                                 @error('receive_tanggal_diterima') <div class="invalid-feedback">{{ $message }}</div> @enderror
                             </div>
-
-                            <div class="mb-3">
-                                <label class="form-label small fw-semibold">Nomor Surat Jalan Pabrik / Ekspedisi</label>
-                                <input type="text" wire:model="receive_no_surat_jalan" class="form-control @error('receive_no_surat_jalan') is-invalid @enderror" placeholder="Contoh: SJ128402-031126-1">
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small fw-semibold mb-1">No. Surat Jalan (SJ)</label>
+                                <input type="text" wire:model="receive_no_surat_jalan" class="form-control form-control-sm font-monospace @error('receive_no_surat_jalan') is-invalid @enderror" placeholder="SJ-...">
                                 @error('receive_no_surat_jalan') <div class="invalid-feedback">{{ $message }}</div> @enderror
                             </div>
-
-                            <div class="mb-3">
-                                <label class="form-label small fw-semibold">Nomor Faktur / Invoice Supplier</label>
-                                <input type="text" wire:model="receive_no_faktur_supplier" class="form-control @error('receive_no_faktur_supplier') is-invalid @enderror" placeholder="Contoh: IT124280-130726-3">
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small fw-semibold mb-1">No. Faktur Supplier</label>
+                                <input type="text" wire:model="receive_no_faktur_supplier" class="form-control form-control-sm font-monospace @error('receive_no_faktur_supplier') is-invalid @enderror" placeholder="INV-...">
                                 @error('receive_no_faktur_supplier') <div class="invalid-feedback">{{ $message }}</div> @enderror
                             </div>
-
-                            <div class="mb-3">
-                                <label class="form-label small fw-semibold">Nomor Plat Mobil / Truk / Armada</label>
-                                <input type="text" wire:model="receive_no_polisi" class="form-control @error('receive_no_polisi') is-invalid @enderror" placeholder="Contoh: B 9812 UIK">
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small fw-semibold mb-1">No. Plat Truk</label>
+                                <input type="text" wire:model="receive_no_polisi" class="form-control form-control-sm font-monospace text-uppercase @error('receive_no_polisi') is-invalid @enderror" placeholder="B 9812 UIK">
                                 @error('receive_no_polisi') <div class="invalid-feedback">{{ $message }}</div> @enderror
                             </div>
+                            <div class="col-12">
+                                <input type="text" wire:model="receive_catatan" class="form-control form-control-sm" placeholder="Catatan kedatangan armada (opsional, misal: Kiriman tahap 1, kurang 1 item menyusul)">
+                            </div>
                         </div>
-                        <div class="modal-footer bg-light">
+
+                        <!-- Section 1: Items from THIS PO -->
+                        <div class="border rounded-3 overflow-hidden">
+                            <div class="bg-light px-3 py-2 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div class="fw-bold small text-dark">
+                                    <i class="bi bi-box-seam text-success me-1"></i>Barang dari PO {{ $pembelian->no_pembelian }}
+                                    <span class="text-muted fw-normal">({{ count($receiveItems) }} item belum masuk)</span>
+                                </div>
+                                <div class="btn-group btn-group-sm">
+                                    <button type="button" wire:click="fillAllReceiveItems" class="btn btn-outline-success py-0 px-2" style="font-size: 0.72rem;">
+                                        <i class="bi bi-check-all me-1"></i>Datang Semua
+                                    </button>
+                                    <button type="button" wire:click="clearAllReceiveItems" class="btn btn-outline-secondary py-0 px-2" style="font-size: 0.72rem;">
+                                        Reset 0
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="table-responsive">
+                                <table class="table table-sm align-middle mb-0 small">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th class="ps-3">Produk &amp; Gudang</th>
+                                            <th class="text-end text-nowrap">Dipesan</th>
+                                            <th class="text-end text-nowrap">Sudah Masuk</th>
+                                            <th class="text-end text-nowrap">Sisa</th>
+                                            <th class="text-end pe-3 text-nowrap" style="width: 155px;">Datang Sekarang</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach ($receiveItems as $detailId => $rItem)
+                                            <tr wire:key="recv-item-{{ $detailId }}">
+                                                <td class="ps-3">
+                                                    <div class="fw-semibold text-dark">{{ $rItem['produk_nama'] }}</div>
+                                                    <div class="text-muted" style="font-size: 0.72rem;">
+                                                        <i class="bi bi-building me-1"></i>{{ $rItem['gudang_nama'] }}
+                                                        @if ($rItem['kode_katalog'])
+                                                            &bull; <span class="font-monospace">{{ $rItem['kode_katalog'] }}</span>
+                                                        @endif
+                                                    </div>
+                                                </td>
+                                                <td class="text-end font-monospace text-nowrap">
+                                                    {{ number_format((float) $rItem['jumlah'], 2, ',', '.') }}
+                                                </td>
+                                                <td class="text-end font-monospace text-success text-nowrap">
+                                                    {{ number_format((float) $rItem['jumlah_diterima'], 2, ',', '.') }}
+                                                </td>
+                                                <td class="text-end font-monospace fw-bold text-warning-emphasis text-nowrap">
+                                                    {{ number_format((float) $rItem['sisa'], 2, ',', '.') }}
+                                                    <span class="fw-normal text-muted" style="font-size: 0.7rem;">{{ $rItem['satuan'] }}</span>
+                                                </td>
+                                                <td class="pe-3">
+                                                    <div class="input-group input-group-sm">
+                                                        <input
+                                                            type="number"
+                                                            step="any"
+                                                            min="0"
+                                                            max="{{ $rItem['sisa'] }}"
+                                                            wire:model="receiveItems.{{ $detailId }}.qty_now"
+                                                            class="form-control form-control-sm text-end fw-bold font-monospace no-spinner"
+                                                        >
+                                                        <button
+                                                            type="button"
+                                                            wire:click="setReceiveItemQty({{ $detailId }}, {{ (float) ($rItem['qty_now'] ?: 0) > 0 ? 0 : (float) $rItem['sisa'] }})"
+                                                            class="btn btn-outline-secondary px-2"
+                                                            title="{{ (float) ($rItem['qty_now'] ?: 0) > 0 ? 'Set 0 (Belum Datang)' : 'Isi Sisa Penuh' }}"
+                                                        >
+                                                            <i class="bi {{ (float) ($rItem['qty_now'] ?: 0) > 0 ? 'bi-x' : 'bi-check2' }}"></i>
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="bg-light px-3 py-2 border-top text-muted" style="font-size: 0.74rem;">
+                                <i class="bi bi-lightbulb text-warning me-1"></i>
+                                Ubah angka <strong>Datang Sekarang</strong> menjadi <code>0</code> (atau sebagian) jika barang tidak ikut turun di truk ini. Sisa barang otomatis tetap tersimpan dan status PO menjadi <strong>Diterima Sebagian</strong>.
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <span class="small text-muted">
+                            <i class="bi bi-shield-check text-success me-1"></i>Stok &amp; hutang supplier otomatis dihitung sesuai barang masuk.
+                        </span>
+                        <div class="d-flex gap-2">
                             <button type="button" wire:click="closeReceiveModal" class="btn btn-secondary">Batal</button>
                             <button type="submit" class="btn btn-success fw-bold">
                                 <span wire:loading.remove wire:target="processReceive">
-                                    <i class="bi bi-check-circle me-1"></i>Simpan & Masukkan ke Stok
+                                    <i class="bi bi-check-circle me-1"></i>Simpan &amp; Masukkan ke Stok
                                 </span>
                                 <span wire:loading wire:target="processReceive">
                                     <span class="spinner-border spinner-border-sm me-1" role="status"></span>Memproses Stok...
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    <!-- Close Remaining PO Modal (For Partial POs where factory won't ship remainder) -->
+    @if ($showCloseRemainingModal && $pembelian->isPartial())
+        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.55); z-index: 1065;" aria-modal="true" role="dialog">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content border-0 shadow-lg">
+                    <div class="modal-header bg-warning text-dark">
+                        <h5 class="modal-title fw-bold">
+                            <i class="bi bi-check2-square me-2"></i>Tutup Sisa Pesanan PO
+                        </h5>
+                        <button type="button" wire:click="closeCloseRemainingModal" class="btn-close"></button>
+                    </div>
+                    <form wire:submit.prevent="processCloseRemaining">
+                        <div class="modal-body p-4">
+                            <div class="alert alert-warning border-warning-subtle small mb-3">
+                                <i class="bi bi-info-circle-fill me-1"></i>
+                                Gunakan fitur ini jika pabrik/supplier memastikan <strong>sisa barang yang belum datang tidak akan dikirim</strong>. PO akan ditandai <strong>Diterima Penuh</strong> dan total nilai PO akan disesuaikan menjadi nilai barang yang benar-benar sudah masuk gudang.
+                            </div>
+
+                            <div class="bg-light border rounded-2 p-3 small mb-3">
+                                <div class="fw-bold text-dark mb-2">Sisa Barang yang Akan Ditutup / Dibatalkan:</div>
+                                <ul class="list-unstyled mb-2">
+                                    @foreach ($pembelian->details as $d)
+                                        @if ($d->sisaBelumDiterima() > 0.0001)
+                                            <li class="d-flex justify-content-between py-1 border-bottom">
+                                                <span>{{ $d->produk->nama ?? '-' }}</span>
+                                                <span class="fw-bold text-danger font-monospace">
+                                                    -{{ number_format($d->sisaBelumDiterima(), 2, ',', '.') }} {{ $d->produk->satuan->label() ?? '' }}
+                                                </span>
+                                            </li>
+                                        @endif
+                                    @endforeach
+                                </ul>
+                                @can('view_purchase_prices')
+                                    <div class="d-flex justify-content-between text-muted">
+                                        <span>Total PO Awal:</span>
+                                        <span class="font-monospace text-decoration-line-through">Rp {{ number_format((float) $pembelian->total, 0, ',', '.') }}</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between fw-bold text-primary">
+                                        <span>Total PO Baru (Final):</span>
+                                        <span class="font-monospace">Rp {{ number_format($pembelian->tagihanAktif(), 0, ',', '.') }}</span>
+                                    </div>
+                                @endcan
+                            </div>
+
+                            <div class="mb-2">
+                                <label class="form-label small fw-semibold">Alasan Penutupan Sisa PO <span class="text-danger">*</span></label>
+                                <textarea wire:model="close_alasan" class="form-control @error('close_alasan') is-invalid @enderror" rows="2" placeholder="Contoh: Stok pabrik kosong / discontinue, tidak jadi dikirim"></textarea>
+                                @error('close_alasan') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                            </div>
+                        </div>
+                        <div class="modal-footer bg-light">
+                            <button type="button" wire:click="closeCloseRemainingModal" class="btn btn-secondary">Batal</button>
+                            <button type="submit" class="btn btn-warning text-dark fw-bold">
+                                <span wire:loading.remove wire:target="processCloseRemaining">
+                                    <i class="bi bi-check2-square me-1"></i>Ya, Tutup Sisa PO
+                                </span>
+                                <span wire:loading wire:target="processCloseRemaining">
+                                    <span class="spinner-border spinner-border-sm me-1" role="status"></span>Memproses...
                                 </span>
                             </button>
                         </div>
@@ -772,8 +1232,8 @@
                         <div class="modal-body p-4">
                             <div class="alert alert-light border small mb-3">
                                 <div class="d-flex justify-content-between mb-1">
-                                    <span>Total Nilai Faktur:</span>
-                                    <span class="fw-bold font-monospace">Rp {{ number_format((float) $pembelian->total, 0, ',', '.') }}</span>
+                                    <span>{{ $pembelian->isPartial() ? 'Tagihan Aktif (Barang Masuk):' : 'Total Nilai Faktur:' }}</span>
+                                    <span class="fw-bold font-monospace">Rp {{ number_format($pembelian->tagihanAktif(), 0, ',', '.') }}</span>
                                 </div>
                                 <div class="d-flex justify-content-between mb-1 text-success">
                                     <span>Sudah Dibayar:</span>
@@ -1012,10 +1472,10 @@
                     </div>
                     <form wire:submit.prevent="processCancel">
                         <div class="modal-body p-4">
-                            @if ($pembelian->isReceived())
+                            @if ($pembelian->hasReceivedGoods())
                                 <div class="alert alert-warning border-warning-subtle small mb-3">
                                     <i class="bi bi-exclamation-triangle-fill me-1 text-warning"></i>
-                                    <strong>Perhatian Penting:</strong> Pembelian ini berstatus <em>Diterima di Gudang</em>. Membatalkan transaksi ini akan <strong>menarik kembali (mengurangi) stok fisik dari gudang</strong> sebesar jumlah item yang masuk. Sistem akan menolak pembatalan jika stok gudang saat ini sudah terpakai/terjual.
+                                    <strong>Perhatian Penting:</strong> Pembelian ini sudah memiliki barang yang diterima di gudang ({{ $pembelian->status->label() }}). Membatalkan transaksi ini akan <strong>menarik kembali (mengurangi) stok fisik dari gudang</strong> sebesar jumlah barang yang sudah masuk. Sistem akan menolak pembatalan jika stok gudang saat ini sudah terpakai/terjual.
                                 </div>
                             @else
                                 <div class="alert alert-info border-info-subtle small mb-3">

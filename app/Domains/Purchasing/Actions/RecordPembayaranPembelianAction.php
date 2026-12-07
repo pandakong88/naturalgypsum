@@ -3,7 +3,6 @@
 namespace App\Domains\Purchasing\Actions;
 
 use App\Domains\Audit\Services\ActivityLogService;
-use App\Domains\Purchasing\Enums\StatusPembayaranPembelian;
 use App\Domains\Purchasing\Models\PembayaranPembelian;
 use App\Domains\Purchasing\Models\Pembelian;
 use App\Support\DocumentNumberService;
@@ -45,10 +44,15 @@ class RecordPembayaranPembelianAction
                 throw new InvalidArgumentException("Faktur {$lockedPembelian->no_pembelian} sudah dibatalkan dan tidak dapat dibayar.");
             }
 
-            $sisaHutang = (float) $lockedPembelian->sisa_hutang;
+            if ($lockedPembelian->isOrdered()) {
+                throw new InvalidArgumentException("PO {$lockedPembelian->no_pembelian} belum memiliki barang yang diterima di gudang. Terima barang terlebih dahulu agar tagihan aktif.");
+            }
+
+            $tagihanAktif = $lockedPembelian->tagihanAktif();
+            $sisaHutang = max(0.00, round($tagihanAktif - (float) $lockedPembelian->nominal_bayar, 2));
             if ($nominal > $sisaHutang + 0.01) {
                 throw new InvalidArgumentException(
-                    'Nominal pembayaran (Rp '.number_format($nominal, 0, ',', '.').') melebihi sisa hutang (Rp '.number_format($sisaHutang, 0, ',', '.').').'
+                    'Nominal pembayaran (Rp '.number_format($nominal, 0, ',', '.').') melebihi sisa hutang aktif (Rp '.number_format($sisaHutang, 0, ',', '.').').'
                 );
             }
 
@@ -65,11 +69,14 @@ class RecordPembayaranPembelianAction
             ]);
 
             $newNominalBayar = round((float) $lockedPembelian->nominal_bayar + $nominal, 2);
-            $newSisaHutang = max(0.00, round((float) $lockedPembelian->total - $newNominalBayar, 2));
+            $newSisaHutang = max(0.00, round($tagihanAktif - $newNominalBayar, 2));
 
-            $newStatusPembayaran = $newSisaHutang <= 0.00
-                ? StatusPembayaranPembelian::Lunas
-                : StatusPembayaranPembelian::Sebagian;
+            $newStatusPembayaran = Pembelian::resolveStatusPembayaran(
+                status: $lockedPembelian->status,
+                total: (float) $lockedPembelian->total,
+                nilaiDiterima: $tagihanAktif,
+                nominalBayar: $newNominalBayar
+            );
 
             $lockedPembelian->update([
                 'nominal_bayar' => $newNominalBayar,

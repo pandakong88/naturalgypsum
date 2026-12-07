@@ -10,12 +10,15 @@ use App\Domains\Catalog\Models\Produk;
 use App\Domains\Catalog\Models\Supplier;
 use App\Domains\Inventory\Models\Stok;
 use App\Domains\Purchasing\Actions\CreatePembelianAction;
+use App\Domains\Purchasing\Actions\ReceivePembelianAction;
 use App\Domains\Purchasing\Enums\StatusPembelian;
 use App\Domains\Purchasing\Models\DetailPembelian;
 use App\Domains\Purchasing\Models\Pembelian;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use InvalidArgumentException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -52,6 +55,29 @@ class PembelianCreate extends Component
     public string $keterangan = '';
 
     public bool $update_master_harga_beli = true;
+
+    /**
+     * Pending (Ordered/Partial) POs from the currently selected supplier with undelivered items.
+     *
+     * @var array<int, array{
+     *     pembelian_id: int,
+     *     no_pembelian: string,
+     *     tanggal: string,
+     *     status_label: string,
+     *     items: array<int, array{
+     *         detail_id: int,
+     *         produk_nama: string,
+     *         kode_katalog: string,
+     *         gudang_nama: string,
+     *         satuan: string,
+     *         jumlah: float,
+     *         jumlah_diterima: float,
+     *         sisa: float,
+     *         qty_now: float|int|string
+     *     }>
+     * }>
+     */
+    public array $supplierBackorderPos = [];
 
     /**
      * @var array<int, array{
@@ -633,6 +659,89 @@ class PembelianCreate extends Component
     public function updatedSupplierId(): void
     {
         $this->catalogOnlySupplierProducts = false;
+        $this->loadSupplierBackorderPos();
+    }
+
+    public function loadSupplierBackorderPos(): void
+    {
+        $this->supplierBackorderPos = [];
+
+        if (! $this->supplier_id) {
+            return;
+        }
+
+        $pendingPos = Pembelian::with(['details.produk', 'details.gudang'])
+            ->where('supplier_id', (int) $this->supplier_id)
+            ->whereIn('status', [StatusPembelian::Ordered->value, StatusPembelian::Partial->value])
+            ->orderBy('tanggal', 'asc')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        foreach ($pendingPos as $po) {
+            $poItems = [];
+            foreach ($po->details as $detail) {
+                $sisa = $detail->sisaBelumDiterima();
+                if ($sisa <= 0.0001) {
+                    continue;
+                }
+
+                $poItems[(int) $detail->id] = [
+                    'detail_id' => (int) $detail->id,
+                    'produk_nama' => (string) ($detail->produk?->nama ?? "Produk #{$detail->produk_id}"),
+                    'kode_katalog' => (string) ($detail->produk?->kode_katalog ?? ''),
+                    'gudang_nama' => (string) ($detail->gudang?->nama_gudang ?? '-'),
+                    'satuan' => (string) ($detail->produk?->satuan?->label() ?? ''),
+                    'jumlah' => (float) $detail->jumlah,
+                    'jumlah_diterima' => (float) $detail->jumlah_diterima,
+                    'sisa' => $sisa,
+                    'qty_now' => 0,
+                ];
+            }
+
+            if (! empty($poItems)) {
+                $this->supplierBackorderPos[(int) $po->id] = [
+                    'pembelian_id' => (int) $po->id,
+                    'no_pembelian' => (string) $po->no_pembelian,
+                    'tanggal' => $po->tanggal->format('d/m/Y'),
+                    'status_label' => $po->status->label(),
+                    'items' => $poItems,
+                ];
+            }
+        }
+    }
+
+    public function fillCreateBackorderPo(int $poId): void
+    {
+        if (! isset($this->supplierBackorderPos[$poId])) {
+            return;
+        }
+
+        foreach ($this->supplierBackorderPos[$poId]['items'] as $detailId => $item) {
+            $this->supplierBackorderPos[$poId]['items'][$detailId]['qty_now'] = $item['sisa'];
+        }
+    }
+
+    public function clearCreateBackorderPo(int $poId): void
+    {
+        if (! isset($this->supplierBackorderPos[$poId])) {
+            return;
+        }
+
+        foreach ($this->supplierBackorderPos[$poId]['items'] as $detailId => $item) {
+            $this->supplierBackorderPos[$poId]['items'][$detailId]['qty_now'] = 0;
+        }
+    }
+
+    public function toggleCreateBackorderItem(int $poId, int $detailId): void
+    {
+        if (! isset($this->supplierBackorderPos[$poId]['items'][$detailId])) {
+            return;
+        }
+
+        $current = (float) ($this->supplierBackorderPos[$poId]['items'][$detailId]['qty_now'] ?: 0);
+        $sisa = (float) $this->supplierBackorderPos[$poId]['items'][$detailId]['sisa'];
+
+        $this->supplierBackorderPos[$poId]['items'][$detailId]['qty_now'] = $current > 0 ? 0 : $sisa;
     }
 
     public function updatedCatalogMerekId(): void
@@ -1360,7 +1469,7 @@ class PembelianCreate extends Component
         $this->closeCalculator();
     }
 
-    public function save(CreatePembelianAction $action): mixed
+    public function save(CreatePembelianAction $action, ReceivePembelianAction $receiveAction): mixed
     {
         Gate::authorize('create', Pembelian::class);
 
@@ -1377,26 +1486,84 @@ class PembelianCreate extends Component
             ? (float) $this->nominal_bayar_awal
             : null;
 
-        $pembelian = $action->execute([
-            'supplier_id' => (int) $this->supplier_id,
-            'tanggal' => $this->tanggal,
-            'no_faktur_supplier' => $this->no_faktur_supplier,
-            'no_surat_jalan' => $this->no_surat_jalan,
-            'no_kontainer' => $this->no_kontainer,
-            'no_polisi' => $this->no_polisi,
-            'status' => $this->status,
-            'status_pembayaran' => $this->status_pembayaran,
-            'tanggal_jatuh_tempo' => $this->status_pembayaran === 'lunas' ? null : $this->tanggal_jatuh_tempo,
-            'nominal_bayar_awal' => $nominalBayarAwal,
-            'metode_pembayaran_awal' => $this->status_pembayaran === 'tempo' ? null : $this->metode_pembayaran_awal,
-            'keterangan' => $this->keterangan,
-            'items' => $this->items,
-            'update_master_harga_beli' => $this->update_master_harga_beli,
-        ]);
+        // Collect any checked backorder items from older POs of the same supplier (only when Langsung Terima)
+        $backorderToReceive = [];
+        $receivedBackorderNumbers = [];
+        if ($this->status === 'received' && ! empty($this->supplierBackorderPos)) {
+            foreach ($this->supplierBackorderPos as $poId => $poData) {
+                $qtyMap = [];
+                foreach ($poData['items'] as $detailId => $boItem) {
+                    $qty = round((float) ($boItem['qty_now'] ?: 0), 3);
+                    if ($qty > 0.0) {
+                        $qtyMap[(int) $detailId] = $qty;
+                    }
+                }
+                if (! empty($qtyMap)) {
+                    $backorderToReceive[(int) $poId] = $qtyMap;
+                    $receivedBackorderNumbers[] = $poData['no_pembelian'];
+                }
+            }
+        }
+
+        try {
+            $pembelian = DB::transaction(function () use (
+                $action,
+                $receiveAction,
+                $nominalBayarAwal,
+                $backorderToReceive
+            ): Pembelian {
+                $created = $action->execute([
+                    'supplier_id' => (int) $this->supplier_id,
+                    'tanggal' => $this->tanggal,
+                    'no_faktur_supplier' => $this->no_faktur_supplier,
+                    'no_surat_jalan' => $this->no_surat_jalan,
+                    'no_kontainer' => $this->no_kontainer,
+                    'no_polisi' => $this->no_polisi,
+                    'status' => $this->status,
+                    'status_pembayaran' => $this->status_pembayaran,
+                    'tanggal_jatuh_tempo' => $this->status_pembayaran === 'lunas' ? null : $this->tanggal_jatuh_tempo,
+                    'nominal_bayar_awal' => $nominalBayarAwal,
+                    'metode_pembayaran_awal' => $this->status_pembayaran === 'tempo' ? null : $this->metode_pembayaran_awal,
+                    'keterangan' => $this->keterangan,
+                    'items' => $this->items,
+                    'update_master_harga_beli' => $this->update_master_harga_beli,
+                ]);
+
+                if (! empty($backorderToReceive)) {
+                    $userId = (int) auth()->id();
+                    foreach ($backorderToReceive as $oldPoId => $qtyMap) {
+                        $oldPo = Pembelian::where('supplier_id', (int) $this->supplier_id)
+                            ->findOrFail($oldPoId);
+
+                        $receiveAction->execute(
+                            pembelian: $oldPo,
+                            userId: $userId,
+                            tanggalDiterima: $this->tanggal,
+                            noSuratJalan: filled($this->no_surat_jalan) ? $this->no_surat_jalan : null,
+                            noFakturSupplier: filled($this->no_faktur_supplier) ? $this->no_faktur_supplier : null,
+                            noPolisi: filled($this->no_polisi) ? $this->no_polisi : null,
+                            updateMasterHargaBeli: $this->update_master_harga_beli,
+                            receivedItems: $qtyMap,
+                            catatan: "Diterima bersamaan (susulan) saat penerimaan langsung {$created->no_pembelian}"
+                        );
+                    }
+                }
+
+                return $created;
+            });
+        } catch (InvalidArgumentException $e) {
+            $this->addError('supplier_id', $e->getMessage());
+
+            return null;
+        }
 
         $statusMsg = $pembelian->status === StatusPembelian::Received
             ? "Pembelian {$pembelian->no_pembelian} berhasil dicatat dan stok telah ditambahkan ke gudang."
             : "Surat Pesanan Pembelian (PO) {$pembelian->no_pembelian} berhasil dibuat. Stok akan bertambah saat barang diterima.";
+
+        if (! empty($receivedBackorderNumbers)) {
+            $statusMsg .= ' Sisa barang susulan dari '.implode(', ', $receivedBackorderNumbers).' juga ikut masuk stok!';
+        }
 
         session()->flash('message', $statusMsg);
 

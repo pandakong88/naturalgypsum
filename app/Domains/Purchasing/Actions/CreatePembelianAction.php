@@ -12,8 +12,10 @@ use App\Domains\Inventory\Services\StockService;
 use App\Domains\Purchasing\Enums\StatusPembayaranPembelian;
 use App\Domains\Purchasing\Enums\StatusPembelian;
 use App\Domains\Purchasing\Models\DetailPembelian;
+use App\Domains\Purchasing\Models\DetailPenerimaanPembelian;
 use App\Domains\Purchasing\Models\PembayaranPembelian;
 use App\Domains\Purchasing\Models\Pembelian;
+use App\Domains\Purchasing\Models\PenerimaanPembelian;
 use App\Support\DocumentNumberService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -140,40 +142,46 @@ class CreatePembelianAction
             ];
         }
 
-        // Determine nominal bayar and sisa hutang
+        // Determine nominal bayar, nilai diterima, and sisa hutang (active debt follows physically received goods)
+        $isReceived = $status === StatusPembelian::Received;
+        $nilaiDiterima = $isReceived ? round($total, 2) : 0.00;
+
         $nominalBayarAwal = isset($data['nominal_bayar_awal'])
             ? (float) $data['nominal_bayar_awal']
             : (isset($data['nominal_bayar']) ? (float) $data['nominal_bayar'] : null);
+
         if ($statusPembayaran === StatusPembayaranPembelian::Lunas) {
-            $nominalBayar = $total;
-            $sisaHutang = 0.00;
+            $nominalBayar = round($total, 2);
         } elseif ($statusPembayaran === StatusPembayaranPembelian::Tempo) {
-            $nominalBayar = $nominalBayarAwal !== null && $nominalBayarAwal > 0 ? min($nominalBayarAwal, $total) : 0.00;
-            $sisaHutang = max(0.00, round($total - $nominalBayar, 2));
-            if ($nominalBayar > 0 && $sisaHutang > 0) {
-                $statusPembayaran = StatusPembayaranPembelian::Sebagian;
-            } elseif ($nominalBayar >= $total) {
-                $statusPembayaran = StatusPembayaranPembelian::Lunas;
-            }
+            $nominalBayar = $nominalBayarAwal !== null && $nominalBayarAwal > 0 ? min(round($nominalBayarAwal, 2), round($total, 2)) : 0.00;
         } else {
             // Sebagian
-            $nominalBayar = $nominalBayarAwal !== null ? min(max(0.00, $nominalBayarAwal), $total) : 0.00;
-            $sisaHutang = max(0.00, round($total - $nominalBayar, 2));
-            if ($sisaHutang == 0.00) {
-                $statusPembayaran = StatusPembayaranPembelian::Lunas;
-            }
+            $nominalBayar = $nominalBayarAwal !== null ? min(max(0.00, round($nominalBayarAwal, 2)), round($total, 2)) : 0.00;
         }
+
+        $sisaHutang = $isReceived
+            ? max(0.00, round($nilaiDiterima - $nominalBayar, 2))
+            : 0.00;
+
+        $statusPembayaran = Pembelian::resolveStatusPembayaran(
+            status: $status,
+            total: round($total, 2),
+            nilaiDiterima: $nilaiDiterima,
+            nominalBayar: $nominalBayar
+        );
 
         return DB::transaction(function () use (
             $supplier,
             $userId,
             $tanggal,
             $total,
+            $nilaiDiterima,
             $noFakturSupplier,
             $noSuratJalan,
             $noKontainer,
             $noPolisi,
             $status,
+            $isReceived,
             $statusPembayaran,
             $tanggalJatuhTempo,
             $nominalBayar,
@@ -186,8 +194,6 @@ class CreatePembelianAction
             // Generate unique sequential PB number
             $noPembelian = $this->documentNumberService->generate('PB', (int) $tanggal->format('Y'));
 
-            $isReceived = $status === StatusPembelian::Received;
-
             /** @var Pembelian $pembelian */
             $pembelian = Pembelian::create([
                 'supplier_id' => $supplier->id,
@@ -199,6 +205,7 @@ class CreatePembelianAction
                 'no_polisi' => $noPolisi,
                 'tanggal' => $tanggal->toDateString(),
                 'total' => $total,
+                'nilai_diterima' => $nilaiDiterima,
                 'status' => $status,
                 'status_pembayaran' => $statusPembayaran,
                 'tanggal_jatuh_tempo' => $tanggalJatuhTempo,
@@ -210,14 +217,30 @@ class CreatePembelianAction
                 'created_by' => $userId,
             ]);
 
+            $penerimaan = null;
+            if ($isReceived) {
+                $penerimaan = PenerimaanPembelian::create([
+                    'pembelian_id' => $pembelian->id,
+                    'no_penerimaan' => $this->documentNumberService->generate('TRM-PB', (int) $tanggal->format('Y')),
+                    'tanggal_diterima' => $tanggal->toDateString(),
+                    'no_surat_jalan' => $noSuratJalan,
+                    'no_faktur_supplier' => $noFakturSupplier,
+                    'no_polisi' => $noPolisi,
+                    'nilai_diterima' => $nilaiDiterima,
+                    'catatan' => 'Penerimaan langsung saat pembuatan faktur pembelian',
+                    'diterima_by' => $userId,
+                ]);
+            }
+
             foreach ($processedItems as $item) {
-                DetailPembelian::create([
+                $detail = DetailPembelian::create([
                     'pembelian_id' => $pembelian->id,
                     'produk_id' => $item['produk']->id,
                     'gudang_id' => $item['gudang']->id,
                     'qty_lembar' => $item['qty_lembar'],
                     'panjang_meter' => $item['panjang_meter'],
                     'jumlah' => $item['jumlah'],
+                    'jumlah_diterima' => $isReceived ? $item['jumlah'] : 0.000,
                     'harga_bruto' => $item['harga_bruto'],
                     'diskon_satuan' => $item['diskon_satuan'],
                     'harga_beli_satuan' => $item['harga_beli_satuan'],
@@ -226,6 +249,18 @@ class CreatePembelianAction
 
                 // Increase inventory stock ONLY if status is Received (goods arrived at warehouse)
                 if ($isReceived) {
+                    if ($penerimaan) {
+                        DetailPenerimaanPembelian::create([
+                            'penerimaan_pembelian_id' => $penerimaan->id,
+                            'detail_pembelian_id' => $detail->id,
+                            'produk_id' => $item['produk']->id,
+                            'gudang_id' => $item['gudang']->id,
+                            'jumlah_diterima' => $item['jumlah'],
+                            'harga_beli_satuan' => $item['harga_beli_satuan'],
+                            'subtotal' => $item['subtotal'],
+                        ]);
+                    }
+
                     $this->stockService->increase(
                         produk: $item['produk'],
                         gudang: $item['gudang'],

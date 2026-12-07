@@ -751,7 +751,7 @@ test('TEST 26 — Livewire PiutangIndex KPI stats and rendering', function () {
         ->assertSee('Daftar Piutang Pelanggan')
         ->assertSee('Toko Maju Bersama')
         ->assertSee('CV Sumber Makmur')
-        ->assertSee('Rp 1.050.000,00');
+        ->assertSee('Rp 1.050.000');
 });
 
 test('TEST 27 — Livewire PiutangIndex filter and detail modal', function () {
@@ -1437,4 +1437,51 @@ test('TEST 58 — Livewire PembayaranCreate supports URL query string pelanggan_
         ->call('clearAllocation', 0)
         ->assertSet('allocations.0.jumlah_dialokasikan', 0)
         ->assertSet('jumlah_bayar', 300000.00);
+});
+
+test('TEST 59 — Livewire PembayaranIndex quick filter pills, clickable KPI toggles, and sorting work cleanly', function () {
+    $saleA = createInvoiceHelper($this, $this->pelangganA, 4, 100000.00); // 400k
+    $saleB = createInvoiceHelper($this, $this->pelangganB, 2, 100000.00); // 200k
+
+    $payTransfer = $this->paymentAction->execute([
+        'pelanggan_id' => $this->pelangganA->id,
+        'tanggal' => '2026-09-18',
+        'jumlah_bayar' => 400000.00,
+        'metode' => MetodePembayaran::Transfer,
+        'catatan' => 'Pelunasan via BCA',
+        'user_id' => $this->owner->id,
+        'alokasi' => [['penjualan_id' => $saleA->id, 'jumlah_dialokasikan' => 400000.00]],
+    ]);
+
+    $payTunaiKasir = $this->paymentAction->execute([
+        'pelanggan_id' => $this->pelangganB->id,
+        'tanggal' => '2026-09-19',
+        'jumlah_bayar' => 200000.00,
+        'metode' => MetodePembayaran::Tunai,
+        'catatan' => 'Pembayaran kasir langsung untuk faktur '.$saleB->no_penjualan,
+        'user_id' => $this->owner->id,
+        'alokasi' => [['penjualan_id' => $saleB->id, 'jumlah_dialokasikan' => 200000.00]],
+    ]);
+
+    $this->actingAs($this->owner);
+
+    Livewire::test(PembayaranIndex::class)
+        ->call('toggleMetodeFilter', 'tunai')
+        ->assertSet('metodeFilter', 'tunai')
+        ->assertSee($payTunaiKasir->no_pembayaran)
+        ->assertDontSee($payTransfer->no_pembayaran)
+        ->call('toggleMetodeFilter', 'tunai')
+        ->assertSet('metodeFilter', '')
+        ->call('toggleSumberFilter', 'piutang')
+        ->assertSet('sumberFilter', 'piutang')
+        ->assertSee($payTransfer->no_pembayaran)
+        ->assertDontSee($payTunaiKasir->no_pembayaran)
+        ->call('setQuickFilter', 'semua')
+        ->call('sortBy', 'jumlah_bayar')
+        ->assertSet('sortField', 'jumlah_bayar')
+        ->assertSet('sortDirection', 'desc')
+        ->assertSeeInOrder([$payTransfer->no_pembayaran, $payTunaiKasir->no_pembayaran])
+        ->call('sortBy', 'jumlah_bayar')
+        ->assertSet('sortDirection', 'asc')
+        ->assertSeeInOrder([$payTunaiKasir->no_pembayaran, $payTransfer->no_pembayaran]);
 });

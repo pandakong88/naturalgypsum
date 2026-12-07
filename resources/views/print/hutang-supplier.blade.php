@@ -224,6 +224,9 @@
                             <td class="text-center">{{ $idx + 1 }}</td>
                             <td>
                                 <strong class="mono">{{ $inv->no_pembelian }}</strong>
+                                @if ($inv->isPartial())
+                                    <span class="badge badge-warning">Parsial ({{ $inv->persentaseDiterima() }}%)</span>
+                                @endif
                                 @if ($inv->no_faktur_supplier)
                                     <div style="font-size: 9.5px; color: #64748b;">Faktur: {{ $inv->no_faktur_supplier }}</div>
                                 @endif
@@ -243,7 +246,7 @@
                                     -
                                 @endif
                             </td>
-                            <td class="text-right mono">Rp {{ number_format((float) $inv->total, 0, ',', '.') }}</td>
+                            <td class="text-right mono">Rp {{ number_format($inv->tagihanAktif(), 0, ',', '.') }}</td>
                             <td class="text-right mono text-success">Rp {{ number_format((float) $inv->nominal_bayar, 0, ',', '.') }}</td>
                             <td class="text-right mono text-danger"><strong>Rp {{ number_format((float) $inv->sisa_hutang, 0, ',', '.') }}</strong></td>
                         </tr>

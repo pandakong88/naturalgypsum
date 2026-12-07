@@ -136,8 +136,16 @@ class PembelianIndex extends Component
     public function setQuickFilter(string $filter): void
     {
         match ($filter) {
+            'pending_receive' => [
+                $this->statusFilter = 'pending_receive',
+                $this->statusPembayaranFilter = '',
+            ],
             'ordered' => [
                 $this->statusFilter = 'ordered',
+                $this->statusPembayaranFilter = '',
+            ],
+            'partial' => [
+                $this->statusFilter = 'partial',
                 $this->statusPembayaranFilter = '',
             ],
             'received' => [
@@ -237,19 +245,24 @@ class PembelianIndex extends Component
         }
 
         if (filled($this->statusFilter)) {
-            $statusVal = match ($this->statusFilter) {
-                'dipesan', 'ordered' => 'ordered',
-                'diterima', 'received' => 'received',
-                'dibatalkan', 'cancelled' => 'cancelled',
-                default => $this->statusFilter,
-            };
-            $query->where('status', $statusVal);
+            if ($this->statusFilter === 'pending_receive') {
+                $query->whereIn('status', ['ordered', 'partial']);
+            } else {
+                $statusVal = match ($this->statusFilter) {
+                    'dipesan', 'ordered' => 'ordered',
+                    'parsial', 'partial' => 'partial',
+                    'diterima', 'received' => 'received',
+                    'dibatalkan', 'cancelled' => 'cancelled',
+                    default => $this->statusFilter,
+                };
+                $query->where('status', $statusVal);
+            }
         }
 
         if (filled($this->statusPembayaranFilter)) {
             if ($this->statusPembayaranFilter === 'belum_lunas') {
                 $query->whereIn('status_pembayaran', ['tempo', 'sebagian'])
-                    ->where('status', '!=', 'cancelled')
+                    ->whereIn('status', ['partial', 'received'])
                     ->where('sisa_hutang', '>', 0);
             } else {
                 $query->where('status_pembayaran', $this->statusPembayaranFilter);
@@ -268,8 +281,8 @@ class PembelianIndex extends Component
         $kpiQuery = (clone $query);
         $totalNilai = (float) (clone $kpiQuery)->sum('total');
         $totalTransaksi = (clone $kpiQuery)->count();
-        $totalHutang = (float) (clone $kpiQuery)->where('status_pembayaran', '!=', 'lunas')->sum('sisa_hutang');
-        $totalOrdered = (clone $kpiQuery)->where('status', 'ordered')->count();
+        $totalHutang = (float) (clone $kpiQuery)->whereIn('status', ['partial', 'received'])->where('status_pembayaran', '!=', 'lunas')->sum('sisa_hutang');
+        $totalOrdered = (clone $kpiQuery)->whereIn('status', ['ordered', 'partial'])->count();
 
         // Apply Sorting
         if ($this->sortField === 'supplier') {

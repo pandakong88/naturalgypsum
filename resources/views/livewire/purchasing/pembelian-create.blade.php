@@ -409,6 +409,115 @@
             </div>
         </div>
 
+        <!-- Auto-Detected Pending Backorders from Selected Supplier -->
+        @if (!empty($supplierBackorderPos))
+            @php
+                $selectedBackorderSup = $suppliers->firstWhere('id', $supplier_id);
+            @endphp
+            <div class="card border-warning shadow-sm mb-4 overflow-hidden">
+                <div class="card-header bg-warning-subtle border-bottom border-warning py-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-exclamation-triangle-fill text-warning-emphasis fs-5 flex-shrink-0"></i>
+                        <div>
+                            <div class="fw-bold small text-dark">
+                                Masih Ada Sisa Barang Belum Datang dari PO Lama ({{ $selectedBackorderSup?->nama_supplier ?? 'Supplier Ini' }})
+                            </div>
+                            <div class="text-muted" style="font-size: 0.75rem;">
+                                @if ($status === 'received')
+                                    Jika armada hari ini juga membawa barang susulan dari PO lama di bawah ini, centang atau isi jumlahnya agar otomatis masuk stok bersamaan saat simpan!
+                                @else
+                                    Informasi agar tidak terjadi pemesanan ganda. Nanti saat barang PO ini datang, sisa barang PO lama bisa diterima bersamaan di modal <strong>Terima Barang</strong>.
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                    <span class="badge bg-warning text-dark fw-bold">
+                        {{ count($supplierBackorderPos) }} PO Belum Lengkap
+                    </span>
+                </div>
+                <div class="card-body p-2 p-md-3 bg-warning-subtle bg-opacity-10 d-flex flex-column gap-2">
+                    @foreach ($supplierBackorderPos as $boPoId => $boPo)
+                        <div class="bg-white border rounded-2 overflow-hidden" wire:key="create-bo-po-{{ $boPoId }}">
+                            <div class="px-3 py-2 bg-light border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div class="small d-flex align-items-center gap-2 flex-wrap">
+                                    <a href="{{ route('pembelian.show', $boPoId) }}" target="_blank" class="fw-bold font-monospace text-primary text-decoration-none">
+                                        {{ $boPo['no_pembelian'] }} <i class="bi bi-box-arrow-up-right" style="font-size: 0.68rem;"></i>
+                                    </a>
+                                    <span class="text-muted">&bull; Tgl {{ $boPo['tanggal'] }}</span>
+                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.66rem;">
+                                        {{ $boPo['status_label'] }}
+                                    </span>
+                                </div>
+                                @if ($status === 'received')
+                                    <div class="btn-group btn-group-sm">
+                                        <button type="button" wire:click="fillCreateBackorderPo({{ $boPoId }})" class="btn btn-outline-success py-0 px-2" style="font-size: 0.72rem;">
+                                            <i class="bi bi-plus-circle me-1"></i>Ikut Terima Semua
+                                        </button>
+                                        <button type="button" wire:click="clearCreateBackorderPo({{ $boPoId }})" class="btn btn-outline-secondary py-0 px-2" style="font-size: 0.72rem;">
+                                            Batal
+                                        </button>
+                                    </div>
+                                @endif
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table table-sm align-middle mb-0 small">
+                                    <tbody>
+                                        @foreach ($boPo['items'] as $boDetailId => $boItem)
+                                            @php
+                                                $boActive = $status === 'received' && (float) ($boItem['qty_now'] ?: 0) > 0;
+                                            @endphp
+                                            <tr class="{{ $boActive ? 'table-success' : '' }}" wire:key="create-bo-item-{{ $boPoId }}-{{ $boDetailId }}">
+                                                @if ($status === 'received')
+                                                    <td class="ps-3" style="width: 34px;">
+                                                        <input
+                                                            type="checkbox"
+                                                            class="form-check-input"
+                                                            {{ $boActive ? 'checked' : '' }}
+                                                            wire:click="toggleCreateBackorderItem({{ $boPoId }}, {{ $boDetailId }})"
+                                                        >
+                                                    </td>
+                                                @endif
+                                                <td class="{{ $status === 'received' ? '' : 'ps-3' }}">
+                                                    <div class="fw-semibold text-dark">{{ $boItem['produk_nama'] }}</div>
+                                                    <div class="text-muted" style="font-size: 0.72rem;">
+                                                        <i class="bi bi-building me-1"></i>{{ $boItem['gudang_nama'] }} &bull;
+                                                        Sisa belum datang:
+                                                        <strong class="text-warning-emphasis">{{ number_format((float) $boItem['sisa'], 2, ',', '.') }} {{ $boItem['satuan'] }}</strong>
+                                                    </div>
+                                                </td>
+                                                @if ($status === 'received')
+                                                    <td class="pe-3" style="width: 155px;">
+                                                        <div class="input-group input-group-sm">
+                                                            <input
+                                                                type="number"
+                                                                step="any"
+                                                                min="0"
+                                                                max="{{ $boItem['sisa'] }}"
+                                                                wire:model="supplierBackorderPos.{{ $boPoId }}.items.{{ $boDetailId }}.qty_now"
+                                                                class="form-control form-control-sm text-end fw-bold font-monospace no-spinner"
+                                                                placeholder="0"
+                                                            >
+                                                            <span class="input-group-text bg-light text-muted" style="font-size: 0.7rem;">{{ $boItem['satuan'] ?: 'Qty' }}</span>
+                                                        </div>
+                                                    </td>
+                                                @else
+                                                    <td class="text-end pe-3 text-nowrap">
+                                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle font-monospace">
+                                                            Sisa {{ number_format((float) $boItem['sisa'], 2, ',', '.') }} {{ $boItem['satuan'] }}
+                                                        </span>
+                                                    </td>
+                                                @endif
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
         <!-- Line Items Card (Quick Search Bar + Multi-Add Catalog) -->
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-header bg-white py-3">

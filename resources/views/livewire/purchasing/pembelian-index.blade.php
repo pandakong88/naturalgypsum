@@ -5,10 +5,11 @@
             <h4 class="fw-bold mb-1">Daftar Pembelian</h4>
             <p class="text-muted small mb-0">Kelola dan pantau seluruh transaksi penerimaan barang dari supplier.</p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex gap-2 w-100 w-sm-auto flex-shrink-0">
             @can('create_purchases')
-                <a href="{{ route('pembelian.create') }}" class="btn btn-primary">
-                    <i class="bi bi-cart-plus me-1"></i>Tambah Pembelian
+                <a href="{{ route('pembelian.create') }}" class="btn btn-primary px-3 shadow-sm d-inline-flex align-items-center justify-content-center gap-2 flex-fill flex-sm-grow-0 text-nowrap">
+                    <i class="bi bi-cart-plus"></i>
+                    <span class="fw-semibold">Tambah Pembelian</span>
                 </a>
             @endcan
         </div>
@@ -98,14 +99,14 @@
             </div>
         </div>
 
-        <!-- PO Menunggu Diterima (Klik = Filter PO) -->
+        <!-- PO Menunggu Diterima (Klik = Filter PO & Parsial) -->
         <div class="col-6 col-xl-3">
             <div
                 role="button"
-                wire:click="setQuickFilter('ordered')"
-                class="card shadow-sm h-100 {{ $statusFilter === 'ordered' ? 'border border-warning bg-warning-subtle bg-opacity-10' : 'border-0' }}"
+                wire:click="setQuickFilter('pending_receive')"
+                class="card shadow-sm h-100 {{ in_array($statusFilter, ['ordered', 'partial', 'pending_receive'], true) ? 'border border-warning bg-warning-subtle bg-opacity-10' : 'border-0' }}"
                 style="cursor: pointer;"
-                title="Klik untuk tampilkan semua PO yang menunggu kedatangan barang"
+                title="Klik untuk tampilkan semua PO yang masih menunggu kedatangan barang (Dipesan & Diterima Sebagian)"
             >
                 <div class="card-body p-2 p-sm-3">
                     <div class="d-flex align-items-center justify-content-between gap-2">
@@ -115,7 +116,7 @@
                                 {{ number_format($kpi['totalOrdered'], 0, ',', '.') }} <span class="fs-6 fw-normal text-muted">PO</span>
                             </h5>
                             <span class="text-muted d-none d-sm-block" style="font-size: 0.68rem;">
-                                <i class="bi bi-funnel me-1"></i>Klik untuk lihat PO
+                                <i class="bi bi-funnel me-1"></i>Dipesan &amp; Parsial
                             </span>
                         </div>
                         <div class="p-2 bg-warning-subtle text-warning-emphasis rounded-3 d-none d-sm-flex flex-shrink-0">
@@ -152,6 +153,16 @@
                             class="nav-link py-1 px-3 small rounded-pill text-nowrap {{ $statusFilter === 'ordered' ? 'active bg-warning text-dark fw-bold shadow-xs' : 'text-secondary bg-light-subtle border' }}"
                         >
                             <i class="bi bi-hourglass-split me-1"></i>Dipesan (PO)
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button
+                            type="button"
+                            wire:click="setQuickFilter('partial')"
+                            class="nav-link py-1 px-3 small rounded-pill text-nowrap {{ $statusFilter === 'partial' ? 'active bg-info text-dark fw-bold shadow-xs' : 'text-secondary bg-light-subtle border' }}"
+                            title="PO yang baru sebagian barangnya diterima di gudang"
+                        >
+                            <i class="bi bi-truck-flatbed me-1"></i>Diterima Sebagian
                         </button>
                     </li>
                     <li class="nav-item">
@@ -289,8 +300,10 @@
                         <span class="input-group-text bg-light border-end-0 text-muted px-2"><i class="bi bi-box-seam"></i></span>
                         <select wire:model.live="statusFilter" class="form-select border-start-0 ps-0">
                             <option value="">Status Barang: Semua</option>
+                            <option value="pending_receive">Menunggu Masuk (PO + Parsial)</option>
                             <option value="ordered">Dipesan (PO)</option>
-                            <option value="received">Diterima (Gudang)</option>
+                            <option value="partial">Diterima Sebagian</option>
+                            <option value="received">Diterima Penuh (Gudang)</option>
                             <option value="cancelled">Dibatalkan</option>
                         </select>
                         @if ($statusFilter)
@@ -362,6 +375,8 @@
                                         <i class="bi bi-calendar3 me-1"></i>{{ $pembelian->tanggal->format('d/m/Y') }}
                                         @if ($pembelian->isOrdered())
                                             <span class="text-warning ms-1"><i class="bi bi-hourglass-split"></i> Dipesan</span>
+                                        @elseif ($pembelian->isPartial())
+                                            <span class="text-info-emphasis ms-1"><i class="bi bi-truck-flatbed"></i> Masuk {{ $pembelian->persentaseDiterima() }}%</span>
                                         @elseif ($pembelian->tanggal_diterima)
                                             <span class="text-success ms-1"><i class="bi bi-check2-circle"></i> Masuk {{ $pembelian->tanggal_diterima->format('d/m/Y') }}</span>
                                         @endif
@@ -428,6 +443,10 @@
                                     @can('view_purchase_prices')
                                         @if ((float) $pembelian->sisa_hutang > 0)
                                             <span class="fw-bold text-danger font-monospace">Rp {{ number_format((float) $pembelian->sisa_hutang, 0, ',', '.') }}</span>
+                                        @elseif ($pembelian->isOrdered() && !$pembelian->isLunas())
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Estimasi PO</span>
+                                        @elseif ($pembelian->isCancelled())
+                                            <span class="badge bg-secondary-subtle text-secondary">Batal</span>
                                         @else
                                             <span class="badge bg-success-subtle text-success">Lunas</span>
                                         @endif
@@ -532,6 +551,8 @@
                                     <div class="fw-semibold">{{ $pembelian->tanggal->format('d/m/Y') }}</div>
                                     @if ($pembelian->isOrdered())
                                         <div class="small text-warning" style="font-size: 0.73rem;"><i class="bi bi-hourglass-split me-1"></i>Dipesan</div>
+                                    @elseif ($pembelian->isPartial())
+                                        <div class="small text-info-emphasis fw-semibold" style="font-size: 0.73rem;"><i class="bi bi-truck-flatbed me-1"></i>Masuk {{ $pembelian->persentaseDiterima() }}%</div>
                                     @elseif ($pembelian->tanggal_diterima)
                                         <div class="small text-success" style="font-size: 0.73rem;"><i class="bi bi-check2-circle me-1"></i>Masuk {{ $pembelian->tanggal_diterima->format('d/m/Y') }}</div>
                                     @endif
@@ -568,6 +589,10 @@
                                             <div class="small text-danger fw-semibold font-monospace" style="font-size: 0.74rem;">
                                                 Sisa: Rp {{ number_format((float) $pembelian->sisa_hutang, 2, ',', '.') }}
                                             </div>
+                                        @elseif ($pembelian->isOrdered() && !$pembelian->isLunas())
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size: 0.66rem;">Estimasi PO</span>
+                                        @elseif ($pembelian->isCancelled())
+                                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle" style="font-size: 0.66rem;">Batal</span>
                                         @else
                                             <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.66rem;">Lunas</span>
                                         @endif

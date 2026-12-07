@@ -6,7 +6,6 @@ use App\Domains\Audit\Services\ActivityLogService;
 use App\Domains\Catalog\Models\Gudang;
 use App\Domains\Catalog\Models\Produk;
 use App\Domains\Catalog\Models\Supplier;
-use App\Domains\Purchasing\Enums\StatusPembayaranPembelian;
 use App\Domains\Purchasing\Enums\StatusPembelian;
 use App\Domains\Purchasing\Models\DetailPembelian;
 use App\Domains\Purchasing\Models\Pembelian;
@@ -110,15 +109,14 @@ class UpdatePembelianPOAction
             throw new InvalidArgumentException('Total PO baru (Rp '.number_format($total, 0, ',', '.').') tidak boleh lebih kecil dari uang muka / pembayaran yang sudah dicatat (Rp '.number_format($currentPaid, 0, ',', '.').').');
         }
 
-        $sisaHutang = max(0.00, round($total - $currentPaid, 2));
-
-        if ($sisaHutang <= 0.00) {
-            $statusPembayaran = StatusPembayaranPembelian::Lunas;
-        } elseif ($currentPaid > 0.00) {
-            $statusPembayaran = StatusPembayaranPembelian::Sebagian;
-        } else {
-            $statusPembayaran = StatusPembayaranPembelian::Tempo;
-        }
+        // Ordered PO (0% received) does not create active supplier debt until goods are received
+        $sisaHutang = 0.00;
+        $statusPembayaran = Pembelian::resolveStatusPembayaran(
+            status: StatusPembelian::Ordered,
+            total: $total,
+            nilaiDiterima: 0.00,
+            nominalBayar: $currentPaid
+        );
 
         return DB::transaction(function () use (
             $pembelian,

@@ -31,52 +31,72 @@ class CancelPembelianAction
         }
 
         $userId = $userId ?? Auth::id();
-        $isReceived = $pembelian->isReceived();
-        $pembelian->loadMissing(['details.produk', 'details.gudang', 'supplier']);
 
-        // If goods were received, verify that warehouse still has enough stock to return/revert
-        if ($isReceived) {
-            foreach ($pembelian->details as $item) {
-                $stokTersedia = (float) (Stok::where('produk_id', $item->produk_id)
-                    ->where('gudang_id', $item->gudang_id)
-                    ->value('jumlah') ?? 0);
+        return DB::transaction(function () use ($pembelian, $alasan, $userId) {
+            /** @var Pembelian $lockedPembelian */
+            $lockedPembelian = Pembelian::lockForUpdate()
+                ->with(['details.produk', 'details.gudang', 'supplier'])
+                ->findOrFail($pembelian->id);
 
-                $qtyDibutuhkan = (float) $item->jumlah;
-                if ($stokTersedia < $qtyDibutuhkan) {
-                    $namaProduk = $item->produk?->nama ?? "Produk #{$item->produk_id}";
-                    $namaGudang = $item->gudang?->nama ?? "Gudang #{$item->gudang_id}";
+            if ($lockedPembelian->status === StatusPembelian::Cancelled) {
+                throw new InvalidArgumentException("Transaksi pembelian {$lockedPembelian->no_pembelian} sudah dibatalkan sebelumnya.");
+            }
 
-                    throw new InvalidArgumentException(
-                        "Tidak dapat membatalkan transaksi: Stok {$namaProduk} di {$namaGudang} tersisa {$stokTersedia}, tidak mencukupi untuk menarik kembali {$qtyDibutuhkan} unit (kemungkinan barang sudah terjual atau terpakai)."
-                    );
+            $oldStatus = $lockedPembelian->status;
+            $hasReceivedGoods = $lockedPembelian->hasReceivedGoods();
+
+            // Determine exact received quantity per line to revert (supports both Received and Partial POs)
+            $revertItems = [];
+            if ($hasReceivedGoods) {
+                foreach ($lockedPembelian->details as $item) {
+                    $qtyToRevert = $lockedPembelian->isPartial()
+                        ? (float) $item->jumlah_diterima
+                        : ((float) $item->jumlah_diterima > 0.0 ? (float) $item->jumlah_diterima : (float) $item->jumlah);
+
+                    if ($qtyToRevert <= 0.0) {
+                        continue;
+                    }
+
+                    $stokTersedia = (float) (Stok::where('produk_id', $item->produk_id)
+                        ->where('gudang_id', $item->gudang_id)
+                        ->lockForUpdate()
+                        ->value('jumlah') ?? 0);
+
+                    if ($stokTersedia < $qtyToRevert) {
+                        $namaProduk = $item->produk?->nama ?? "Produk #{$item->produk_id}";
+                        $namaGudang = $item->gudang?->nama ?? "Gudang #{$item->gudang_id}";
+
+                        throw new InvalidArgumentException(
+                            "Tidak dapat membatalkan transaksi: Stok {$namaProduk} di {$namaGudang} tersisa {$stokTersedia}, tidak mencukupi untuk menarik kembali {$qtyToRevert} unit (kemungkinan barang sudah terjual atau terpakai)."
+                        );
+                    }
+
+                    $revertItems[] = ['item' => $item, 'qty' => $qtyToRevert];
                 }
             }
-        }
 
-        return DB::transaction(function () use ($pembelian, $isReceived, $alasan, $userId) {
             $catatanBatal = filled($alasan) ? trim($alasan) : 'Dibatalkan oleh pengguna';
 
-            // Revert warehouse stocks if previously received
-            if ($isReceived) {
-                foreach ($pembelian->details as $item) {
-                    $this->stockService->decrease(
-                        produk: $item->produk,
-                        gudang: $item->gudang,
-                        qty: (float) $item->jumlah,
-                        jenis: JenisMutasiStok::ReturKeSupplier,
-                        referensi: "BATAL-{$pembelian->no_pembelian}",
-                        referensiType: 'pembelian',
-                        referensiId: $pembelian->id,
-                        userId: $userId,
-                        tanggal: Carbon::now()
-                    );
-                }
+            // Revert warehouse stocks only for quantities physically received
+            foreach ($revertItems as $entry) {
+                $item = $entry['item'];
+                $this->stockService->decrease(
+                    produk: $item->produk,
+                    gudang: $item->gudang,
+                    qty: $entry['qty'],
+                    jenis: JenisMutasiStok::ReturKeSupplier,
+                    referensi: "BATAL-{$lockedPembelian->no_pembelian}",
+                    referensiType: 'pembelian',
+                    referensiId: $lockedPembelian->id,
+                    userId: $userId,
+                    tanggal: Carbon::now()
+                );
             }
 
-            $oldKeterangan = $pembelian->keterangan;
+            $oldKeterangan = $lockedPembelian->keterangan;
             $newKeterangan = trim(($oldKeterangan ? $oldKeterangan.' | ' : '')."[Dibatalkan: {$catatanBatal}]");
 
-            $pembelian->update([
+            $lockedPembelian->update([
                 'status' => StatusPembelian::Cancelled,
                 'sisa_hutang' => 0.00,
                 'keterangan' => $newKeterangan,
@@ -85,11 +105,11 @@ class CancelPembelianAction
 
             $this->activityLog->log(
                 action: 'cancel',
-                description: "Membatalkan transaksi pembelian {$pembelian->no_pembelian} (".($isReceived ? 'Stok ditarik kembali dari gudang' : 'Status PO Dibatalkan')."). Alasan: {$catatanBatal}",
-                subject: $pembelian,
+                description: "Membatalkan transaksi pembelian {$lockedPembelian->no_pembelian} (".($hasReceivedGoods ? 'Stok yang sudah masuk ditarik kembali dari gudang' : 'Status PO Dibatalkan')."). Alasan: {$catatanBatal}",
+                subject: $lockedPembelian,
                 oldValues: [
-                    'status' => $isReceived ? StatusPembelian::Received->value : StatusPembelian::Ordered->value,
-                    'sisa_hutang' => (float) $pembelian->getOriginal('sisa_hutang'),
+                    'status' => $oldStatus->value,
+                    'sisa_hutang' => (float) $lockedPembelian->getOriginal('sisa_hutang'),
                 ],
                 newValues: [
                     'status' => StatusPembelian::Cancelled->value,
@@ -99,7 +119,7 @@ class CancelPembelianAction
                 userId: $userId
             );
 
-            return $pembelian->fresh(['details.produk', 'details.gudang', 'supplier', 'pembayaran']);
+            return $lockedPembelian->fresh(['details.produk', 'details.gudang', 'supplier', 'pembayaran', 'penerimaan.details']);
         });
     }
 }

@@ -155,7 +155,7 @@ class HutangSupplierIndex extends Component
         abort_unless(auth()->user()?->can('update_purchases'), 403);
 
         $unpaidInvoices = Pembelian::where('supplier_id', $supplierId)
-            ->where('status', '!=', StatusPembelian::Cancelled->value)
+            ->whereIn('status', [StatusPembelian::Partial->value, StatusPembelian::Received->value])
             ->where('sisa_hutang', '>', 0)
             ->orderByRaw('CASE WHEN tanggal_jatuh_tempo IS NULL THEN 1 ELSE 0 END')
             ->orderBy('tanggal_jatuh_tempo', 'asc')
@@ -195,6 +195,7 @@ class HutangSupplierIndex extends Component
                 'tanggal' => $inv->tanggal->format('d/m/Y'),
                 'jatuh_tempo' => $inv->tanggal_jatuh_tempo?->format('d/m/Y'),
                 'due_diff_days' => $dueDiff,
+                'is_partial' => $inv->isPartial(),
                 'sisa_hutang' => $sisa,
                 'nominal' => $initialAlloc > 0 ? $initialAlloc : '',
             ];
@@ -442,8 +443,9 @@ class HutangSupplierIndex extends Component
         $soonThreshold = $today->copy()->addDays(7);
 
         // Load all active unpaid purchases once for fast, SQLite/MySQL-consistent aging & KPIs
+        // Active debt strictly follows goods physically received (Partial or Received)
         $allUnpaid = Pembelian::query()
-            ->where('status', '!=', StatusPembelian::Cancelled->value)
+            ->whereIn('status', [StatusPembelian::Partial->value, StatusPembelian::Received->value])
             ->where('sisa_hutang', '>', 0)
             ->select([
                 'id',
@@ -453,6 +455,7 @@ class HutangSupplierIndex extends Component
                 'tanggal',
                 'tanggal_jatuh_tempo',
                 'total',
+                'nilai_diterima',
                 'nominal_bayar',
                 'sisa_hutang',
                 'status',
@@ -510,7 +513,7 @@ class HutangSupplierIndex extends Component
             }
 
             $bySupplier[$sid]['unpaid_count']++;
-            $bySupplier[$sid]['total_tagihan'] += (float) $pb->total;
+            $bySupplier[$sid]['total_tagihan'] += $pb->tagihanAktif();
             $bySupplier[$sid]['total_dibayar'] += (float) $pb->nominal_bayar;
             $bySupplier[$sid]['total_sisa_hutang'] += $sisa;
             $bySupplier[$sid]['invoice_refs'][] = strtolower((string) $pb->no_pembelian.' '.(string) ($pb->no_faktur_supplier ?? ''));
@@ -633,7 +636,7 @@ class HutangSupplierIndex extends Component
             if ($selectedSupplier) {
                 $selectedInvoices = Pembelian::with(['details.produk', 'details.gudang', 'pembayaran.user'])
                     ->where('supplier_id', $selectedSupplier->id)
-                    ->where('status', '!=', StatusPembelian::Cancelled->value)
+                    ->whereIn('status', [StatusPembelian::Partial->value, StatusPembelian::Received->value])
                     ->where('sisa_hutang', '>', 0)
                     ->orderByRaw('CASE WHEN tanggal_jatuh_tempo IS NULL THEN 1 ELSE 0 END')
                     ->orderBy('tanggal_jatuh_tempo', 'asc')

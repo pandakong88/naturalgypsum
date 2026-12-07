@@ -610,7 +610,7 @@
                                         <div class="d-flex align-items-center gap-3 flex-wrap ms-auto">
                                             <div class="text-end">
                                                 <div class="small text-muted" style="font-size: 0.72rem;">
-                                                    Total Rp {{ number_format((float) $inv->total, 0, ',', '.') }}
+                                                    {{ $inv->isPartial() ? 'Barang Masuk' : 'Total' }} Rp {{ number_format($inv->tagihanAktif(), 0, ',', '.') }}
                                                     &bull; Dibayar Rp {{ number_format((float) $inv->nominal_bayar, 0, ',', '.') }}
                                                 </div>
                                                 <div class="fw-bold text-danger font-monospace">
@@ -823,7 +823,12 @@
                                             @endphp
                                             <tr class="{{ $allocNum > 0 ? 'table-success-subtle' : '' }}" wire:key="batch-alloc-row-{{ $invId }}">
                                                 <td data-label="Faktur / PO">
-                                                    <div class="fw-bold font-monospace text-primary small">{{ $alloc['no_pembelian'] }}</div>
+                                                    <div class="d-flex align-items-center gap-1 flex-wrap">
+                                                        <span class="fw-bold font-monospace text-primary small">{{ $alloc['no_pembelian'] }}</span>
+                                                        @if (!empty($alloc['is_partial']))
+                                                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.62rem;">Parsial</span>
+                                                        @endif
+                                                    </div>
                                                     <div class="text-muted" style="font-size: 0.72rem;">
                                                         Tgl {{ $alloc['tanggal'] }}
                                                         @if ($alloc['no_faktur_supplier'])
