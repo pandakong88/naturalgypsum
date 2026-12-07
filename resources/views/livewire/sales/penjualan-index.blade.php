@@ -263,35 +263,34 @@
                 @endforelse
             </div>
 
-            <!-- Desktop Table View (>= 768px) -->
+            <!-- Desktop & Tablet Table View (>= 768px) — Streamlined 7 Columns matching Pembelian -->
             <div class="table-responsive d-none d-md-block">
                 <table class="table table-hover align-middle mb-0">
-                    <thead class="bg-light-subtle border-bottom">
-                        <tr class="text-secondary small fw-bold text-uppercase" style="font-size: 0.75rem; letter-spacing: 0.5px;">
-                            <th class="ps-4 py-3" style="width: 45px;">No</th>
-                            <th class="py-3">No. Penjualan</th>
-                            <th class="py-3">Tanggal</th>
-                            <th class="py-3">Pelanggan</th>
-                            <th class="py-3">Gudang</th>
-                            <th class="text-center py-3">Item</th>
-                            <th class="text-end py-3 pe-3">Total Akhir</th>
-                            <th class="text-center py-3">Status & Bayar</th>
-                            <th class="py-3">Kasir</th>
-                            <th class="text-end pe-4 py-3" style="width: 90px;">Aksi</th>
+                    <thead class="table-light">
+                        <tr class="text-secondary small fw-bold text-uppercase" style="font-size: 0.74rem; letter-spacing: 0.4px;">
+                            <th class="ps-3 py-3" style="width: 42px;">No</th>
+                            <th class="py-3 text-nowrap">No. Faktur &amp; Info</th>
+                            <th class="py-3 text-nowrap">Tanggal &amp; Kasir</th>
+                            <th class="py-3 text-nowrap">Pelanggan</th>
+                            <th class="text-center py-3 text-nowrap">Status &amp; Bayar</th>
+                            <th class="text-end py-3 text-nowrap">Total &amp; Piutang</th>
+                            <th class="text-end pe-3 py-3 text-nowrap" style="width: 92px;">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse ($penjualans as $index => $penjualan)
                             @php
                                 $isBatal = $penjualan->isDibatalkan();
+                                $kasirName = $penjualan->user->name ?? ($penjualan->creator->name ?? '-');
+                                $itemCount = $penjualan->details_count ?? $penjualan->details->count();
                             @endphp
                             <tr class="{{ $isBatal ? 'table-danger-subtle bg-opacity-25' : '' }}">
                                 <!-- No -->
-                                <td class="ps-4 text-muted small">{{ $penjualans->firstItem() + $index }}</td>
+                                <td class="ps-3 text-muted small">{{ $penjualans->firstItem() + $index }}</td>
 
-                                <!-- No. Penjualan -->
+                                <!-- No. Faktur & Info (Gudang, Item, Pengiriman) -->
                                 <td>
-                                    <div class="d-flex align-items-center gap-1.5">
+                                    <div class="d-flex align-items-center gap-1 text-nowrap">
                                         <a
                                             href="{{ route('penjualan.show', $penjualan->id) }}"
                                             class="fw-bold font-monospace text-decoration-none {{ $isBatal ? 'text-decoration-line-through text-danger' : 'text-primary' }}"
@@ -304,66 +303,55 @@
                                             </span>
                                         @endif
                                     </div>
-                                    @if ($penjualan->nama_sopir || $penjualan->plat_nomor)
-                                        <div class="text-muted small mt-0.5" style="font-size: 0.74rem;">
-                                            <i class="bi bi-truck me-1"></i>{{ $penjualan->nama_sopir ?: 'Sopir' }}
-                                            @if ($penjualan->plat_nomor)
-                                                ({{ $penjualan->plat_nomor }})
-                                            @endif
-                                        </div>
-                                    @endif
+                                    <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                        <span class="badge bg-light text-secondary border" style="font-size: 0.7rem;" title="Gudang Asal">
+                                            <i class="bi bi-building me-1"></i>{{ $penjualan->gudang->nama_gudang ?? '-' }}
+                                        </span>
+                                        <span class="badge bg-light text-dark border font-monospace" style="font-size: 0.7rem;" title="Jumlah Jenis Barang">
+                                            {{ $itemCount }} item
+                                        </span>
+                                        @if ($penjualan->nama_sopir || $penjualan->plat_nomor)
+                                            <span class="badge bg-secondary-subtle text-secondary" style="font-size: 0.68rem;" title="Pengiriman">
+                                                <i class="bi bi-truck me-1"></i>{{ $penjualan->nama_sopir ?: 'Sopir' }}@if ($penjualan->plat_nomor) ({{ $penjualan->plat_nomor }})@endif
+                                            </span>
+                                        @endif
+                                    </div>
                                 </td>
 
-                                <!-- Tanggal -->
+                                <!-- Tanggal & Kasir -->
                                 <td class="text-nowrap">
-                                    <span class="text-dark">{{ $penjualan->tanggal->format('d/m/Y') }}</span>
-                                    <div class="text-muted" style="font-size: 0.72rem;">{{ $penjualan->created_at->format('H:i') }} WIB</div>
+                                    <div class="fw-semibold text-dark">
+                                        {{ $penjualan->tanggal->format('d/m/Y') }}
+                                        <span class="text-muted fw-normal ms-1" style="font-size: 0.73rem;">{{ $penjualan->created_at->format('H:i') }}</span>
+                                    </div>
+                                    <div class="small text-muted text-truncate" style="max-width: 135px; font-size: 0.73rem;" title="Kasir: {{ $kasirName }}">
+                                        <i class="bi bi-person me-1"></i>{{ $kasirName }}
+                                    </div>
                                 </td>
 
                                 <!-- Pelanggan -->
-                                <td>
+                                <td style="min-width: 145px;">
                                     <div class="fw-semibold text-dark">{{ $penjualan->pelanggan->nama ?? '-' }}</div>
                                     @if (filled($penjualan->pelanggan?->kontak) && trim($penjualan->pelanggan->kontak) !== '-')
-                                        <div class="text-muted small" style="font-size: 0.74rem;">
+                                        <div class="small text-muted text-nowrap" style="font-size: 0.74rem;">
                                             <i class="bi bi-telephone me-1 text-secondary"></i>{{ $penjualan->pelanggan->kontak }}
                                         </div>
                                     @endif
                                 </td>
 
-                                <!-- Gudang -->
-                                <td class="text-nowrap">
-                                    <span class="badge bg-light text-secondary border px-2 py-1">
-                                        <i class="bi bi-building me-1"></i>{{ $penjualan->gudang->nama_gudang ?? '-' }}
-                                    </span>
-                                </td>
-
-                                <!-- Total Item -->
-                                <td class="text-center">
-                                    <span class="badge bg-light text-dark border px-2 py-1 font-monospace">
-                                        {{ $penjualan->details_count ?? $penjualan->details->count() }} item
-                                    </span>
-                                </td>
-
-                                <!-- Total Akhir (text-nowrap prevents line wrapping on big amounts) -->
-                                <td class="text-end pe-3 text-nowrap">
-                                    <span class="fw-bold font-monospace fs-6 {{ $isBatal ? 'text-muted text-decoration-line-through' : 'text-dark' }}">
-                                        Rp {{ number_format((float) $penjualan->total_akhir, 2, ',', '.') }}
-                                    </span>
-                                </td>
-
-                                <!-- Status & Metode Pembayaran (Clean unified layout without badge overload) -->
+                                <!-- Status & Metode Pembayaran -->
                                 <td class="text-center text-nowrap">
                                     @if ($isBatal)
-                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1" style="font-size: 0.72rem;">
                                             Dibatalkan
                                         </span>
                                         @if ($penjualan->alasan_batal)
-                                            <div class="text-danger small mt-0.5 text-truncate" style="max-width: 140px; font-size: 0.7rem;" title="{{ $penjualan->alasan_batal }}">
+                                            <div class="text-danger small mt-1 text-truncate mx-auto" style="max-width: 130px; font-size: 0.7rem;" title="{{ $penjualan->alasan_batal }}">
                                                 <i class="bi bi-chat-left-quote me-1"></i>{{ $penjualan->alasan_batal }}
                                             </div>
                                         @endif
                                     @else
-                                        <span class="badge {{ $penjualan->status_pembayaran->badgeClass() }} px-2 py-1">
+                                        <span class="badge {{ $penjualan->status_pembayaran->badgeClass() }} px-2 py-1" style="font-size: 0.72rem;">
                                             {{ $penjualan->status_pembayaran->label() }}
                                         </span>
                                         <div class="small text-muted mt-1" style="font-size: 0.72rem;">
@@ -380,18 +368,33 @@
                                     @endif
                                 </td>
 
-                                <!-- Kasir / User -->
-                                <td>
-                                    <span class="small text-muted text-truncate d-inline-block" style="max-width: 130px;" title="{{ $penjualan->user->name ?? ($penjualan->creator->name ?? '-') }}">
-                                        {{ $penjualan->user->name ?? ($penjualan->creator->name ?? '-') }}
-                                    </span>
+                                <!-- Total & Sisa Piutang -->
+                                <td class="text-end text-nowrap">
+                                    <div class="fw-bold font-monospace {{ $isBatal ? 'text-muted text-decoration-line-through' : 'text-dark' }}">
+                                        Rp {{ number_format((float) $penjualan->total_akhir, 0, ',', '.') }}
+                                    </div>
+                                    @if (! $isBatal)
+                                        @if ((float) $penjualan->sisa_piutang > 0)
+                                            <div class="small text-danger fw-semibold font-monospace" style="font-size: 0.73rem;">
+                                                Sisa: Rp {{ number_format((float) $penjualan->sisa_piutang, 0, ',', '.') }}
+                                            </div>
+                                        @else
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.66rem;">Lunas</span>
+                                        @endif
+                                    @endif
                                 </td>
 
                                 <!-- Aksi Dropdown -->
-                                <td class="text-end pe-4">
+                                <td class="text-end pe-3 text-nowrap">
                                     <div class="dropdown">
-                                        <button class="btn btn-sm btn-light border dropdown-toggle py-1 px-2.5 text-secondary shadow-2xs" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                            <i class="bi bi-three-dots-vertical me-0.5"></i>Aksi
+                                        <button
+                                            class="btn btn-sm btn-light border dropdown-toggle py-1 px-2 text-secondary shadow-sm"
+                                            type="button"
+                                            data-bs-toggle="dropdown"
+                                            data-bs-popper-config='{"strategy":"fixed"}'
+                                            aria-expanded="false"
+                                        >
+                                            <i class="bi bi-three-dots-vertical me-1"></i>Aksi
                                         </button>
                                         <ul class="dropdown-menu dropdown-menu-end shadow-sm">
                                             <li>
@@ -433,7 +436,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="10" class="text-center py-5 text-muted">
+                                <td colspan="7" class="text-center py-5 text-muted">
                                     <i class="bi bi-inbox fs-1 d-block mb-2 text-secondary opacity-50"></i>
                                     <div>Tidak ada data penjualan yang ditemukan sesuai filter yang dipilih.</div>
                                     @if ($search || $gudangFilter || $metodePembayaranFilter || $statusTransaksiFilter !== 'aktif' || $startDate || $endDate)
