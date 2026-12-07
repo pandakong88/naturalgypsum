@@ -244,11 +244,7 @@
 
                 <!-- Date Range -->
                 <div class="col-12 col-md-5 col-lg-2">
-                    <div class="input-group input-group-sm">
-                        <input type="date" wire:model.live="startDate" class="form-control" title="Dari Tanggal">
-                        <span class="input-group-text bg-light px-1">-</span>
-                        <input type="date" wire:model.live="endDate" class="form-control" title="Sampai Tanggal">
-                    </div>
+                    <x-date-range-picker placeholder="Semua Tanggal" />
                 </div>
             </div>
         </div>

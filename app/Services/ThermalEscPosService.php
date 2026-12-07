@@ -242,11 +242,13 @@ class ThermalEscPosService
         $buf .= $this->twoColumn('No. SJ: SJ-'.$penjualan->no_penjualan, $waktu, $width);
         $buf .= $this->twoColumn('Penerima:', $penjualan->pelanggan->nama ?? 'Umum', $width);
 
-        if (filled($penjualan->pelanggan?->kontak)) {
-            $buf .= $this->twoColumn('Kontak:', (string) $penjualan->pelanggan->kontak, $width);
+        $kontakPelanggan = trim((string) ($penjualan->pelanggan?->kontak ?? ''));
+        if ($kontakPelanggan !== '' && $kontakPelanggan !== '-') {
+            $buf .= $this->twoColumn('Kontak:', $kontakPelanggan, $width);
         }
-        if (filled($penjualan->pelanggan?->alamat)) {
-            $buf .= $this->wrapLeft('Alamat: '.$penjualan->pelanggan->alamat, $width);
+        $alamatPelanggan = trim((string) ($penjualan->pelanggan?->alamat ?? ''));
+        if ($alamatPelanggan !== '' && $alamatPelanggan !== '-') {
+            $buf .= $this->wrapLeft('Alamat: '.$alamatPelanggan, $width);
         }
         if (filled($penjualan->nama_sopir) || filled($penjualan->plat_nomor)) {
             $buf .= $this->twoColumn(
@@ -263,7 +265,6 @@ class ThermalEscPosService
 
         // Kelompokkan per gudang asal agar petugas gudang langsung tahu lokasi ambil
         $groupedByGudang = $penjualan->details->groupBy(fn ($d) => $d->gudang?->nama_gudang ?? ($penjualan->gudang?->nama_gudang ?? 'Gudang Utama'));
-        $totalFisik = 0.0;
         $itemNo = 1;
 
         foreach ($groupedByGudang as $namaGudang => $details) {
@@ -273,11 +274,18 @@ class ThermalEscPosService
 
             foreach ($details as $detail) {
                 $qty = (float) $detail->jumlah;
-                $totalFisik += $qty;
                 $satuan = $this->shortUnit($detail->produk?->satuan);
                 $namaProduk = $detail->produk->nama ?? '-';
                 $qtyStr = $this->formatNumber($qty, $qty == floor($qty) ? 0 : 2);
-                $qtyBadge = $qtyStr.($satuan !== '' ? ' '.$satuan : ' unit');
+                $pkgNote = $detail->produk?->getKonversiFisik($qty);
+
+                if ($pkgNote && ($pkgNote['qty_lembar'] ?? null) !== null) {
+                    $qtyLbr = (float) $pkgNote['qty_lembar'];
+                    $qtyLbrStr = $this->formatNumber($qtyLbr, $qtyLbr == floor($qtyLbr) ? 0 : 2);
+                    $qtyBadge = $qtyLbrStr.' lbr ('.$qtyStr.' m)';
+                } else {
+                    $qtyBadge = $qtyStr.($satuan !== '' ? ' '.$satuan : ' unit');
+                }
 
                 $buf .= $this->boldOn();
                 $buf .= $this->wrapLeft($itemNo.'. '.$namaProduk, $width);
@@ -288,10 +296,10 @@ class ThermalEscPosService
                 $buf .= $this->twoColumn('[ ] '.$skuPart, 'QTY: '.$qtyBadge, $width, 3);
                 $buf .= $this->boldOff();
 
-                $pkgNote = $detail->produk?->getKonversiFisik($qty);
+                // Tampilkan info kemasan besar (Dus/Box/Roll) hanya jika >= 1 kemasan utuh
                 $showPkgNote = $pkgNote
                     && ! empty($pkgNote['has_conversion'])
-                    && (((int) ($pkgNote['jumlah_kemasan_utuh'] ?? 0)) > 0 || ($pkgNote['qty_lembar'] ?? null) !== null);
+                    && ((int) ($pkgNote['jumlah_kemasan_utuh'] ?? 0)) > 0;
                 if ($showPkgNote) {
                     $buf .= $this->wrapLeft('> '.$pkgNote['badge_text'], $width, 3);
                 }
@@ -300,10 +308,17 @@ class ThermalEscPosService
             }
         }
 
+        $ringkasanMuatan = $penjualan->getRingkasanMuatanFisik();
         $buf .= $this->divider($width, '=');
-        $totalFisikStr = $this->formatNumber($totalFisik, $totalFisik == floor($totalFisik) ? 0 : 2);
+        $buf .= $this->twoColumn('TOTAL ITEM:', $ringkasanMuatan['total_jenis'].' macam', $width);
         $buf .= $this->boldOn();
-        $buf .= $this->twoColumn('TOTAL MUATAN FISIK:', $totalFisikStr.' unit', $width);
+        $summaryText = $ringkasanMuatan['summary_text'];
+        if ((strlen('TOTAL MUATAN FISIK:') + 1 + strlen($summaryText)) <= $width) {
+            $buf .= $this->twoColumn('TOTAL MUATAN FISIK:', $summaryText, $width);
+        } else {
+            $buf .= $this->line('TOTAL MUATAN FISIK:');
+            $buf .= $this->wrapLeft($summaryText, $width, 2);
+        }
         $buf .= $this->boldOff();
 
         if (filled($penjualan->keterangan)) {

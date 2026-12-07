@@ -144,6 +144,14 @@ class PembelianIndex extends Component
                 $this->statusFilter = 'received',
                 $this->statusPembayaranFilter = '',
             ],
+            'belum_lunas' => [
+                $this->statusFilter = '',
+                $this->statusPembayaranFilter = 'belum_lunas',
+            ],
+            'sebagian' => [
+                $this->statusFilter = '',
+                $this->statusPembayaranFilter = 'sebagian',
+            ],
             'tempo' => [
                 $this->statusFilter = '',
                 $this->statusPembayaranFilter = 'tempo',
@@ -158,6 +166,28 @@ class PembelianIndex extends Component
             ],
         };
         $this->resetPage();
+    }
+
+    public function activeAdvancedFilterCount(): int
+    {
+        $count = 0;
+        if (filled($this->supplierFilter)) {
+            $count++;
+        }
+        if (filled($this->gudangFilter)) {
+            $count++;
+        }
+        if (filled($this->statusFilter)) {
+            $count++;
+        }
+        if (filled($this->statusPembayaranFilter)) {
+            $count++;
+        }
+        if (filled($this->startDate) || filled($this->endDate)) {
+            $count++;
+        }
+
+        return $count;
     }
 
     public function hasActiveFilters(): bool
@@ -217,7 +247,13 @@ class PembelianIndex extends Component
         }
 
         if (filled($this->statusPembayaranFilter)) {
-            $query->where('status_pembayaran', $this->statusPembayaranFilter);
+            if ($this->statusPembayaranFilter === 'belum_lunas') {
+                $query->whereIn('status_pembayaran', ['tempo', 'sebagian'])
+                    ->where('status', '!=', 'cancelled')
+                    ->where('sisa_hutang', '>', 0);
+            } else {
+                $query->where('status_pembayaran', $this->statusPembayaranFilter);
+            }
         }
 
         if (filled($this->startDate)) {

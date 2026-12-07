@@ -721,13 +721,17 @@
                     @endforeach
                 @endforeach
             </tbody>
+            @php
+                $ringkasanMuatan = $penjualan->getRingkasanMuatanFisik();
+            @endphp
             <tfoot>
                 <tr style="background-color: #f1f5f9; font-weight: 700; border-top: 2px solid #0f172a; border-bottom: 2px solid #0f172a;">
-                    <td colspan="3" class="text-end" style="padding: 7px 10px; color: #334155;">TOTAL KUANTITAS FISIK MUATAN:</td>
-                    <td class="text-center font-mono" style="font-size: 14px; font-weight: 800; color: #047857; padding: 7px 8px;">
-                        {{ number_format($totalFisik, 0, ',', '.') }}
+                    <td colspan="3" class="text-end" style="padding: 8px 10px; color: #334155;">
+                        TOTAL MUATAN FISIK ({{ $ringkasanMuatan['total_jenis'] }} Macam Barang):
                     </td>
-                    <td colspan="3" style="font-size: 10.5px; color: #64748b; padding: 7px 8px;">Unit / Fisik Barang</td>
+                    <td colspan="4" class="font-mono" style="font-size: 13.5px; font-weight: 800; color: #047857; padding: 8px 10px;">
+                        {{ $ringkasanMuatan['summary_text'] }}
+                    </td>
                 </tr>
             </tfoot>
         </table>

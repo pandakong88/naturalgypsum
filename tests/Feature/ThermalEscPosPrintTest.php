@@ -243,3 +243,96 @@ test('halaman profil perusahaan menampilkan panel pengaturan dan tes printer the
         ->assertSee('Tes Cetak Printer (RawBT)')
         ->assertSee('80mm (48 Kolom');
 });
+
+test('surat jalan menghitung total muatan fisik per satuan dengan akurat untuk plafon PVC meter lari dan satuan campuran', function () {
+    $gudang = Gudang::factory()->create(['nama_gudang' => 'Toko Utama']);
+    $pelanggan = Pelanggan::factory()->create(['nama' => 'Pelanggan Umum / Tunai', 'kontak' => '-']);
+    $kategori = Kategori::factory()->create();
+    $merek = Merek::factory()->create();
+
+    $pvc6m = Produk::factory()->create([
+        'nama' => 'Plafon PVC Vifon 17 (6m)',
+        'kode_katalog' => 'PVC-VF-17-6M',
+        'kategori_id' => $kategori->id,
+        'merek_id' => $merek->id,
+        'satuan' => SatuanProduk::Meter,
+        'panjang_meter' => 6,
+        'isi_per_kemasan' => 15,
+    ]);
+    $pvc4m = Produk::factory()->create([
+        'nama' => 'Plafon PVC Vifon 18 (4m)',
+        'kode_katalog' => 'PVC-VF-18-4M',
+        'kategori_id' => $kategori->id,
+        'merek_id' => $merek->id,
+        'satuan' => SatuanProduk::Meter,
+        'panjang_meter' => 4,
+        'isi_per_kemasan' => 15,
+    ]);
+    $pvc5m = Produk::factory()->create([
+        'nama' => 'Plafon PVC Vifon 18 (5m)',
+        'kode_katalog' => 'PVC-VF-18-5M',
+        'kategori_id' => $kategori->id,
+        'merek_id' => $merek->id,
+        'satuan' => SatuanProduk::Meter,
+        'panjang_meter' => 5,
+        'isi_per_kemasan' => 15,
+    ]);
+    $hollow = Produk::factory()->create([
+        'nama' => 'Hollow PVC H10',
+        'kode_katalog' => 'HLW-H10',
+        'kategori_id' => $kategori->id,
+        'merek_id' => $merek->id,
+        'satuan' => SatuanProduk::Batang,
+    ]);
+
+    $penjualan = Penjualan::factory()->create([
+        'no_penjualan' => 'PJ-SJ-FISIK-01',
+        'pelanggan_id' => $pelanggan->id,
+        'gudang_id' => $gudang->id,
+        'user_id' => $this->owner->id,
+        'total_akhir' => 300000,
+    ]);
+
+    DetailPenjualan::create(['penjualan_id' => $penjualan->id, 'produk_id' => $pvc6m->id, 'gudang_id' => $gudang->id, 'jumlah' => 6, 'harga_satuan' => 10000, 'nilai_diskon' => 0, 'subtotal' => 60000]);
+    DetailPenjualan::create(['penjualan_id' => $penjualan->id, 'produk_id' => $pvc4m->id, 'gudang_id' => $gudang->id, 'jumlah' => 4, 'harga_satuan' => 10000, 'nilai_diskon' => 0, 'subtotal' => 40000]);
+    DetailPenjualan::create(['penjualan_id' => $penjualan->id, 'produk_id' => $pvc5m->id, 'gudang_id' => $gudang->id, 'jumlah' => 5, 'harga_satuan' => 10000, 'nilai_diskon' => 0, 'subtotal' => 50000]);
+
+    // 3 lembar PVC (6m + 4m + 5m = 15m) harus dibaca "3 lbr (15 m)", bukan "15 unit"
+    $ringkasanPvc = $penjualan->fresh('details.produk')->getRingkasanMuatanFisik();
+    expect($ringkasanPvc['total_jenis'])->toBe(3)
+        ->and($ringkasanPvc['summary_text'])->toBe('3 lbr (15 m)');
+
+    // Cek output ESC/POS & preview HTML Surat Jalan Thermal
+    $resSj = $this->actingAs($this->owner)
+        ->getJson(route('penjualan.print.surat-jalan.rawbt', ['penjualan' => $penjualan, 'width' => 80]))
+        ->assertOk();
+
+    $decoded = base64_decode($resSj->json('base64'), true);
+    expect($decoded)->toContain('QTY: 1 lbr (6 m)')
+        ->and($decoded)->toContain('QTY: 1 lbr (4 m)')
+        ->and($decoded)->toContain('QTY: 1 lbr (5 m)')
+        ->and($decoded)->toContain('3 macam')
+        ->and($decoded)->toContain('3 lbr (15 m)')
+        ->and($decoded)->not->toContain('15 unit')
+        ->and($decoded)->not->toContain('Kontak:')
+        ->and($decoded)->not->toContain('lbr eceran');
+
+    $this->actingAs($this->owner)
+        ->get(route('penjualan.print.surat-jalan-thermal', $penjualan))
+        ->assertOk()
+        ->assertSee('QTY: 1 lbr (6 m)')
+        ->assertSee('3 lbr (15 m)')
+        ->assertDontSee('Kontak:');
+
+    // Tambah 5 batang Hollow -> campuran satuan tampil terpisah rapi: "3 lbr (15 m), 5 btg"
+    DetailPenjualan::create(['penjualan_id' => $penjualan->id, 'produk_id' => $hollow->id, 'gudang_id' => $gudang->id, 'jumlah' => 5, 'harga_satuan' => 30000, 'nilai_diskon' => 0, 'subtotal' => 150000]);
+
+    $ringkasanCampur = $penjualan->fresh('details.produk')->getRingkasanMuatanFisik();
+    expect($ringkasanCampur['total_jenis'])->toBe(4)
+        ->and($ringkasanCampur['summary_text'])->toBe('3 lbr (15 m), 5 btg');
+
+    $this->actingAs($this->owner)
+        ->get(route('penjualan.print.surat-jalan', $penjualan))
+        ->assertOk()
+        ->assertSee('3 lbr (15 m), 5 btg');
+});

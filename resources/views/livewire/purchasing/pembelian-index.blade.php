@@ -5,9 +5,9 @@
             <h4 class="fw-bold mb-1">Daftar Pembelian</h4>
             <p class="text-muted small mb-0">Kelola dan pantau seluruh transaksi penerimaan barang dari supplier.</p>
         </div>
-        <div class="d-flex gap-2 w-100 w-sm-auto">
+        <div class="d-flex gap-2">
             @can('create_purchases')
-                <a href="{{ route('pembelian.create') }}" class="btn btn-primary flex-fill flex-sm-grow-0">
+                <a href="{{ route('pembelian.create') }}" class="btn btn-primary">
                     <i class="bi bi-cart-plus me-1"></i>Tambah Pembelian
                 </a>
             @endcan
@@ -66,9 +66,15 @@
             </div>
         </div>
 
-        <!-- Total Sisa Hutang Supplier -->
+        <!-- Total Sisa Hutang Supplier (Klik = Filter Belum Lunas) -->
         <div class="col-6 col-xl-3">
-            <div class="card border-0 shadow-sm h-100">
+            <div
+                role="button"
+                wire:click="setQuickFilter('belum_lunas')"
+                class="card shadow-sm h-100 {{ $statusPembayaranFilter === 'belum_lunas' ? 'border border-danger bg-danger-subtle bg-opacity-10' : 'border-0' }}"
+                style="cursor: pointer;"
+                title="Klik untuk tampilkan semua faktur yang masih memiliki hutang (Tempo + DP)"
+            >
                 <div class="card-body p-2 p-sm-3">
                     <div class="d-flex align-items-center justify-content-between gap-2">
                         <div class="min-w-0">
@@ -80,6 +86,9 @@
                                     <span class="text-muted fst-italic">Rp ***</span>
                                 @endcan
                             </h5>
+                            <span class="text-muted d-none d-sm-block" style="font-size: 0.68rem;">
+                                <i class="bi bi-funnel me-1"></i>Klik untuk lihat hutang
+                            </span>
                         </div>
                         <div class="p-2 bg-danger-subtle text-danger rounded-3 d-none d-sm-flex flex-shrink-0">
                             <i class="bi bi-clock-history fs-4"></i>
@@ -89,9 +98,15 @@
             </div>
         </div>
 
-        <!-- PO Menunggu Diterima -->
+        <!-- PO Menunggu Diterima (Klik = Filter PO) -->
         <div class="col-6 col-xl-3">
-            <div class="card border-0 shadow-sm h-100">
+            <div
+                role="button"
+                wire:click="setQuickFilter('ordered')"
+                class="card shadow-sm h-100 {{ $statusFilter === 'ordered' ? 'border border-warning bg-warning-subtle bg-opacity-10' : 'border-0' }}"
+                style="cursor: pointer;"
+                title="Klik untuk tampilkan semua PO yang menunggu kedatangan barang"
+            >
                 <div class="card-body p-2 p-sm-3">
                     <div class="d-flex align-items-center justify-content-between gap-2">
                         <div class="min-w-0">
@@ -99,6 +114,9 @@
                             <h5 class="fw-bold mb-0 text-warning">
                                 {{ number_format($kpi['totalOrdered'], 0, ',', '.') }} <span class="fs-6 fw-normal text-muted">PO</span>
                             </h5>
+                            <span class="text-muted d-none d-sm-block" style="font-size: 0.68rem;">
+                                <i class="bi bi-funnel me-1"></i>Klik untuk lihat PO
+                            </span>
                         </div>
                         <div class="p-2 bg-warning-subtle text-warning-emphasis rounded-3 d-none d-sm-flex flex-shrink-0">
                             <i class="bi bi-box-arrow-in-down fs-4"></i>
@@ -109,26 +127,29 @@
         </div>
     </div>
 
-    <!-- Unified Sleek Filter Card -->
-    <div class="card mb-3 mb-md-4 border-0 shadow-sm overflow-hidden">
+    <!-- Unified Sleek Filter Card (Compact di Tablet dengan Filter Lanjutan Collapsible) -->
+    @php
+        $advFilterCount = $this->activeAdvancedFilterCount();
+    @endphp
+    <div class="card mb-3 mb-md-4 border-0 shadow-sm overflow-hidden" x-data="{ showAdvanced: false }">
         <!-- Top Status Filter Pills & Reset -->
         <div class="card-header bg-white border-bottom py-2 px-3">
             <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
-                <ul class="nav nav-pills nav-pills-scrollable gap-1 pb-1 pb-lg-0 w-100 w-lg-auto" role="tablist">
+                <ul class="nav nav-pills nav-pills-scrollable gap-1 pb-1 pb-lg-0 flex-grow-1" role="tablist">
                     <li class="nav-item">
                         <button
                             type="button"
                             wire:click="setQuickFilter('semua')"
-                            class="nav-link py-1 px-3 small rounded-pill {{ empty($statusFilter) && empty($statusPembayaranFilter) ? 'active bg-primary text-white fw-bold shadow-xs' : 'text-secondary bg-light-subtle border' }}"
+                            class="nav-link py-1 px-3 small rounded-pill text-nowrap {{ empty($statusFilter) && empty($statusPembayaranFilter) ? 'active bg-primary text-white fw-bold shadow-xs' : 'text-secondary bg-light-subtle border' }}"
                         >
-                            Semua Transaksi
+                            Semua
                         </button>
                     </li>
                     <li class="nav-item">
                         <button
                             type="button"
                             wire:click="setQuickFilter('ordered')"
-                            class="nav-link py-1 px-3 small rounded-pill {{ $statusFilter === 'ordered' ? 'active bg-warning text-dark fw-bold shadow-xs' : 'text-secondary bg-light-subtle border' }}"
+                            class="nav-link py-1 px-3 small rounded-pill text-nowrap {{ $statusFilter === 'ordered' ? 'active bg-warning text-dark fw-bold shadow-xs' : 'text-secondary bg-light-subtle border' }}"
                         >
                             <i class="bi bi-hourglass-split me-1"></i>Dipesan (PO)
                         </button>
@@ -137,25 +158,35 @@
                         <button
                             type="button"
                             wire:click="setQuickFilter('received')"
-                            class="nav-link py-1 px-3 small rounded-pill {{ $statusFilter === 'received' ? 'active bg-success text-white fw-bold shadow-xs' : 'text-secondary bg-light-subtle border' }}"
+                            class="nav-link py-1 px-3 small rounded-pill text-nowrap {{ $statusFilter === 'received' ? 'active bg-success text-white fw-bold shadow-xs' : 'text-secondary bg-light-subtle border' }}"
                         >
-                            <i class="bi bi-box-arrow-in-down me-1"></i>Diterima (Gudang)
+                            <i class="bi bi-box-arrow-in-down me-1"></i>Diterima
                         </button>
                     </li>
                     <li class="nav-item">
                         <button
                             type="button"
-                            wire:click="setQuickFilter('tempo')"
-                            class="nav-link py-1 px-3 small rounded-pill {{ $statusPembayaranFilter === 'tempo' ? 'active bg-danger text-white fw-bold shadow-xs' : 'text-secondary bg-light-subtle border' }}"
+                            wire:click="setQuickFilter('belum_lunas')"
+                            class="nav-link py-1 px-3 small rounded-pill text-nowrap {{ $statusPembayaranFilter === 'belum_lunas' ? 'active bg-danger text-white fw-bold shadow-xs' : 'text-secondary bg-light-subtle border' }}"
+                            title="Semua faktur yang masih memiliki sisa hutang (Tempo + DP)"
                         >
-                            <i class="bi bi-clock-history me-1"></i>Tempo (Hutang)
+                            <i class="bi bi-clock-history me-1"></i>Belum Lunas (Hutang)
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button
+                            type="button"
+                            wire:click="setQuickFilter('sebagian')"
+                            class="nav-link py-1 px-3 small rounded-pill text-nowrap {{ $statusPembayaranFilter === 'sebagian' ? 'active bg-info text-dark fw-bold shadow-xs' : 'text-secondary bg-light-subtle border' }}"
+                        >
+                            <i class="bi bi-pie-chart-fill me-1"></i>DP / Sebagian
                         </button>
                     </li>
                     <li class="nav-item">
                         <button
                             type="button"
                             wire:click="setQuickFilter('cancelled')"
-                            class="nav-link py-1 px-3 small rounded-pill {{ $statusFilter === 'cancelled' ? 'active bg-secondary text-white fw-bold shadow-xs' : 'text-secondary bg-light-subtle border' }}"
+                            class="nav-link py-1 px-3 small rounded-pill text-nowrap {{ $statusFilter === 'cancelled' ? 'active bg-secondary text-white fw-bold shadow-xs' : 'text-secondary bg-light-subtle border' }}"
                         >
                             <i class="bi bi-x-circle me-1"></i>Dibatalkan
                         </button>
@@ -163,38 +194,62 @@
                 </ul>
 
                 @if ($this->hasActiveFilters())
-                    <button type="button" wire:click="resetFilters" class="btn btn-sm btn-link text-danger text-decoration-none py-1 px-2 small ms-auto">
-                        <i class="bi bi-arrow-counterclockwise me-1"></i>Reset Semua Filter
+                    <button type="button" wire:click="resetFilters" class="btn btn-sm btn-link text-danger text-decoration-none py-1 px-2 small text-nowrap">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i>Reset Filter
                     </button>
                 @endif
             </div>
         </div>
 
         <!-- Filter Controls -->
-        <div class="card-body p-3">
-            <!-- Row 1: Search, Supplier, Gudang -->
-            <div class="row g-2 align-items-center mb-2">
-                <!-- Search Bar -->
-                <div class="col-12 col-lg-5">
-                    <div class="input-group">
-                        <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
-                        <input
-                            type="text"
-                            wire:model.live.debounce.300ms="search"
-                            class="form-control border-start-0 ps-0"
-                            placeholder="Cari no faktur, surat jalan, plat, supplier..."
+        <div class="card-body p-2 p-md-3">
+            <!-- Baris Utama (Selalu Tampil): Search + Tanggal Cepat + Toggle Filter di HP/Tablet -->
+            <div class="row g-2 align-items-center">
+                <div class="col-12 col-lg-6">
+                    <div class="d-flex gap-2">
+                        <div class="input-group input-group-sm flex-grow-1">
+                            <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                            <input
+                                type="text"
+                                wire:model.live.debounce.300ms="search"
+                                class="form-control border-start-0 ps-0"
+                                placeholder="Cari no faktur, surat jalan, plat, supplier, produk..."
+                            >
+                            @if ($search)
+                                <button type="button" wire:click="$set('search', '')" class="btn btn-outline-secondary border-start-0 border text-muted">
+                                    <i class="bi bi-x"></i>
+                                </button>
+                            @endif
+                        </div>
+
+                        <!-- Toggle Filter Lanjutan pada HP & Tablet (< 992px) -->
+                        <button
+                            type="button"
+                            @click="showAdvanced = !showAdvanced"
+                            class="btn btn-sm d-lg-none flex-shrink-0 d-inline-flex align-items-center gap-1 {{ $advFilterCount > 0 ? 'btn-primary' : 'btn-outline-secondary bg-white' }}"
                         >
-                        @if ($search)
-                            <button type="button" wire:click="$set('search', '')" class="btn btn-outline-secondary border-start-0 border text-muted">
-                                <i class="bi bi-x"></i>
-                            </button>
-                        @endif
+                            <i class="bi bi-sliders"></i>
+                            <span>Filter</span>
+                            @if ($advFilterCount > 0)
+                                <span class="badge bg-white text-primary rounded-pill" style="font-size: 0.65rem;">{{ $advFilterCount }}</span>
+                            @endif
+                        </button>
                     </div>
                 </div>
 
+                <!-- Visual Date Range Picker -->
+                <div class="col-12 col-lg-6 d-lg-flex align-items-center justify-content-lg-end" :class="showAdvanced ? 'd-flex' : 'd-none'">
+                    <div class="w-100" style="max-width: 280px;">
+                        <x-date-range-picker placeholder="Semua Tanggal" />
+                    </div>
+                </div>
+            </div>
+
+            <!-- Baris Filter Detail (Collapsible pada HP/Tablet, Selalu Terbuka di Desktop) -->
+            <div class="row g-2 align-items-center mt-2 pt-2 border-top d-lg-flex" :class="showAdvanced ? 'd-flex' : 'd-none'">
                 <!-- Supplier Filter -->
-                <div class="col-6 col-lg-4">
-                    <div class="input-group">
+                <div class="col-6 col-lg-3">
+                    <div class="input-group input-group-sm">
                         <span class="input-group-text bg-light border-end-0 text-muted px-2"><i class="bi bi-truck"></i></span>
                         <select wire:model.live="supplierFilter" class="form-select border-start-0 ps-0">
                             <option value="">Semua Supplier</option>
@@ -212,7 +267,7 @@
 
                 <!-- Gudang Filter -->
                 <div class="col-6 col-lg-3">
-                    <div class="input-group">
+                    <div class="input-group input-group-sm">
                         <span class="input-group-text bg-light border-end-0 text-muted px-2"><i class="bi bi-building"></i></span>
                         <select wire:model.live="gudangFilter" class="form-select border-start-0 ps-0">
                             <option value="">Semua Gudang</option>
@@ -227,13 +282,10 @@
                         @endif
                     </div>
                 </div>
-            </div>
 
-            <!-- Row 2: Status Barang, Status Bayar, Date Range & Shortcuts -->
-            <div class="row g-2 align-items-center">
                 <!-- Status Barang Detail Dropdown -->
                 <div class="col-6 col-lg-3">
-                    <div class="input-group">
+                    <div class="input-group input-group-sm">
                         <span class="input-group-text bg-light border-end-0 text-muted px-2"><i class="bi bi-box-seam"></i></span>
                         <select wire:model.live="statusFilter" class="form-select border-start-0 ps-0">
                             <option value="">Status Barang: Semua</option>
@@ -249,73 +301,19 @@
                     </div>
                 </div>
 
-                <!-- Status Bayar Detail Dropdown -->
+                <!-- Status Bayar Detail Dropdown (Sinkron 3 Skema + Belum Lunas) -->
                 <div class="col-6 col-lg-3">
-                    <div class="input-group">
+                    <div class="input-group input-group-sm">
                         <span class="input-group-text bg-light border-end-0 text-muted px-2"><i class="bi bi-wallet2"></i></span>
                         <select wire:model.live="statusPembayaranFilter" class="form-select border-start-0 ps-0">
                             <option value="">Status Bayar: Semua</option>
+                            <option value="belum_lunas">Belum Lunas (Tempo + DP)</option>
+                            <option value="tempo">Tempo (Belum Bayar)</option>
+                            <option value="sebagian">DP / Sebagian</option>
                             <option value="lunas">Lunas</option>
-                            <option value="sebagian">Sebagian (DP/Cicil)</option>
-                            <option value="tempo">Tempo (Belum Lunas)</option>
                         </select>
                         @if ($statusPembayaranFilter)
                             <button type="button" wire:click="$set('statusPembayaranFilter', '')" class="btn btn-outline-secondary border-start-0 border text-muted">
-                                <i class="bi bi-x"></i>
-                            </button>
-                        @endif
-                    </div>
-                </div>
-
-                <!-- Date Range & Shortcuts -->
-                <div class="col-12 col-lg-6 d-flex align-items-center justify-content-lg-end gap-2 flex-wrap">
-                    <!-- Quick Date Buttons -->
-                    <div class="btn-group btn-group-sm flex-fill flex-sm-grow-0" role="group">
-                        <button
-                            type="button"
-                            wire:click="setDateFilter('today')"
-                            class="btn {{ $startDate === now()->toDateString() && $endDate === now()->toDateString() ? 'btn-secondary text-white' : 'btn-outline-secondary' }}"
-                        >
-                            Hari Ini
-                        </button>
-                        <button
-                            type="button"
-                            wire:click="setDateFilter('week')"
-                            class="btn {{ $startDate === now()->copy()->subDays(6)->toDateString() && $endDate === now()->toDateString() ? 'btn-secondary text-white' : 'btn-outline-secondary' }}"
-                        >
-                            7 Hari
-                        </button>
-                        <button
-                            type="button"
-                            wire:click="setDateFilter('month')"
-                            class="btn {{ $startDate === now()->copy()->startOfMonth()->toDateString() && $endDate === now()->copy()->endOfMonth()->toDateString() ? 'btn-secondary text-white' : 'btn-outline-secondary' }}"
-                        >
-                            Bulan Ini
-                        </button>
-                    </div>
-
-                    <!-- Date Pickers -->
-                    <div class="d-flex align-items-center gap-1 flex-fill flex-sm-grow-0">
-                        <input
-                            type="date"
-                            wire:model.live="startDate"
-                            class="form-control form-control-sm"
-                            title="Dari Tanggal"
-                        >
-                        <span class="text-muted small">-</span>
-                        <input
-                            type="date"
-                            wire:model.live="endDate"
-                            class="form-control form-control-sm"
-                            title="Sampai Tanggal"
-                        >
-                        @if ($startDate || $endDate)
-                            <button
-                                type="button"
-                                wire:click="clearDateFilter"
-                                class="btn btn-sm btn-outline-danger py-1 px-2"
-                                title="Reset Tanggal"
-                            >
                                 <i class="bi bi-x"></i>
                             </button>
                         @endif
@@ -462,12 +460,12 @@
                 </div>
             </div>
 
-            <!-- Desktop & Tablet Table View (>= 768px) -->
+            <!-- Desktop & Tablet Table View (>= 768px) — Streamlined 7 Columns for Tablet Comfort -->
             <div class="table-responsive d-none d-md-block">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
                         <tr>
-                            <th class="ps-4" style="width: 45px;">No</th>
+                            <th class="ps-3" style="width: 42px;">No</th>
                             <th>No. Referensi / Dokumen</th>
                             <th role="button" wire:click="sortBy('tanggal')" class="user-select-none text-nowrap">
                                 <span>Tanggal</span>
@@ -485,101 +483,99 @@
                                     <i class="bi bi-arrow-down-up text-muted small"></i>
                                 @endif
                             </th>
-                            <th class="text-center">Status Barang</th>
-                            <th class="text-center">Status Bayar</th>
+                            <th class="text-center text-nowrap">Status</th>
                             <th role="button" wire:click="sortBy('total')" class="text-end user-select-none text-nowrap">
-                                <span>Total Nilai</span>
+                                <span>Total &amp; Hutang</span>
                                 @if ($sortField === 'total')
                                     <i class="bi bi-arrow-{{ $sortDirection === 'asc' ? 'up' : 'down' }} text-primary"></i>
                                 @else
                                     <i class="bi bi-arrow-down-up text-muted small"></i>
                                 @endif
                             </th>
-                            <th class="text-end">Sisa Hutang</th>
-                            <th class="text-end pe-4" style="width: 100px;">Aksi</th>
+                            <th class="text-end pe-3" style="width: 96px;">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse ($pembelians as $index => $pembelian)
                             <tr>
-                                <td class="ps-4 text-muted">{{ $pembelians->firstItem() + $index }}</td>
+                                <td class="ps-3 text-muted small">{{ $pembelians->firstItem() + $index }}</td>
                                 <td>
                                     <a href="{{ route('pembelian.show', $pembelian->id) }}" class="fw-bold text-decoration-none font-monospace">
                                         {{ $pembelian->no_pembelian }}
                                     </a>
-                                    <div class="small mt-1 d-flex flex-wrap gap-1">
-                                        @if ($pembelian->no_faktur_supplier)
-                                            <span class="badge bg-light text-dark border" title="No Faktur Supplier">
-                                                <i class="bi bi-file-earmark-text text-primary me-1"></i>{{ $pembelian->no_faktur_supplier }}
-                                            </span>
-                                        @endif
-                                        @if ($pembelian->no_surat_jalan)
-                                            <span class="badge bg-light text-secondary border" title="No Surat Jalan">
-                                                <i class="bi bi-truck text-secondary me-1"></i>{{ $pembelian->no_surat_jalan }}
-                                            </span>
-                                        @endif
-                                        @if ($pembelian->no_kontainer)
-                                            <span class="badge bg-secondary-subtle text-secondary font-monospace" style="font-size: 0.7rem;" title="No Kontainer">
-                                                <i class="bi bi-box-seam me-1"></i>{{ $pembelian->no_kontainer }}
-                                            </span>
-                                        @endif
-                                        @if ($pembelian->no_polisi)
-                                            <span class="badge bg-secondary-subtle text-secondary font-monospace" style="font-size: 0.7rem;" title="Plat Nomor">
-                                                {{ $pembelian->no_polisi }}
-                                            </span>
-                                        @endif
-                                    </div>
+                                    @if ($pembelian->no_faktur_supplier || $pembelian->no_surat_jalan || $pembelian->no_kontainer || $pembelian->no_polisi)
+                                        <div class="small mt-1 d-flex flex-wrap gap-1">
+                                            @if ($pembelian->no_faktur_supplier)
+                                                <span class="badge bg-light text-dark border" style="font-size: 0.7rem;" title="No Faktur Supplier">
+                                                    <i class="bi bi-file-earmark-text text-primary me-1"></i>{{ $pembelian->no_faktur_supplier }}
+                                                </span>
+                                            @endif
+                                            @if ($pembelian->no_surat_jalan)
+                                                <span class="badge bg-light text-secondary border" style="font-size: 0.7rem;" title="No Surat Jalan">
+                                                    <i class="bi bi-truck text-secondary me-1"></i>{{ $pembelian->no_surat_jalan }}
+                                                </span>
+                                            @endif
+                                            @if ($pembelian->no_kontainer)
+                                                <span class="badge bg-secondary-subtle text-secondary font-monospace" style="font-size: 0.68rem;" title="No Kontainer">
+                                                    <i class="bi bi-box-seam me-1"></i>{{ $pembelian->no_kontainer }}
+                                                </span>
+                                            @endif
+                                            @if ($pembelian->no_polisi)
+                                                <span class="badge bg-secondary-subtle text-secondary font-monospace" style="font-size: 0.68rem;" title="Plat Nomor">
+                                                    {{ $pembelian->no_polisi }}
+                                                </span>
+                                            @endif
+                                        </div>
+                                    @endif
                                 </td>
-                                <td>
+                                <td class="text-nowrap">
                                     <div class="fw-semibold">{{ $pembelian->tanggal->format('d/m/Y') }}</div>
                                     @if ($pembelian->isOrdered())
-                                        <div class="small text-warning" style="font-size: 0.75rem;"><i class="bi bi-hourglass-split me-1"></i>Dipesan</div>
+                                        <div class="small text-warning" style="font-size: 0.73rem;"><i class="bi bi-hourglass-split me-1"></i>Dipesan</div>
                                     @elseif ($pembelian->tanggal_diterima)
-                                        <div class="small text-success" style="font-size: 0.75rem;"><i class="bi bi-check2-circle me-1"></i>Masuk {{ $pembelian->tanggal_diterima->format('d/m/Y') }}</div>
+                                        <div class="small text-success" style="font-size: 0.73rem;"><i class="bi bi-check2-circle me-1"></i>Masuk {{ $pembelian->tanggal_diterima->format('d/m/Y') }}</div>
                                     @endif
                                 </td>
                                 <td>
                                     <span class="fw-semibold text-dark">{{ $pembelian->supplier->nama_supplier ?? '-' }}</span>
                                     @if ($pembelian->supplier?->kontak)
-                                        <div class="small text-muted" style="font-size: 0.75rem;">
+                                        <div class="small text-muted" style="font-size: 0.74rem;">
                                             <i class="bi bi-telephone me-1"></i>{{ $pembelian->supplier->kontak }}
                                         </div>
                                     @endif
                                 </td>
                                 <td class="text-center">
-                                    <span class="badge {{ $pembelian->status?->badgeClass() ?? 'bg-secondary' }}">
-                                        {{ $pembelian->status?->label() ?? ucfirst($pembelian->status?->value ?? 'Diterima') }}
-                                    </span>
+                                    <div class="d-inline-flex flex-column align-items-center gap-1">
+                                        <span class="badge {{ $pembelian->status?->badgeClass() ?? 'bg-secondary' }}" style="font-size: 0.72rem;">
+                                            {{ $pembelian->status?->label() ?? ucfirst($pembelian->status?->value ?? 'Diterima') }}
+                                        </span>
+                                        <span class="badge {{ $pembelian->status_pembayaran?->badgeClass() ?? 'bg-secondary' }}" style="font-size: 0.7rem;">
+                                            {{ $pembelian->status_pembayaran?->label() ?? ucfirst($pembelian->status_pembayaran?->value ?? 'Lunas') }}
+                                        </span>
+                                        @if ($pembelian->tanggal_jatuh_tempo && !$pembelian->isLunas())
+                                            <span class="text-muted text-nowrap" style="font-size: 0.68rem;">
+                                                TOP: {{ $pembelian->tanggal_jatuh_tempo->format('d/m/Y') }}
+                                            </span>
+                                        @endif
+                                    </div>
                                 </td>
-                                <td class="text-center">
-                                    <span class="badge {{ $pembelian->status_pembayaran?->badgeClass() ?? 'bg-secondary' }}">
-                                        {{ $pembelian->status_pembayaran?->label() ?? ucfirst($pembelian->status_pembayaran?->value ?? 'Lunas') }}
-                                    </span>
-                                    @if ($pembelian->tanggal_jatuh_tempo && !$pembelian->isLunas())
-                                        <div class="small text-muted mt-1" style="font-size: 0.72rem;">
-                                            Jatuh Tempo: {{ $pembelian->tanggal_jatuh_tempo->format('d/m/Y') }}
+                                <td class="text-end text-nowrap">
+                                    @can('view_purchase_prices')
+                                        <div class="fw-bold font-monospace text-dark">
+                                            Rp {{ number_format((float) $pembelian->total, 2, ',', '.') }}
                                         </div>
-                                    @endif
-                                </td>
-                                <td class="text-end fw-bold">
-                                    @can('view_purchase_prices')
-                                        <span>Rp {{ number_format((float) $pembelian->total, 2, ',', '.') }}</span>
-                                    @else
-                                        <span class="text-muted fst-italic">Rp ***</span>
-                                    @endcan
-                                </td>
-                                <td class="text-end">
-                                    @can('view_purchase_prices')
                                         @if ((float) $pembelian->sisa_hutang > 0)
-                                            <span class="fw-bold text-danger">Rp {{ number_format((float) $pembelian->sisa_hutang, 2, ',', '.') }}</span>
+                                            <div class="small text-danger fw-semibold font-monospace" style="font-size: 0.74rem;">
+                                                Sisa: Rp {{ number_format((float) $pembelian->sisa_hutang, 2, ',', '.') }}
+                                            </div>
                                         @else
-                                            <span class="badge bg-success-subtle text-success">Lunas</span>
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.66rem;">Lunas</span>
                                         @endif
                                     @else
                                         <span class="text-muted fst-italic">Rp ***</span>
                                     @endcan
                                 </td>
-                                <td class="text-end pe-4 text-nowrap">
+                                <td class="text-end pe-3 text-nowrap">
                                     <div class="btn-group btn-group-sm">
                                         <a href="{{ route('pembelian.show', $pembelian->id) }}" class="btn btn-outline-primary" title="Lihat Detail">
                                             <i class="bi bi-eye me-1"></i>Detail
@@ -596,7 +592,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="9" class="text-center py-5 text-muted">
+                                <td colspan="7" class="text-center py-5 text-muted">
                                     <i class="bi bi-inbox fs-1 d-block mb-2 text-secondary"></i>
                                     Tidak ada data pembelian yang ditemukan sesuai filter pencarian.
                                 </td>

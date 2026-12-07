@@ -10,9 +10,11 @@ use App\Domains\Inventory\Enums\JenisMutasiStok;
 use App\Domains\Inventory\Models\MutasiStok;
 use App\Domains\Inventory\Models\Stok;
 use App\Domains\Purchasing\Actions\CreatePembelianAction;
+use App\Domains\Purchasing\Enums\StatusPembayaranPembelian;
 use App\Domains\Purchasing\Enums\StatusPembelian;
 use App\Domains\Purchasing\Models\Pembelian;
 use App\Livewire\Purchasing\PembelianCreate;
+use App\Livewire\Purchasing\PembelianDetail;
 use App\Livewire\Purchasing\PembelianEdit;
 use App\Livewire\Purchasing\PembelianIndex;
 use App\Models\User;
@@ -1057,4 +1059,256 @@ test('TEST 39: PembelianIndex quick filter pills and date filter shortcuts work 
         ->call('resetFilters')
         ->assertSet('statusFilter', '')
         ->assertSet('statusPembayaranFilter', '');
+});
+
+test('TEST 40: catalog modal Produk Supplier Ini filters by brand name and real purchase history with toggle support', function () {
+    $this->actingAs($this->owner);
+
+    $merekVifon = Merek::factory()->create(['nama_merek' => 'Vifon']);
+    $merekJayaboard = Merek::factory()->create(['nama_merek' => 'Jayaboard']);
+    $merekOther = Merek::factory()->create(['nama_merek' => 'Knauf']);
+
+    $prodVifon = Produk::factory()->create([
+        'kategori_id' => $this->kategori->id,
+        'merek_id' => $merekVifon->id,
+        'nama' => 'Plafon PVC Vifon Motif 101',
+    ]);
+    $prodJaya = Produk::factory()->create([
+        'kategori_id' => $this->kategori->id,
+        'merek_id' => $merekJayaboard->id,
+        'nama' => 'Gypsum Jayaboard 9mm',
+    ]);
+    $prodKnauf = Produk::factory()->create([
+        'kategori_id' => $this->kategori->id,
+        'merek_id' => $merekOther->id,
+        'nama' => 'Gypsum Knauf Standard',
+    ]);
+
+    // 1. Factory supplier matched by brand name (ignoring "PT" prefix) even with 0 purchase history
+    $supplierVifon = Supplier::factory()->create(['nama_supplier' => 'PT Vifon Indo Prima']);
+
+    $component = Livewire::test(PembelianCreate::class)
+        ->set('supplier_id', $supplierVifon->id)
+        ->call('openCatalogModal');
+
+    expect($component->get('catalogOnlySupplierProducts'))->toBeTrue();
+    $component->assertSee('Plafon PVC Vifon Motif 101')
+        ->assertDontSee('Gypsum Knauf Standard');
+
+    // selectAllFoundCatalogProducts must respect the supplier filter
+    $component->call('selectAllFoundCatalogProducts');
+    expect($component->get('catalogSelectedProductIds'))->toContain($prodVifon->id)
+        ->not->toContain($prodKnauf->id);
+
+    // Clicking Produk Supplier Ini again toggles the filter OFF to show all products
+    $component->call('filterByCurrentSupplierBrands');
+    expect($component->get('catalogOnlySupplierProducts'))->toBeFalse();
+    $component->assertSee('Gypsum Knauf Standard');
+
+    // 2. Multi-brand distributor with generic name + real purchase history across 2 brands
+    $supplierDist = Supplier::factory()->create(['nama_supplier' => 'CV Sumber Rejeki Abadi']);
+    $this->action->execute([
+        'supplier_id' => $supplierDist->id,
+        'tanggal' => '2026-09-18',
+        'status' => StatusPembelian::Received,
+        'user_id' => $this->owner->id,
+        'items' => [
+            [
+                'produk_id' => $prodVifon->id,
+                'gudang_id' => $this->gudangUtama->id,
+                'jumlah' => 10,
+                'harga_beli_satuan' => 12000,
+            ],
+            [
+                'produk_id' => $prodJaya->id,
+                'gudang_id' => $this->gudangUtama->id,
+                'jumlah' => 5,
+                'harga_beli_satuan' => 60000,
+            ],
+        ],
+    ]);
+
+    $distComponent = Livewire::test(PembelianCreate::class)
+        ->set('supplier_id', $supplierDist->id)
+        ->call('openCatalogModal');
+
+    // General distributor opens showing all products (with "Pernah Dibeli" badges) and pill count (2)
+    expect($distComponent->get('catalogOnlySupplierProducts'))->toBeFalse();
+    $distComponent->assertSee('Produk Supplier Ini (2)')
+        ->assertSee('Pernah Dibeli')
+        ->assertSee('Gypsum Knauf Standard');
+
+    // Clicking "Produk Supplier Ini" filters cleanly to ONLY the 2 products from purchase history across both brands
+    $distComponent->call('filterByCurrentSupplierBrands');
+    expect($distComponent->get('catalogOnlySupplierProducts'))->toBeTrue();
+    $distComponent->assertSee('Plafon PVC Vifon Motif 101')
+        ->assertSee('Gypsum Jayaboard 9mm')
+        ->assertDontSee('Gypsum Knauf Standard');
+
+    // Clicking "Semua Merek" turns off supplier filter
+    $distComponent->call('setCatalogMerek', null);
+    expect($distComponent->get('catalogOnlySupplierProducts'))->toBeFalse();
+    $distComponent->assertSee('Gypsum Knauf Standard');
+
+    // 3. Brand-new supplier with no history & no brand name match opens on all products (not empty)
+    $supplierBaru = Supplier::factory()->create(['nama_supplier' => 'CV Berkah Baru']);
+    $newComponent = Livewire::test(PembelianCreate::class)
+        ->set('supplier_id', $supplierBaru->id)
+        ->call('openCatalogModal');
+
+    expect($newComponent->get('catalogOnlySupplierProducts'))->toBeFalse();
+    $newComponent->assertSee('Gypsum Knauf Standard');
+});
+
+test('TEST 41: PembelianCreate 3-pill payment scheme handles Lunas, DP percentages, Tempo reset, and strict validation', function () {
+    $this->actingAs($this->owner);
+
+    // 10 items x Rp 100.000 = Rp 1.000.000
+    $component = Livewire::test(PembelianCreate::class)
+        ->set('supplier_id', $this->supplier->id)
+        ->call('addItem', $this->produkA->id)
+        ->set('items.0.jumlah', 10)
+        ->set('items.0.harga_beli_satuan', 100000);
+
+    // Switch to DP / Sebagian -> auto-sets default jatuh tempo (+14 days)
+    $component->call('setStatusPembayaran', 'sebagian')
+        ->assertSet('status_pembayaran', 'sebagian');
+    expect($component->get('tanggal_jatuh_tempo'))->not->toBeEmpty();
+
+    // Saving Sebagian with empty DP must fail validation
+    $component->call('save')
+        ->assertHasErrors(['nominal_bayar_awal']);
+
+    // Quick percentage buttons 30% and 50%
+    $component->call('setDpPercentage', 30);
+    expect((float) $component->get('nominal_bayar_awal'))->toBe(300000.0);
+
+    $component->call('setDpPercentage', 50);
+    expect((float) $component->get('nominal_bayar_awal'))->toBe(500000.0);
+
+    // DP >= total must fail validation and advise using Lunas
+    $component->set('nominal_bayar_awal', 1000000)
+        ->call('save')
+        ->assertHasErrors(['nominal_bayar_awal']);
+
+    // Switching to Tempo clears stale DP completely
+    $component->call('setStatusPembayaran', 'tempo')
+        ->assertSet('status_pembayaran', 'tempo')
+        ->assertSet('nominal_bayar_awal', '');
+
+    // Switching back to Sebagian with 30% DP saves cleanly with Rp 300.000 paid and Rp 700.000 remaining debt
+    $component->call('setStatusPembayaran', 'sebagian')
+        ->call('setDpPercentage', 30)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $saved = Pembelian::latest('id')->first();
+    expect($saved)->not->toBeNull()
+        ->and((float) $saved->total)->toBe(1000000.0)
+        ->and((float) $saved->nominal_bayar)->toBe(300000.0)
+        ->and((float) $saved->sisa_hutang)->toBe(700000.0);
+});
+
+test('TEST 42: PembelianIndex belum_lunas filter includes both Tempo and DP/Sebagian while excluding Lunas and Cancelled', function () {
+    $this->actingAs($this->owner);
+
+    $pbLunas = $this->action->execute([
+        'supplier_id' => $this->supplier->id,
+        'tanggal' => '2026-09-18',
+        'status' => StatusPembelian::Received,
+        'status_pembayaran' => StatusPembayaranPembelian::Lunas,
+        'user_id' => $this->owner->id,
+        'items' => [['produk_id' => $this->produkA->id, 'gudang_id' => $this->gudangUtama->id, 'jumlah' => 2, 'harga_beli_satuan' => 50000]],
+    ]);
+
+    $pbTempo = $this->action->execute([
+        'supplier_id' => $this->supplier->id,
+        'tanggal' => '2026-09-18',
+        'status' => StatusPembelian::Ordered,
+        'status_pembayaran' => StatusPembayaranPembelian::Tempo,
+        'tanggal_jatuh_tempo' => '2026-10-02',
+        'user_id' => $this->owner->id,
+        'items' => [['produk_id' => $this->produkA->id, 'gudang_id' => $this->gudangUtama->id, 'jumlah' => 5, 'harga_beli_satuan' => 50000]],
+    ]);
+
+    $pbDp = $this->action->execute([
+        'supplier_id' => $this->supplier->id,
+        'tanggal' => '2026-09-18',
+        'status' => StatusPembelian::Ordered,
+        'status_pembayaran' => StatusPembayaranPembelian::Sebagian,
+        'nominal_bayar_awal' => 100000,
+        'tanggal_jatuh_tempo' => '2026-10-02',
+        'user_id' => $this->owner->id,
+        'items' => [['produk_id' => $this->produkA->id, 'gudang_id' => $this->gudangUtama->id, 'jumlah' => 6, 'harga_beli_satuan' => 50000]],
+    ]);
+
+    Livewire::test(PembelianIndex::class)
+        ->call('setQuickFilter', 'belum_lunas')
+        ->assertSee($pbTempo->no_pembelian)
+        ->assertSee($pbDp->no_pembelian)
+        ->assertDontSee($pbLunas->no_pembelian)
+        ->call('setQuickFilter', 'sebagian')
+        ->assertSee($pbDp->no_pembelian)
+        ->assertDontSee($pbTempo->no_pembelian)
+        ->assertDontSee($pbLunas->no_pembelian);
+});
+
+test('TEST 43: PembelianDetail displays supplier bank info, overdue alert, normalized payment method, and allows owner to void a single payment', function () {
+    $this->actingAs($this->owner);
+
+    $this->supplier->update([
+        'nama_bank' => 'BCA',
+        'no_rekening' => '1234567890',
+        'atas_nama_rekening' => 'PT Vifon Indo Prima',
+    ]);
+
+    $pb = $this->action->execute([
+        'supplier_id' => $this->supplier->id,
+        'tanggal' => now()->subDays(20)->toDateString(),
+        'status' => StatusPembelian::Received,
+        'status_pembayaran' => StatusPembayaranPembelian::Tempo,
+        'tanggal_jatuh_tempo' => now()->subDays(5)->toDateString(),
+        'user_id' => $this->owner->id,
+        'items' => [['produk_id' => $this->produkA->id, 'gudang_id' => $this->gudangUtama->id, 'jumlah' => 10, 'harga_beli_satuan' => 100000]],
+    ]);
+
+    $component = Livewire::test(PembelianDetail::class, ['id' => $pb->id])
+        ->assertSee('BCA')
+        ->assertSee('1234567890')
+        ->assertSee('PT Vifon Indo Prima')
+        ->assertSee('Telat 5 Hari!')
+        ->call('openPaymentModal')
+        ->call('setPayHalf');
+
+    expect((float) $component->get('pay_nominal'))->toBe(500000.0);
+
+    // Record 50% payment via 'cash' -> normalized to 'tunai'
+    $component->set('pay_metode_pembayaran', 'cash')
+        ->set('pay_keterangan', 'Cicilan termin 1')
+        ->call('processPayment')
+        ->assertHasNoErrors();
+
+    $pb->refresh();
+    $firstPayment = $pb->pembayaran()->first();
+    expect($firstPayment)->not->toBeNull()
+        ->and($firstPayment->metode_pembayaran)->toBe('tunai')
+        ->and((float) $pb->nominal_bayar)->toBe(500000.0)
+        ->and((float) $pb->sisa_hutang)->toBe(500000.0)
+        ->and($pb->status_pembayaran)->toBe(StatusPembayaranPembelian::Sebagian);
+
+    // Progress bar & proof number visible
+    $component->assertSee($firstPayment->no_pembayaran)
+        ->assertSee('50%');
+
+    // Void/delete the payment -> recalculates debt back to Rp 1.000.000 and status back to Tempo
+    $component->call('openDeletePaymentModal', $firstPayment->id)
+        ->assertSet('showDeletePaymentModal', true)
+        ->call('processDeletePayment')
+        ->assertSet('showDeletePaymentModal', false);
+
+    $pb->refresh();
+    expect($pb->pembayaran()->count())->toBe(0)
+        ->and((float) $pb->nominal_bayar)->toBe(0.0)
+        ->and((float) $pb->sisa_hutang)->toBe(1000000.0)
+        ->and($pb->status_pembayaran)->toBe(StatusPembayaranPembelian::Tempo);
 });

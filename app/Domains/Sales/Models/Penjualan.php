@@ -2,6 +2,7 @@
 
 namespace App\Domains\Sales\Models;
 
+use App\Domains\Catalog\Enums\SatuanProduk;
 use App\Domains\Catalog\Models\Gudang;
 use App\Domains\Catalog\Models\Pelanggan;
 use App\Domains\Receivables\Models\AlokasiPembayaran;
@@ -262,5 +263,116 @@ class Penjualan extends Model
                 'subtotal' => $item['subtotal'],
             ];
         });
+    }
+
+    /**
+     * Hitung ringkasan muatan fisik yang akurat untuk Surat Jalan & Gudang.
+     * Memisahkan satuan fisik (lembar, batang, zak, dus, roll, pcs, meter) agar
+     * panjang meter Plafon PVC (mis. 6m + 4m + 5m + 5m) dihitung sebagai "4 lbr (20 m)",
+     * bukan dijumlahkan mentah menjadi "20 unit".
+     *
+     * @return array{total_jenis: int, parts: array<int, string>, summary_text: string}
+     */
+    public function getRingkasanMuatanFisik(): array
+    {
+        /** @var \Illuminate\Database\Eloquent\Collection<int, DetailPenjualan> $details */
+        $details = $this->relationLoaded('details')
+            ? $this->details
+            : $this->details()->with('produk')->get();
+
+        $uniqueProductIds = [];
+        $lbrFromMeter = 0.0;
+        $meterOfLbr = 0.0;
+        $lbrDirect = 0.0;
+        $rollCount = 0.0;
+        $rollMeters = 0.0;
+        $pureMeters = 0.0;
+        $buckets = [
+            'btg' => 0.0,
+            'zak' => 0.0,
+            'dus' => 0.0,
+            'pcs' => 0.0,
+            'unit' => 0.0,
+        ];
+
+        foreach ($details as $detail) {
+            $qty = (float) $detail->jumlah;
+            if ($qty <= 0) {
+                continue;
+            }
+
+            $uniqueProductIds[(int) $detail->produk_id] = true;
+            $produk = $detail->produk;
+            $satuan = $produk?->satuan;
+            $pkgNote = $produk?->getKonversiFisik($qty);
+
+            if ($satuan === SatuanProduk::Meter && $pkgNote && ($pkgNote['qty_lembar'] ?? null) !== null) {
+                $lbrFromMeter += (float) $pkgNote['qty_lembar'];
+                $meterOfLbr += $qty;
+
+                continue;
+            }
+
+            if ($produk && $produk->isRollProduct() && $pkgNote && ((int) ($pkgNote['jumlah_kemasan_utuh'] ?? 0)) > 0) {
+                $rollCount += (int) $pkgNote['jumlah_kemasan_utuh'];
+                $sisa = (float) ($pkgNote['sisa_eceran'] ?? 0);
+                $rollMeters += max(0.0, $qty - $sisa);
+                if ($sisa > 0) {
+                    $pureMeters += $sisa;
+                }
+
+                continue;
+            }
+
+            match ($satuan) {
+                SatuanProduk::Lembar => $lbrDirect += $qty,
+                SatuanProduk::Meter => $pureMeters += $qty,
+                SatuanProduk::Batang => $buckets['btg'] += $qty,
+                SatuanProduk::Zak => $buckets['zak'] += $qty,
+                SatuanProduk::Dus => $buckets['dus'] += $qty,
+                SatuanProduk::Pcs => $buckets['pcs'] += $qty,
+                default => $buckets['unit'] += $qty,
+            };
+        }
+
+        $fmt = static function (float $val): string {
+            $rounded = round($val, 2);
+
+            return number_format($rounded, $rounded == floor($rounded) ? 0 : 2, ',', '.');
+        };
+
+        $parts = [];
+        $totalLbr = $lbrFromMeter + $lbrDirect;
+        if ($totalLbr > 0) {
+            if ($lbrFromMeter > 0 && $lbrDirect == 0.0) {
+                $parts[] = $fmt($totalLbr).' lbr ('.$fmt($meterOfLbr).' m)';
+            } elseif ($lbrFromMeter > 0) {
+                $parts[] = $fmt($totalLbr).' lbr (PVC '.$fmt($meterOfLbr).' m)';
+            } else {
+                $parts[] = $fmt($totalLbr).' lbr';
+            }
+        }
+
+        if ($rollCount > 0) {
+            $parts[] = $rollMeters > 0
+                ? $fmt($rollCount).' roll ('.$fmt($rollMeters).' m)'
+                : $fmt($rollCount).' roll';
+        }
+
+        foreach ($buckets as $label => $total) {
+            if ($total > 0) {
+                $parts[] = $fmt($total).' '.$label;
+            }
+        }
+
+        if ($pureMeters > 0) {
+            $parts[] = $fmt($pureMeters).' m';
+        }
+
+        return [
+            'total_jenis' => count($uniqueProductIds),
+            'parts' => $parts,
+            'summary_text' => empty($parts) ? '0 unit' : implode(', ', $parts),
+        ];
     }
 }

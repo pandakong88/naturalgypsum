@@ -115,60 +115,10 @@
                     </div>
                 </div>
 
-                <!-- Date Range & Shortcuts -->
-                <div class="col-12 col-lg-5 d-flex align-items-center justify-content-lg-end gap-2 flex-wrap">
-                    <!-- Quick Date Buttons -->
-                    <div class="btn-group btn-group-sm flex-fill flex-sm-grow-0" role="group">
-                        <button
-                            type="button"
-                            wire:click="setDateFilter('today')"
-                            class="btn {{ $startDate === now()->toDateString() && $endDate === now()->toDateString() ? 'btn-secondary text-white' : 'btn-outline-secondary' }}"
-                        >
-                            Hari Ini
-                        </button>
-                        <button
-                            type="button"
-                            wire:click="setDateFilter('week')"
-                            class="btn {{ $startDate === now()->copy()->subDays(6)->toDateString() && $endDate === now()->toDateString() ? 'btn-secondary text-white' : 'btn-outline-secondary' }}"
-                        >
-                            7 Hari
-                        </button>
-                        <button
-                            type="button"
-                            wire:click="setDateFilter('month')"
-                            class="btn {{ $startDate === now()->copy()->startOfMonth()->toDateString() && $endDate === now()->copy()->endOfMonth()->toDateString() ? 'btn-secondary text-white' : 'btn-outline-secondary' }}"
-                        >
-                            Bulan Ini
-                        </button>
-                    </div>
-
-                    <!-- Date Pickers -->
-                    <div class="d-flex align-items-center gap-1 flex-fill flex-sm-grow-0">
-                        <input
-                            type="date"
-                            wire:model.live="startDate"
-                            class="form-control form-control-sm flex-fill"
-                            style="min-width: 115px;"
-                            title="Dari Tanggal"
-                        >
-                        <span class="text-muted small">-</span>
-                        <input
-                            type="date"
-                            wire:model.live="endDate"
-                            class="form-control form-control-sm flex-fill"
-                            style="min-width: 115px;"
-                            title="Sampai Tanggal"
-                        >
-                        @if ($startDate || $endDate)
-                            <button
-                                type="button"
-                                wire:click="clearDateFilter"
-                                class="btn btn-sm btn-outline-danger py-1 px-1.5 flex-shrink-0"
-                                title="Reset Tanggal"
-                            >
-                                <i class="bi bi-x"></i>
-                            </button>
-                        @endif
+                <!-- Visual Date Range Picker -->
+                <div class="col-12 col-lg-5 d-flex align-items-center justify-content-lg-end">
+                    <div class="w-100" style="max-width: 280px;">
+                        <x-date-range-picker placeholder="Semua Tanggal" />
                     </div>
                 </div>
             </div>

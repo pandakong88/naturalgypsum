@@ -50,9 +50,9 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="col-md-2">
-                    <label class="form-label small fw-bold">Dari Tanggal</label>
-                    <input type="date" wire:model.live="startDate" class="form-control">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Rentang Tanggal</label>
+                    <x-date-range-picker placeholder="Semua Tanggal" size="md" />
                 </div>
             </div>
         </div>

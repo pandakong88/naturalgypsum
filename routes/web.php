@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Payments\PembayaranPrintController;
+use App\Http\Controllers\Purchasing\HutangSupplierPrintController;
 use App\Http\Controllers\Purchasing\PembelianPrintController;
 use App\Http\Controllers\Sales\PenjualanPrintController;
 use App\Livewire\Admin\ActivityLogIndex;
@@ -32,6 +33,7 @@ use App\Livewire\Payments\PembayaranIndex;
 use App\Livewire\Production\ProduksiCreate;
 use App\Livewire\Production\ProduksiDetail;
 use App\Livewire\Production\ProduksiIndex;
+use App\Livewire\Purchasing\HutangSupplierIndex;
 use App\Livewire\Purchasing\PembelianCreate;
 use App\Livewire\Purchasing\PembelianDetail;
 use App\Livewire\Purchasing\PembelianEdit;
@@ -148,6 +150,12 @@ Route::middleware('auth')->group(function () {
     Route::prefix('piutang')->name('piutang.')->group(function () {
         Route::get('/', PiutangIndex::class)->name('index');
         Route::get('/{pelanggan}/cetak-tagihan', [PembayaranPrintController::class, 'tagihanPelanggan'])->name('print.tagihan');
+    });
+
+    Route::prefix('hutang-supplier')->name('hutang-supplier.')->group(function () {
+        Route::get('/', HutangSupplierIndex::class)->name('index');
+        Route::get('/cetak', [HutangSupplierPrintController::class, 'rekapAll'])->name('print.all');
+        Route::get('/{supplier}/cetak', [HutangSupplierPrintController::class, 'rekapSupplier'])->name('print.supplier');
     });
 
     // Produksi (Phase 6)

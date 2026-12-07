@@ -11,6 +11,7 @@ use App\Domains\Catalog\Models\Supplier;
 use App\Domains\Inventory\Models\Stok;
 use App\Domains\Purchasing\Actions\UpdatePembelianPOAction;
 use App\Domains\Purchasing\Enums\StatusPembelian;
+use App\Domains\Purchasing\Models\DetailPembelian;
 use App\Domains\Purchasing\Models\Pembelian;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
@@ -68,6 +69,8 @@ class PembelianEdit extends Component
     public ?int $catalogKategoriId = null;
 
     public ?int $catalogMerekId = null;
+
+    public bool $catalogOnlySupplierProducts = false;
 
     public string $catalogStatusStok = '';
 
@@ -127,6 +130,13 @@ class PembelianEdit extends Component
     public ?float $calcJmlKemasan = null;
 
     public float|int|string|null $calcJmlEceran = null;
+
+    /**
+     * Request-scoped cache of Produk models used by getItemPhysicalBadge() to prevent N+1 queries.
+     *
+     * @var array<int, Produk|null>
+     */
+    protected array $loadedItemProduks = [];
 
     /**
      * @return array<string, array<int, string>>
@@ -260,6 +270,62 @@ class PembelianEdit extends Component
             $this->items = array_values($this->items);
             $this->recalculateSubtotals();
         }
+    }
+
+    public function incrementQty(int $index): void
+    {
+        if (! isset($this->items[$index])) {
+            return;
+        }
+
+        $item = $this->items[$index];
+        $satVal = $item['satuan_value'] ?? '';
+        $kemVal = strtolower((string) ($item['kemasan'] ?? ''));
+        $isRollRow = ($satVal === 'roll') || ($kemVal === 'roll') || (! empty($item['panjang_per_roll']) && (float) $item['panjang_per_roll'] > 0);
+        $isPvcRow = ! $isRollRow && $satVal === 'meter' && ! empty($item['panjang_meter']) && (float) $item['panjang_meter'] > 0;
+
+        if ($isPvcRow) {
+            $newLembar = max(1.0, (float) ($item['qty_lembar'] ?? 0) + 1.0);
+            $panjang = (float) $item['panjang_meter'];
+            $this->items[$index]['qty_lembar'] = $newLembar;
+            $this->items[$index]['jumlah'] = round($newLembar * $panjang, 3);
+        } else {
+            $this->items[$index]['jumlah'] = max(1.0, (float) ($item['jumlah'] ?? 0) + 1.0);
+        }
+
+        $this->recalculateSubtotals();
+    }
+
+    public function decrementQty(int $index): void
+    {
+        if (! isset($this->items[$index])) {
+            return;
+        }
+
+        $item = $this->items[$index];
+        $satVal = $item['satuan_value'] ?? '';
+        $kemVal = strtolower((string) ($item['kemasan'] ?? ''));
+        $isRollRow = ($satVal === 'roll') || ($kemVal === 'roll') || (! empty($item['panjang_per_roll']) && (float) $item['panjang_per_roll'] > 0);
+        $isPvcRow = ! $isRollRow && $satVal === 'meter' && ! empty($item['panjang_meter']) && (float) $item['panjang_meter'] > 0;
+
+        if ($isPvcRow) {
+            $currentLembar = (float) ($item['qty_lembar'] ?? 1);
+            if ($currentLembar <= 1.0) {
+                return;
+            }
+            $newLembar = max(1.0, $currentLembar - 1.0);
+            $panjang = (float) $item['panjang_meter'];
+            $this->items[$index]['qty_lembar'] = $newLembar;
+            $this->items[$index]['jumlah'] = round($newLembar * $panjang, 3);
+        } else {
+            $currentQty = (float) ($item['jumlah'] ?? 1);
+            if ($currentQty <= 1.0) {
+                return;
+            }
+            $this->items[$index]['jumlah'] = max(1.0, $currentQty - 1.0);
+        }
+
+        $this->recalculateSubtotals();
     }
 
     public function updated($key, $value): void
@@ -429,13 +495,20 @@ class PembelianEdit extends Component
         $this->catalogLimit = 50;
     }
 
+    public function updatedSupplierId(): void
+    {
+        $this->catalogOnlySupplierProducts = false;
+    }
+
     public function updatedCatalogMerekId(): void
     {
+        $this->catalogOnlySupplierProducts = false;
         $this->catalogLimit = 50;
     }
 
     public function setCatalogMerek(?int $merekId): void
     {
+        $this->catalogOnlySupplierProducts = false;
         $this->catalogMerekId = ($this->catalogMerekId === $merekId) ? null : $merekId;
         $this->catalogLimit = 50;
     }
@@ -456,24 +529,115 @@ class PembelianEdit extends Component
         $this->catalogLimit += 50;
     }
 
+    /**
+     * Resolve product IDs from real purchase history AND brand IDs matching supplier name.
+     *
+     * @return array{purchased_ids: array<int, int>, merek_ids: array<int, int>, has_matches: bool}
+     */
+    protected function resolveSupplierCatalogMatches(): array
+    {
+        if (! $this->supplier_id) {
+            return ['purchased_ids' => [], 'merek_ids' => [], 'has_matches' => false];
+        }
+
+        $supplier = Supplier::find($this->supplier_id);
+        if (! $supplier) {
+            return ['purchased_ids' => [], 'merek_ids' => [], 'has_matches' => false];
+        }
+
+        $purchasedIds = DetailPembelian::query()
+            ->join('pembelian', 'pembelian.id', '=', 'detail_pembelian.pembelian_id')
+            ->where('pembelian.supplier_id', $supplier->id)
+            ->whereNull('pembelian.deleted_at')
+            ->where('pembelian.status', '!=', StatusPembelian::Cancelled->value)
+            ->distinct()
+            ->pluck('detail_pembelian.produk_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        $normalizedSupplier = strtolower(preg_replace('/[^a-z0-9\s]+/i', ' ', $supplier->nama_supplier) ?? '');
+        $noiseWords = [
+            'pt', 'cv', 'ud', 'pd', 'tb', 'fa', 'toko', 'pabrik', 'distributor', 'supplier',
+            'abadi', 'jaya', 'makmur', 'prima', 'sejahtera', 'sentosa', 'utama', 'indo',
+            'indonesia', 'group', 'mandiri', 'persada', 'perkasa', 'nusantara', 'karya',
+            'sumber', 'mitra', 'berkah', 'sukses', 'global', 'trading', 'building',
+            'material', 'gypsum', 'plafon', 'pvc', 'interior', 'bangunan', 'store', 'shop',
+        ];
+
+        $supplierTokens = array_values(array_filter(
+            preg_split('/\s+/', trim($normalizedSupplier)) ?: [],
+            fn (string $tok): bool => strlen($tok) >= 3 && ! in_array($tok, $noiseWords, true)
+        ));
+
+        $matchedMerekIds = Merek::query()
+            ->select(['id', 'nama_merek'])
+            ->get()
+            ->filter(function (Merek $merek) use ($normalizedSupplier, $supplierTokens): bool {
+                $brandLower = strtolower(trim($merek->nama_merek));
+                if (strlen($brandLower) < 3) {
+                    return false;
+                }
+
+                if (str_contains($normalizedSupplier, $brandLower)) {
+                    return true;
+                }
+
+                foreach ($supplierTokens as $token) {
+                    if ($token === $brandLower || (strlen($token) >= 4 && str_contains($brandLower, $token))) {
+                        return true;
+                    }
+                }
+
+                return false;
+            })
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->values()
+            ->all();
+
+        return [
+            'purchased_ids' => $purchasedIds,
+            'merek_ids' => $matchedMerekIds,
+            'has_matches' => ! empty($purchasedIds) || ! empty($matchedMerekIds),
+        ];
+    }
+
+    /**
+     * @param  array{purchased_ids: array<int, int>, merek_ids: array<int, int>, has_matches: bool}  $matches
+     */
+    protected function applyCatalogSupplierFilter($query, array $matches): void
+    {
+        $purchasedIds = $matches['purchased_ids'];
+        $merekIds = $matches['merek_ids'];
+
+        if (empty($purchasedIds) && empty($merekIds)) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $query->where(function ($sub) use ($purchasedIds, $merekIds) {
+            if (! empty($purchasedIds)) {
+                $sub->orWhereIn('produk.id', $purchasedIds);
+            }
+            if (! empty($merekIds)) {
+                $sub->orWhereIn('produk.merek_id', $merekIds);
+            }
+        });
+    }
+
     public function filterByCurrentSupplierBrands(): void
     {
         if (! $this->supplier_id) {
             return;
         }
 
-        $supplier = Supplier::find($this->supplier_id);
-        if ($supplier) {
-            $words = explode(' ', $supplier->nama_supplier);
-            $firstWord = trim($words[0] ?? '');
-            if ($firstWord) {
-                $merek = Merek::where('nama_merek', 'like', "%{$firstWord}%")->first();
-                if ($merek) {
-                    $this->catalogMerekId = $merek->id;
-                    $this->catalogLimit = 50;
-                }
-            }
+        $this->catalogOnlySupplierProducts = ! $this->catalogOnlySupplierProducts;
+        if ($this->catalogOnlySupplierProducts) {
+            $this->catalogMerekId = null;
+            $this->catalogViewTab = 'all';
         }
+        $this->catalogLimit = 50;
     }
 
     public function openCatalogModal(): void
@@ -493,9 +657,9 @@ class PembelianEdit extends Component
         }
         $this->catalogSelectedProductIds = array_values(array_unique($existingProductIds));
 
-        if ($this->supplier_id) {
-            $this->filterByCurrentSupplierBrands();
-        }
+        $matches = $this->resolveSupplierCatalogMatches();
+        // Auto-activate only when supplier name matches a factory brand so adding new items to an existing PO stays effortless.
+        $this->catalogOnlySupplierProducts = ! empty($matches['merek_ids']);
 
         $this->isCatalogModalOpen = true;
     }
@@ -556,7 +720,9 @@ class PembelianEdit extends Component
                 : [$this->catalogKategoriId];
             $query->whereIn('kategori_id', $catIds);
         }
-        if ($this->catalogMerekId) {
+        if ($this->catalogOnlySupplierProducts && $this->supplier_id) {
+            $this->applyCatalogSupplierFilter($query, $this->resolveSupplierCatalogMatches());
+        } elseif ($this->catalogMerekId) {
             $query->where('merek_id', $this->catalogMerekId);
         }
 
@@ -944,8 +1110,16 @@ class PembelianEdit extends Component
         $satuan = $item['satuan'] ?? '';
         $satuanVal = strtolower($item['satuan_value'] ?? $satuan);
 
+        $resolveProduk = function (int $id): ?Produk {
+            if (! array_key_exists($id, $this->loadedItemProduks)) {
+                $this->loadedItemProduks[$id] = Produk::find($id);
+            }
+
+            return $this->loadedItemProduks[$id];
+        };
+
         if ($produkId > 0 && ($panjangMeter === null && $isiPerKemasan === null)) {
-            $p = Produk::find($produkId);
+            $p = $resolveProduk($produkId);
             if ($p) {
                 $konv = $p->getKonversiFisik($jumlah);
 
@@ -957,7 +1131,7 @@ class PembelianEdit extends Component
         $isRollItem = (strcasecmp($kemasan ?? '', 'roll') === 0) || ($panjangRoll && $panjangRoll > 0);
         if ($isRollItem) {
             if ($produkId > 0) {
-                $p = Produk::find($produkId);
+                $p = $resolveProduk($produkId);
                 if ($p) {
                     $konv = $p->getKonversiFisik($jumlah);
                     if ($konv['has_conversion']) {
@@ -1060,11 +1234,49 @@ class PembelianEdit extends Component
         $total = $this->calculateTotal();
         $totalItems = count(array_filter($this->items, fn ($i) => ! empty($i['produk_id'])));
 
-        // Catalog modal products query
+        $badgeProductIds = collect($this->items)
+            ->filter(function (array $item): bool {
+                $pid = (int) ($item['produk_id'] ?? 0);
+                if ($pid <= 0 || (float) ($item['jumlah'] ?? 0) <= 0) {
+                    return false;
+                }
+                $hasLen = filled($item['panjang_meter'] ?? null);
+                $hasIsi = filled($item['isi_per_kemasan'] ?? null);
+                $isRoll = strcasecmp((string) ($item['kemasan'] ?? ''), 'roll') === 0
+                    || (filled($item['panjang_per_roll'] ?? null) && (float) $item['panjang_per_roll'] > 0);
+
+                return (! $hasLen && ! $hasIsi) || $isRoll;
+            })
+            ->pluck('produk_id')
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $this->loadedItemProduks = ! empty($badgeProductIds)
+            ? Produk::whereIn('id', $badgeProductIds)->get()->keyBy('id')->all()
+            : [];
+
+        // Catalog modal products & filter lookups (lazy-loaded only when modal is open)
         $catalogProducts = collect();
         $catalogTotalCount = 0;
+        $kategoris = collect();
+        $rootKategoris = collect();
+        $mereks = collect();
+        $supplierCatalogCount = 0;
+        $supplierPurchasedProductIds = [];
+
         if ($this->isCatalogModalOpen) {
-            $cQuery = Produk::with(['kategori', 'merek'])->withSum('stok', 'jumlah')->orderBy('nama', 'asc');
+            $supplierMatches = $this->resolveSupplierCatalogMatches();
+            $supplierPurchasedProductIds = $supplierMatches['purchased_ids'];
+
+            if ($this->supplier_id && $supplierMatches['has_matches']) {
+                $supplierCountQuery = Produk::query();
+                $this->applyCatalogSupplierFilter($supplierCountQuery, $supplierMatches);
+                $supplierCatalogCount = $supplierCountQuery->count();
+            }
+
+            $cQuery = Produk::with(['kategori', 'merek'])->withSum('stok', 'jumlah');
 
             if ($this->catalogViewTab === 'selected') {
                 $cQuery->whereIn('id', ! empty($this->catalogSelectedProductIds) ? $this->catalogSelectedProductIds : [0]);
@@ -1083,14 +1295,25 @@ class PembelianEdit extends Component
                         : [$this->catalogKategoriId];
                     $cQuery->whereIn('kategori_id', $catIds);
                 }
-                if ($this->catalogMerekId) {
+                if ($this->catalogOnlySupplierProducts && $this->supplier_id) {
+                    $this->applyCatalogSupplierFilter($cQuery, $supplierMatches);
+                } elseif ($this->catalogMerekId) {
                     $cQuery->where('merek_id', $this->catalogMerekId);
                 }
                 $this->applyCatalogStatusStokFilter($cQuery);
             }
 
-            $catalogTotalCount = $cQuery->count();
-            $catalogProducts = $cQuery->take($this->catalogLimit)->get();
+            $catalogTotalCount = (clone $cQuery)->count();
+
+            if ($this->catalogOnlySupplierProducts && ! empty($supplierPurchasedProductIds)) {
+                $placeholders = implode(',', array_fill(0, count($supplierPurchasedProductIds), '?'));
+                $cQuery->orderByRaw("CASE WHEN produk.id IN ({$placeholders}) THEN 0 ELSE 1 END", $supplierPurchasedProductIds);
+            }
+
+            $catalogProducts = $cQuery->orderBy('nama', 'asc')->take($this->catalogLimit)->get();
+            $kategoris = Kategori::whereNull('deleted_at')->orderBy('nama_kategori')->get();
+            $rootKategoris = Kategori::root()->with('children')->whereNull('deleted_at')->orderBy('nama_kategori')->get();
+            $mereks = Merek::whereNull('deleted_at')->whereHas('produks')->orderBy('nama_merek')->get();
         }
 
         // Quick search results
@@ -1115,13 +1338,15 @@ class PembelianEdit extends Component
         return view('livewire.purchasing.pembelian-edit', [
             'suppliers' => Supplier::whereNull('deleted_at')->orderBy('nama_supplier')->get(),
             'gudangs' => Gudang::whereNull('deleted_at')->orderBy('nama_gudang')->get(),
-            'kategoris' => Kategori::whereNull('deleted_at')->orderBy('nama_kategori')->get(),
-            'rootKategoris' => Kategori::root()->with('children')->whereNull('deleted_at')->orderBy('nama_kategori')->get(),
-            'mereks' => Merek::whereNull('deleted_at')->whereHas('produks')->orderBy('nama_merek')->get(),
+            'kategoris' => $kategoris,
+            'rootKategoris' => $rootKategoris,
+            'mereks' => $mereks,
             'produks' => $produksForView,
             'quickResults' => $quickResults,
             'catalogProducts' => $catalogProducts,
             'catalogTotalCount' => $catalogTotalCount,
+            'supplierCatalogCount' => $supplierCatalogCount,
+            'supplierPurchasedProductIds' => $supplierPurchasedProductIds,
             'total' => $total,
             'totalItems' => $totalItems,
         ]);

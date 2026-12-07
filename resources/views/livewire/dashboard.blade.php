@@ -16,10 +16,11 @@
                 <button type="button" wire:click="$set('period', 'custom')" class="btn text-nowrap px-2 px-sm-2.5 {{ $period === 'custom' ? 'btn-primary' : 'btn-outline-secondary' }}">Kustom</button>
             </div>
             @if($period === 'custom')
-                <div class="d-flex align-items-center gap-1 w-100 w-sm-auto">
-                    <input type="date" wire:model.live="startDate" class="form-control form-control-sm flex-fill" style="min-width: 120px;">
-                    <span class="text-muted small">-</span>
-                    <input type="date" wire:model.live="endDate" class="form-control form-control-sm flex-fill" style="min-width: 120px;">
+                <div class="w-100 w-sm-auto" style="min-width: 225px;">
+                    <x-date-range-picker
+                        placeholder="Pilih Rentang Tanggal"
+                        :show-presets="false"
+                    />
                 </div>
             @endif
         </div>

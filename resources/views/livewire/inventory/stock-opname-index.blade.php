@@ -182,17 +182,8 @@
 
             <!-- Tier 2: Date Range, PerPage & Reset -->
             <div class="row g-2 align-items-center">
-                <div class="col-6 col-md-3">
-                    <div class="input-group input-group-sm">
-                        <span class="input-group-text bg-light">Dari</span>
-                        <input type="date" wire:model.live="startDate" class="form-control">
-                    </div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <div class="input-group input-group-sm">
-                        <span class="input-group-text bg-light">Sampai</span>
-                        <input type="date" wire:model.live="endDate" class="form-control">
-                    </div>
+                <div class="col-12 col-md-6">
+                    <x-date-range-picker placeholder="Semua Tanggal Opname" />
                 </div>
                 <div class="col-6 col-md-3">
                     <div class="input-group input-group-sm">

@@ -106,34 +106,14 @@
 
     <!-- Filters & Search -->
     <div class="card mb-3 mb-md-4 border-0 shadow-sm">
-        <div class="card-body p-2.5 p-md-3">
-            <!-- Quick Date Presets -->
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2.5 pb-2 border-bottom">
-                <div class="d-flex align-items-center gap-1 nav-pills-scrollable flex-nowrap pb-1 pb-md-0">
-                    <span class="small text-muted me-1 text-nowrap"><i class="bi bi-calendar3 me-1"></i>Periode:</span>
-                    <button type="button" wire:click="setDatePreset('today')" class="btn btn-sm text-nowrap {{ $datePreset === 'today' ? 'btn-primary' : 'btn-outline-secondary' }}">
-                        Hari Ini
-                    </button>
-                    <button type="button" wire:click="setDatePreset('yesterday')" class="btn btn-sm text-nowrap {{ $datePreset === 'yesterday' ? 'btn-primary' : 'btn-outline-secondary' }}">
-                        Kemarin
-                    </button>
-                    <button type="button" wire:click="setDatePreset('7days')" class="btn btn-sm text-nowrap {{ $datePreset === '7days' ? 'btn-primary' : 'btn-outline-secondary' }}">
-                        7 Hari
-                    </button>
-                    <button type="button" wire:click="setDatePreset('month')" class="btn btn-sm text-nowrap {{ $datePreset === 'month' ? 'btn-primary' : 'btn-outline-secondary' }}">
-                        Bulan Ini
-                    </button>
-                    <button type="button" wire:click="setDatePreset('all')" class="btn btn-sm text-nowrap {{ $datePreset === '' && $startDate === '' && $endDate === '' ? 'btn-dark' : 'btn-outline-secondary' }}">
-                        Semua Waktu
-                    </button>
-                </div>
-
-                @if ($search !== '' || $metodeFilter !== '' || $sumberFilter !== '' || $statusFilter !== 'aktif' || $startDate !== '' || $endDate !== '')
+        <div class="card-body p-3">
+            @if ($search !== '' || $metodeFilter !== '' || $sumberFilter !== '' || $statusFilter !== 'aktif' || $startDate !== '' || $endDate !== '')
+                <div class="d-flex justify-content-end mb-2">
                     <button type="button" wire:click="resetFilters" class="btn btn-sm btn-link text-danger text-decoration-none p-0">
                         <i class="bi bi-arrow-counterclockwise me-1"></i>Reset Filter
                     </button>
-                @endif
-            </div>
+                </div>
+            @endif
 
             <div class="row g-2">
                 <div class="col-12 col-md-4 col-lg-3">
@@ -182,14 +162,9 @@
                     </select>
                 </div>
 
-                <div class="col-6 col-md-4 col-lg-2">
-                    <label class="form-label small text-muted mb-1">Dari Tanggal</label>
-                    <input type="date" wire:model.live="startDate" class="form-control form-control-sm">
-                </div>
-
-                <div class="col-6 col-md-4 col-lg-2">
-                    <label class="form-label small text-muted mb-1">Sampai Tanggal</label>
-                    <input type="date" wire:model.live="endDate" class="form-control form-control-sm">
+                <div class="col-12 col-md-8 col-lg-4">
+                    <label class="form-label small text-muted mb-1">Rentang Tanggal</label>
+                    <x-date-range-picker placeholder="Semua Tanggal" />
                 </div>
             </div>
         </div>

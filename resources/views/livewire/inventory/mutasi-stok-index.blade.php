@@ -204,13 +204,9 @@
 
             <!-- Second Row: Multi-Criteria Filter Dropdowns -->
             <div class="row g-2">
-                <div class="col-6 col-md-3 col-lg-2">
-                    <label class="form-label small text-muted mb-1">Dari Tanggal</label>
-                    <input type="date" wire:model.live="startDate" class="form-control form-control-sm">
-                </div>
-                <div class="col-6 col-md-3 col-lg-2">
-                    <label class="form-label small text-muted mb-1">Sampai Tanggal</label>
-                    <input type="date" wire:model.live="endDate" class="form-control form-control-sm">
+                <div class="col-12 col-md-6 col-lg-4">
+                    <label class="form-label small text-muted mb-1">Rentang Tanggal</label>
+                    <x-date-range-picker placeholder="Semua Tanggal" />
                 </div>
                 <div class="col-6 col-md-3 col-lg-2">
                     <label class="form-label small text-muted mb-1">Arah Mutasi</label>

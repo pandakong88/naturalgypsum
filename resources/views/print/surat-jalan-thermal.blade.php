@@ -414,15 +414,19 @@
             <span>Penerima:</span>
             <span class="fw-bold">{{ $penjualan->pelanggan->nama ?? 'Umum' }}</span>
         </div>
-        @if (filled($penjualan->pelanggan?->kontak))
+        @php
+            $kontakPelanggan = trim((string) ($penjualan->pelanggan?->kontak ?? ''));
+            $alamatPelanggan = trim((string) ($penjualan->pelanggan?->alamat ?? ''));
+        @endphp
+        @if ($kontakPelanggan !== '' && $kontakPelanggan !== '-')
             <div class="meta-row">
                 <span>Kontak:</span>
-                <span>{{ $penjualan->pelanggan->kontak }}</span>
+                <span>{{ $kontakPelanggan }}</span>
             </div>
         @endif
-        @if (filled($penjualan->pelanggan?->alamat))
+        @if ($alamatPelanggan !== '' && $alamatPelanggan !== '-')
             <div class="notes-box" style="margin-top: 2px;">
-                Alamat: {{ $penjualan->pelanggan->alamat }}
+                Alamat: {{ $alamatPelanggan }}
             </div>
         @endif
         @if (filled($penjualan->nama_sopir) || filled($penjualan->plat_nomor))
@@ -442,14 +446,22 @@
             @foreach ($details as $detail)
                 @php
                     $qty = (float) $detail->jumlah;
-                    $totalFisik += $qty;
                     $unitCode = $detail->produk?->satuan?->value ?? '';
                     $shortUnit = $shortUnitMap[$unitCode] ?? ($detail->produk?->satuan?->label() ?? 'unit');
                     $qtyStr = number_format($qty, $qty == floor($qty) ? 0 : 2, ',', '.');
                     $pkgNote = $detail->produk?->getKonversiFisik($qty);
+
+                    if ($pkgNote && ($pkgNote['qty_lembar'] ?? null) !== null) {
+                        $qtyLbr = (float) $pkgNote['qty_lembar'];
+                        $qtyLbrStr = number_format($qtyLbr, $qtyLbr == floor($qtyLbr) ? 0 : 2, ',', '.');
+                        $qtyBadge = $qtyLbrStr . ' lbr (' . $qtyStr . ' m)';
+                    } else {
+                        $qtyBadge = $qtyStr . ' ' . $shortUnit;
+                    }
+
                     $showPkgNote = $pkgNote
                         && ! empty($pkgNote['has_conversion'])
-                        && (((int) ($pkgNote['jumlah_kemasan_utuh'] ?? 0)) > 0 || ($pkgNote['qty_lembar'] ?? null) !== null);
+                        && ((int) ($pkgNote['jumlah_kemasan_utuh'] ?? 0)) > 0;
                 @endphp
                 <div class="item-block">
                     <div class="item-name">{{ $itemNo++ }}. {{ $detail->produk->nama ?? '-' }}</div>
@@ -457,7 +469,7 @@
                         <span>
                             <span class="check-square"></span>{{ filled($detail->produk?->kode_katalog) ? 'SKU: ' . $detail->produk->kode_katalog : 'Cek Muat' }}
                         </span>
-                        <span>QTY: {{ $qtyStr }} {{ $shortUnit }}</span>
+                        <span>QTY: {{ $qtyBadge }}</span>
                     </div>
                     @if ($showPkgNote)
                         <div class="item-badge-note">&gt; {{ $pkgNote['badge_text'] }}</div>
@@ -468,9 +480,16 @@
 
         <div class="divider-double"></div>
 
+        @php
+            $ringkasanMuatan = $penjualan->getRingkasanMuatanFisik();
+        @endphp
+        <div class="meta-row">
+            <span>TOTAL ITEM:</span>
+            <span class="fw-bold">{{ $ringkasanMuatan['total_jenis'] }} macam</span>
+        </div>
         <div class="total-row">
             <span>TOTAL MUATAN FISIK:</span>
-            <span>{{ number_format($totalFisik, $totalFisik == floor($totalFisik) ? 0 : 2, ',', '.') }} unit</span>
+            <span style="text-align: right;">{{ $ringkasanMuatan['summary_text'] }}</span>
         </div>
 
         @if (filled($penjualan->keterangan))

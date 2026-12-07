@@ -122,11 +122,7 @@
                     </select>
                 </div>
                 <div class="col-9 col-sm-6 col-md-4 col-lg-2">
-                    <div class="input-group input-group-sm">
-                        <input type="date" wire:model.live="startDate" class="form-control" title="Dari Tanggal">
-                        <span class="input-group-text bg-light px-1">-</span>
-                        <input type="date" wire:model.live="endDate" class="form-control" title="Sampai Tanggal">
-                    </div>
+                    <x-date-range-picker placeholder="Semua Tanggal" />
                 </div>
                 <div class="col-3 col-md-12 col-lg-1 text-end">
                     <button wire:click="resetFilters" class="btn btn-outline-secondary btn-sm w-100" title="Reset Seluruh Filter">

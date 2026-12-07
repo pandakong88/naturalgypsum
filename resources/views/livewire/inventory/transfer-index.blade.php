@@ -212,13 +212,9 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="col-6 col-md-3">
-                    <label class="form-label small text-muted mb-1">Dari Tanggal</label>
-                    <input type="date" wire:model.live="startDate" class="form-control form-control-sm">
-                </div>
-                <div class="col-6 col-md-3">
-                    <label class="form-label small text-muted mb-1">Sampai Tanggal</label>
-                    <input type="date" wire:model.live="endDate" class="form-control form-control-sm">
+                <div class="col-12 col-md-6">
+                    <label class="form-label small text-muted mb-1">Rentang Tanggal</label>
+                    <x-date-range-picker placeholder="Semua Tanggal" />
                 </div>
             </div>
 

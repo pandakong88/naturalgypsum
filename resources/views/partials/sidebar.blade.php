@@ -112,6 +112,12 @@
                 <span>Piutang</span>
             </a>
         @endcan
+        @if (auth()->user()->can('view_purchases') && auth()->user()->can('view_purchase_prices'))
+            <a href="{{ route('hutang-supplier.index') }}" class="nav-link {{ request()->routeIs('hutang-supplier.*') ? 'active' : '' }}" title="Hutang Supplier">
+                <i class="bi bi-receipt-cutoff"></i>
+                <span>Hutang Supplier</span>
+            </a>
+        @endif
         @can('view_production')
             <a href="{{ route('produksi.index') }}" class="nav-link {{ request()->routeIs('produksi.*') ? 'active' : '' }}" title="Produksi">
                 <i class="bi bi-gear-wide-connected"></i>

@@ -162,11 +162,7 @@
                 @if($period === 'custom')
                     <div class="col-12 col-md-3">
                         <label class="form-label small fw-semibold mb-1">Rentang Tanggal</label>
-                        <div class="input-group input-group-sm">
-                            <input type="date" wire:model.live="startDate" class="form-control">
-                            <span class="input-group-text">s/d</span>
-                            <input type="date" wire:model.live="endDate" class="form-control">
-                        </div>
+                        <x-date-range-picker placeholder="Pilih Rentang Tanggal" :show-presets="false" />
                     </div>
                 @endif
                 <div class="col-4 col-md-auto d-flex align-items-end">

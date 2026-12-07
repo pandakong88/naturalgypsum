@@ -53,85 +53,98 @@
     @endif
 
     <form wire:submit="save">
-        <!-- Purchase Header Card -->
+        <!-- Purchase Header Card (Compact 2-Column Layout — Selaras dengan Penjualan) -->
         <div class="card border-0 shadow-sm mb-4">
-            <div class="card-header bg-white py-3">
+            <div class="card-header bg-white py-2 px-3 px-md-4 border-bottom">
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <h6 class="card-title fw-bold mb-0 text-primary">
-                        <i class="bi bi-info-circle me-1"></i> Informasi Pesanan & Supplier
+                        <i class="bi bi-receipt-cutoff me-2"></i>Informasi Pesanan &amp; Supplier
                     </h6>
-                    <span class="badge bg-light text-dark border">
+                    <span class="badge bg-light text-dark border font-monospace">
                         No. Ref: {{ $pembelian->no_pembelian }}
                     </span>
                 </div>
             </div>
-            <div class="card-body">
-                <div class="alert alert-warning-subtle text-warning-emphasis border border-warning-subtle py-2 px-3 mb-3 small d-flex align-items-center">
-                    <i class="bi bi-info-circle-fill fs-5 me-2"></i>
+            <div class="card-body p-3 p-md-4">
+                <div class="alert alert-warning-subtle text-warning-emphasis border border-warning-subtle py-2 px-3 mb-3 small d-flex align-items-center gap-2">
+                    <i class="bi bi-info-circle-fill flex-shrink-0"></i>
                     <div>
-                        <strong>Pengeditan PO:</strong> Mengubah item atau nominal PO ini tidak akan mempengaruhi stok fisik gudang saat ini. Dokumen logistik fisik (Surat Jalan pabrik, Plat Truk, Faktur Supplier) akan diinput saat armada tiba melalui tombol <em>"Terima Barang"</em>.
+                        <strong>Pengeditan PO:</strong> Mengubah item/nominal PO tidak mempengaruhi stok gudang saat ini. Dokumen logistik fisik diisi nanti saat klik <em>"Terima Barang"</em>.
                     </div>
                 </div>
 
-                <div class="row g-3">
-                    <!-- Supplier -->
-                    <div class="col-md-4">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <label class="form-label fw-semibold mb-0">Supplier <span class="text-danger">*</span></label>
-                            <button type="button" wire:click="openQuickSupplierModal" class="btn btn-link btn-sm p-0 text-decoration-none text-success fw-semibold">
-                                <i class="bi bi-plus-circle me-1"></i>+ Supplier Baru
-                            </button>
+                <div class="row g-3 g-lg-4">
+                    <!-- KOLOM KIRI: Supplier & Gudang -->
+                    <div class="col-lg-6 border-end-lg">
+                        <div class="row g-2 g-sm-3">
+                            <div class="col-12">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label class="form-label fw-bold mb-0 text-dark small">
+                                        <i class="bi bi-truck me-1 text-primary"></i>Supplier / Pabrik <span class="text-danger">*</span>
+                                    </label>
+                                    <button type="button" wire:click="openQuickSupplierModal" class="btn btn-sm btn-outline-success py-0 px-2 fw-semibold" style="font-size: 0.74rem;">
+                                        <i class="bi bi-plus-circle me-1"></i>Supplier Baru
+                                    </button>
+                                </div>
+                                <select wire:model.live="supplier_id" class="form-select form-select-sm @error('supplier_id') is-invalid @enderror">
+                                    <option value="">-- Pilih Supplier --</option>
+                                    @foreach ($suppliers as $supplier)
+                                        <option value="{{ $supplier->id }}">{{ $supplier->nama_supplier }}</option>
+                                    @endforeach
+                                </select>
+                                @error('supplier_id')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label fw-bold mb-1 text-dark small">
+                                    <i class="bi bi-buildings me-1 text-primary"></i>Rencana Gudang Bongkar / Penerimaan
+                                </label>
+                                <div class="input-group input-group-sm">
+                                    <select wire:model="default_gudang_id" class="form-select form-select-sm">
+                                        @foreach ($gudangs as $gudang)
+                                            <option value="{{ $gudang->id }}">{{ $gudang->nama_gudang }} ({{ $gudang->kode_gudang }})</option>
+                                        @endforeach
+                                    </select>
+                                    <button type="button" wire:click="applyDefaultGudangToAll" class="btn btn-outline-primary text-nowrap" title="Terapkan gudang ini ke seluruh baris barang di bawah">
+                                        <i class="bi bi-arrow-down-square me-1"></i>Set Semua
+                                    </button>
+                                </div>
+                            </div>
                         </div>
-                        <select wire:model.live="supplier_id" class="form-select @error('supplier_id') is-invalid @enderror">
-                            <option value="">-- Pilih Supplier --</option>
-                            @foreach ($suppliers as $supplier)
-                                <option value="{{ $supplier->id }}">{{ $supplier->nama_supplier }}</option>
-                            @endforeach
-                        </select>
-                        @error('supplier_id')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
                     </div>
 
-                    <!-- Tanggal PO -->
-                    <div class="col-6 col-md-4">
-                        <label class="form-label fw-semibold">Tanggal Pemesanan (PO) <span class="text-danger">*</span></label>
-                        <input type="date" wire:model="tanggal" class="form-control @error('tanggal') is-invalid @enderror">
-                        @error('tanggal')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
-                    </div>
+                    <!-- KOLOM KANAN: Tanggal, Jatuh Tempo, & Catatan -->
+                    <div class="col-lg-6">
+                        <div class="row g-2 g-sm-3">
+                            <div class="col-6">
+                                <label class="form-label fw-bold mb-1 text-dark small">
+                                    <i class="bi bi-calendar-event me-1 text-primary"></i>Tanggal PO <span class="text-danger">*</span>
+                                </label>
+                                <input type="date" wire:model="tanggal" class="form-control form-control-sm @error('tanggal') is-invalid @enderror">
+                                @error('tanggal')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                            </div>
 
-                    <!-- Tanggal Jatuh Tempo -->
-                    <div class="col-6 col-md-4">
-                        <label class="form-label fw-semibold">Perkiraan Jatuh Tempo</label>
-                        <input type="date" wire:model="tanggal_jatuh_tempo" class="form-control @error('tanggal_jatuh_tempo') is-invalid @enderror">
-                        <div class="form-text small d-none d-sm-block">Opsional jika ada kesepakatan TOP (Term of Payment) dengan supplier.</div>
-                        @error('tanggal_jatuh_tempo')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
-                    </div>
+                            <div class="col-6">
+                                <label class="form-label fw-bold mb-1 text-dark small">
+                                    <i class="bi bi-clock-history me-1 text-primary"></i>Jatuh Tempo (TOP)
+                                </label>
+                                <input type="date" wire:model="tanggal_jatuh_tempo" class="form-control form-control-sm @error('tanggal_jatuh_tempo') is-invalid @enderror">
+                                @error('tanggal_jatuh_tempo')
+                                    <div class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                            </div>
 
-                    <!-- Default Gudang Tujuan Penerimaan -->
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold">Rencana Gudang Bongkar / Penerimaan</label>
-                        <div class="input-group">
-                            <select wire:model="default_gudang_id" class="form-select">
-                                @foreach ($gudangs as $gudang)
-                                    <option value="{{ $gudang->id }}">{{ $gudang->nama_gudang }} ({{ $gudang->kode_gudang }})</option>
-                                @endforeach
-                            </select>
-                            <button type="button" wire:click="applyDefaultGudangToAll" class="btn btn-outline-secondary" title="Terapkan gudang ini ke seluruh baris barang di bawah">
-                                <i class="bi bi-arrow-repeat me-1"></i>Set Semua
-                            </button>
+                            <div class="col-12">
+                                <label class="form-label fw-bold mb-1 text-dark small">
+                                    <i class="bi bi-journal-text me-1 text-primary"></i>Catatan / Keterangan Pemesanan
+                                </label>
+                                <input type="text" wire:model="keterangan" class="form-control form-control-sm" placeholder="Contoh: PO Vifon motif kayu, estimasi muat pabrik hari Kamis">
+                            </div>
                         </div>
-                        <div class="form-text small">Gudang tujuan di mana barang akan dibongkar saat truk ekspedisi tiba.</div>
-                    </div>
-
-                    <!-- Catatan Tambahan -->
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold">Catatan / Keterangan Pemesanan</label>
-                        <input type="text" wire:model="keterangan" class="form-control" placeholder="Contoh: PO Vifon motif kayu pesanan PO-01, estimasi muat pabrik hari Kamis">
                     </div>
                 </div>
             </div>
@@ -207,68 +220,78 @@
 
                 <!-- Items Table -->
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 table-mobile-cards">
+                    <table class="table table-bordered align-middle mb-0 table-mobile-cards">
                         <thead class="table-light">
                             <tr>
-                                <th style="width: 40px;" class="text-center text-muted">#</th>
-                                <th style="min-width: 320px;">Produk / Motif Barang</th>
-                                <th style="min-width: 300px;">Kuantitas (Lembar & Meter)</th>
-                                <th style="min-width: 170px;" class="text-end">Harga Beli Satuan</th>
-                                <th style="min-width: 160px;" class="text-end">Subtotal</th>
-                                <th style="width: 50px;" class="text-center"></th>
+                                <th style="width: 38px;" class="text-center">#</th>
+                                <th style="min-width: 240px;">Produk &amp; Gudang Tujuan <span class="text-danger">*</span></th>
+                                <th style="min-width: 140px;" class="text-end text-nowrap">Harga Beli Satuan <span class="text-danger">*</span></th>
+                                <th style="min-width: 175px;" class="text-center text-nowrap">Jumlah <span class="text-danger">*</span></th>
+                                <th style="min-width: 130px;" class="text-end text-nowrap">Subtotal</th>
+                                <th style="width: 44px;" class="text-center">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
                             @foreach ($items as $index => $item)
+                                @php
+                                    $curStok = (float) ($item['current_stock'] ?? 0);
+                                    $satVal = $item['satuan_value'] ?? '';
+                                    $kemVal = strtolower($item['kemasan'] ?? '');
+                                    $isRollRow = ($satVal === 'roll') || ($kemVal === 'roll') || (!empty($item['panjang_per_roll']) && (float) $item['panjang_per_roll'] > 0);
+                                    $isPvcRow = !$isRollRow && $satVal === 'meter' && !empty($item['panjang_meter']) && (float) $item['panjang_meter'] > 0;
+                                    $badge = $this->getItemPhysicalBadge($item);
+                                @endphp
                                 <tr wire:key="item-row-{{ $index }}">
                                     <!-- Col 1: # -->
-                                    <td class="text-center text-muted fw-semibold d-none d-md-table-cell">{{ $index + 1 }}</td>
+                                    <td class="text-center text-muted fw-semibold small d-none d-md-table-cell">{{ $index + 1 }}</td>
 
-                                    <!-- Col 2: Nama Produk & Metadata -->
-                                    <td data-label="Baris #{{ $index + 1 }} — Produk">
+                                    <!-- Col 2: Produk & Gudang Tujuan -->
+                                    <td data-label="Baris #{{ $index + 1 }} — Produk & Gudang">
                                         @if (!empty($item['produk_id']))
                                             <div class="d-flex align-items-start gap-2">
-                                                <!-- Image Thumbnail with Hover Preview & Lightbox -->
-                                                <div class="position-relative d-inline-block flex-shrink-0" x-data="{ showPreview: false }">
+                                                <!-- Image Thumbnail (0ms Global Lightbox) -->
+                                                <div class="flex-shrink-0">
                                                     @if (!empty($item['foto_url']))
                                                         <img src="{{ $item['foto_url'] }}" alt="{{ $item['nama_produk'] ?? '' }}"
                                                              class="rounded border object-fit-cover"
-                                                             style="width: 38px; height: 38px; cursor: pointer;"
+                                                             style="width: 40px; height: 40px; cursor: pointer;"
                                                              loading="lazy"
-                                                             @mouseenter="showPreview = true"
-                                                             @mouseleave="showPreview = false"
-                                                             wire:click.stop="openImageModal({{ (int) $item['produk_id'] }})">
-                                                        <div x-show="showPreview"
-                                                             class="position-absolute shadow-lg rounded-3 border bg-white p-1 text-center"
-                                                             style="bottom: 100%; left: 0; z-index: 1085; min-width: 180px; max-width: 240px; pointer-events: none; margin-bottom: 6px;"
-                                                             x-cloak>
-                                                            <img src="{{ $item['foto_url'] }}" alt="{{ $item['nama_produk'] ?? '' }}" class="img-fluid rounded" style="max-height: 180px; object-fit: contain;">
-                                                            <div class="small fw-bold text-dark text-truncate mt-1 px-1" style="font-size: 0.72rem;">{{ $item['nama_produk'] ?? '' }}</div>
-                                                        </div>
+                                                             title="Klik untuk memperbesar foto"
+                                                             @click.stop="$dispatch('open-image-lightbox', {
+                                                                 url: {{ \Illuminate\Support\Js::from($item['foto_url']) }},
+                                                                 nama: {{ \Illuminate\Support\Js::from($item['nama_produk'] ?? '') }},
+                                                                 kode: {{ \Illuminate\Support\Js::from($item['kode_katalog'] ?? null) }},
+                                                                 harga: {{ \Illuminate\Support\Js::from('Rp ' . number_format((float) ($item['harga_beli_satuan'] ?? 0), 0, ',', '.')) }},
+                                                                 satuan: {{ \Illuminate\Support\Js::from($item['satuan'] ?? null) }},
+                                                                 detailUrl: {{ \Illuminate\Support\Js::from(route('master.produk.show', (int) $item['produk_id'])) }}
+                                                             })">
                                                     @else
-                                                        <div class="bg-light rounded border d-flex align-items-center justify-content-center text-muted" style="width: 38px; height: 38px;" title="Belum ada foto">
+                                                        <div class="bg-light rounded border d-flex align-items-center justify-content-center text-muted" style="width: 40px; height: 40px;" title="Belum ada foto">
                                                             <i class="bi bi-image" style="font-size: 1rem;"></i>
                                                         </div>
                                                     @endif
                                                 </div>
                                                 <div class="min-w-0 flex-grow-1">
-                                                    <div class="fw-bold text-dark fs-6">{{ $item['nama_produk'] ?? ('Produk #'.($item['produk_id'] ?? '')) }}</div>
-                                                    <div class="d-flex align-items-center gap-2 mt-1 flex-wrap" style="font-size: 0.78rem;">
+                                                    <div class="fw-bold text-dark" style="font-size: 0.9rem; line-height: 1.3;">{{ $item['nama_produk'] ?? ('Produk #'.($item['produk_id'] ?? '')) }}</div>
+                                                    <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
                                                         @if (!empty($item['kode_katalog']))
-                                                            <span class="badge bg-light text-secondary border font-monospace">{{ $item['kode_katalog'] }}</span>
+                                                            <span class="badge bg-light text-dark border font-monospace" style="font-size: 0.68rem;">{{ $item['kode_katalog'] }}</span>
                                                         @endif
-                                                        <span class="badge bg-light text-dark border">{{ $item['satuan'] ?? 'Unit' }}</span>
-                                                        <span class="text-muted"><i class="bi bi-box me-1"></i>Stok: <strong>{{ number_format((float) ($item['current_stock'] ?? 0), 1) }}</strong></span>
-
-                                                        <!-- Gudang Tujuan inline dropdown -->
-                                                        <span class="text-muted ms-1"><i class="bi bi-geo-alt me-1 text-primary"></i>Gudang:</span>
-                                                        <select wire:model.live="items.{{ $index }}.gudang_id"
-                                                                class="form-select form-select-sm d-inline-block border-0 bg-light py-0 ps-1 pe-4 text-secondary fw-semibold"
-                                                                style="width: auto; font-size: 0.78rem; height: auto;">
-                                                            @foreach ($gudangs as $g)
-                                                                <option value="{{ $g->id }}">{{ $g->nama_gudang }}</option>
-                                                            @endforeach
-                                                        </select>
+                                                        <!-- Gudang Tujuan Pill Select -->
+                                                        <span class="d-inline-flex align-items-center bg-secondary-subtle text-secondary border rounded-1 px-1" style="font-size: 0.68rem;">
+                                                            <i class="bi bi-building me-1"></i>
+                                                            <select wire:model.live="items.{{ $index }}.gudang_id"
+                                                                    class="form-select form-select-sm border-0 bg-transparent py-0 ps-0 pe-3 text-secondary fw-semibold shadow-none"
+                                                                    style="width: auto; font-size: 0.68rem; height: auto; line-height: 1.3;">
+                                                                @foreach ($gudangs as $g)
+                                                                    <option value="{{ $g->id }}">{{ $g->nama_gudang }}</option>
+                                                                @endforeach
+                                                            </select>
+                                                        </span>
+                                                        <!-- Badge Stok -->
+                                                        <span class="badge {{ $curStok <= 0 ? 'bg-danger text-white' : 'bg-info-subtle text-info' }} border" style="font-size: 0.68rem;">
+                                                            Stok: {{ number_format($curStok, 2, ',', '.') }} {{ $satVal ?: ($item['satuan'] ?? '') }}
+                                                        </span>
                                                     </div>
                                                 </div>
                                             </div>
@@ -291,104 +314,10 @@
                                         @enderror
                                     </td>
 
-                                    <td data-label="Kuantitas">
-                                        @php
-                                            $satVal = $item['satuan_value'] ?? '';
-                                            $kemVal = strtolower($item['kemasan'] ?? '');
-                                            $isRollRow = ($satVal === 'roll') || ($kemVal === 'roll') || (!empty($item['panjang_per_roll']) && (float)$item['panjang_per_roll'] > 0);
-                                            $isPvcRow = !$isRollRow && $satVal === 'meter' && !empty($item['panjang_meter']) && (float)$item['panjang_meter'] > 0;
-                                        @endphp
-                                        @if ($isPvcRow)
-                                            <!-- Format Khusus Plafon PVC: [Lembar] x [Panjang m] = [Total Meter] -->
-                                            <div>
-                                                <div class="d-flex align-items-center gap-1 flex-wrap">
-                                                    <div class="input-group input-group-sm" style="width: 115px;">
-                                                        <input type="number" step="1" min="1"
-                                                               wire:model.live.debounce.300ms="items.{{ $index }}.qty_lembar"
-                                                               class="form-control text-end fw-bold px-2"
-                                                               placeholder="Lbr"
-                                                               title="Ketik jumlah lembar fisik nota"
-                                                               style="min-width: 65px;">
-                                                        <span class="input-group-text bg-light text-muted px-1" style="font-size: 0.75rem;">lbr</span>
-                                                    </div>
-
-                                                    <span class="text-muted fw-bold px-1">&times;</span>
-
-                                                    <div class="input-group input-group-sm" style="width: 78px;">
-                                                        <input type="number" step="0.1" min="0.5"
-                                                               wire:model.live.debounce.300ms="items.{{ $index }}.panjang_meter"
-                                                               class="form-control text-end px-1"
-                                                               placeholder="Pjg"
-                                                               title="Panjang per lembar (meter)">
-                                                        <span class="input-group-text bg-light text-muted px-1" style="font-size: 0.75rem;">m</span>
-                                                    </div>
-
-                                                    <span class="text-muted fw-bold px-1">=</span>
-
-                                                    <div class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-2 fs-6 fw-bold text-nowrap" style="min-width: 65px; text-align: right;">
-                                                        {{ number_format((float) ($item['jumlah'] ?? 0), 1) }} <small style="font-size: 0.7rem;">m</small>
-                                                    </div>
-
-                                                    <button type="button" wire:click="openCalculator({{ $index }})"
-                                                            class="btn btn-outline-secondary btn-sm"
-                                                            title="Kalkulator Konversi Dus & Lembar">
-                                                        <i class="bi bi-calculator"></i>
-                                                    </button>
-                                                </div>
-                                                @php
-                                                    $badge = $this->getItemPhysicalBadge($item);
-                                                @endphp
-                                                @if ($badge)
-                                                    <div class="mt-1">
-                                                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle font-monospace" style="font-size: 0.72rem;">
-                                                            {{ $badge }}
-                                                        </span>
-                                                    </div>
-                                                @else
-                                                    <div class="text-muted mt-1" style="font-size: 0.72rem;">
-                                                        <i class="bi bi-info-circle me-1"></i>Input lembar &times; panjang = total meter
-                                                    </div>
-                                                @endif
-                                            </div>
-                                        @else
-                                            <!-- Format Standar Non-PVC (Batang, Lembar, Dus, Pcs) -->
-                                            <div>
-                                                <div class="d-flex align-items-center gap-2">
-                                                    <div class="input-group input-group-sm" style="max-width: 200px;">
-                                                        <input type="number" step="any" min="0.001"
-                                                               wire:model.live.debounce.300ms="items.{{ $index }}.jumlah"
-                                                               class="form-control text-end fw-bold px-2 @error('items.'.$index.'.jumlah') is-invalid @enderror"
-                                                               placeholder="0"
-                                                               style="min-width: 95px;">
-                                                        <span class="input-group-text bg-light text-muted px-2" style="font-size: 0.75rem;">{{ $item['satuan'] ?? 'Unit' }}</span>
-                                                    </div>
-                                                    <button type="button" wire:click="openCalculator({{ $index }})"
-                                                            class="btn btn-outline-secondary btn-sm"
-                                                            title="Kalkulator Konversi Kemasan ({{ $item['kemasan'] ?? 'Dus' }})">
-                                                        <i class="bi bi-calculator"></i>
-                                                    </button>
-                                                </div>
-                                                @php
-                                                    $badge = $this->getItemPhysicalBadge($item);
-                                                @endphp
-                                                @if ($badge)
-                                                    <div class="mt-1">
-                                                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle font-monospace" style="font-size: 0.72rem;">
-                                                            {{ $badge }}
-                                                        </span>
-                                                    </div>
-                                                @endif
-                                            </div>
-                                        @endif
-                                        @error('items.'.$index.'.jumlah')
-                                            <div class="text-danger small mt-1">{{ $message }}</div>
-                                        @enderror
-                                    </td>
-
-                                    <!-- Col 4: Harga Beli Satuan -->
-                                    <td data-label="Harga Beli Satuan">
-                                        <div class="input-group input-group-sm justify-content-end ms-md-auto" style="max-width: 180px;">
-                                            <span class="input-group-text bg-light text-muted">Rp</span>
+                                    <!-- Col 3: Harga Beli Satuan (Sejajar dengan alur Penjualan) -->
+                                    <td data-label="Harga Beli Satuan (Rp)">
+                                        <div class="input-group input-group-sm ms-md-auto" style="max-width: 155px;">
+                                            <span class="input-group-text text-muted bg-light px-1.5" style="font-size: 0.72rem;">Rp</span>
                                             <input type="text"
                                                    inputmode="numeric"
                                                    autocomplete="off"
@@ -398,30 +327,144 @@
                                                    @input="onInput($el)"
                                                    @blur="onBlur()"
                                                    placeholder="0"
-                                                   class="form-control text-end fw-semibold font-monospace @error('items.'.$index.'.harga_beli_satuan') is-invalid @enderror">
+                                                   class="form-control form-control-sm text-end font-monospace px-1.5 @error('items.'.$index.'.harga_beli_satuan') is-invalid @enderror">
                                         </div>
-                                        <div class="text-muted text-md-end mt-1" style="font-size: 0.72rem;">
-                                            per {{ $item['satuan'] ?? 'unit' }}
+                                        <div class="text-md-end mt-1">
+                                            <span class="badge bg-light text-secondary border" style="font-size: 0.64rem;">
+                                                per {{ $item['satuan'] ?? 'unit' }}
+                                            </span>
                                         </div>
                                         @error('items.'.$index.'.harga_beli_satuan')
-                                            <div class="text-danger small mt-1 text-md-end">{{ $message }}</div>
+                                            <div class="invalid-feedback d-block text-md-end">{{ $message }}</div>
+                                        @enderror
+                                    </td>
+
+                                    <!-- Col 4: Jumlah -->
+                                    <td data-label="Jumlah">
+                                        @if ($isPvcRow)
+                                            <!-- Format Khusus Plafon PVC: [-][Lembar][+] x [Panjang m] [Kalkulator] -->
+                                            <div class="d-flex align-items-center justify-content-start justify-content-md-center gap-1 flex-nowrap">
+                                                <button
+                                                    type="button"
+                                                    wire:click="decrementQty({{ $index }})"
+                                                    class="btn btn-outline-secondary btn-sm px-2 py-1 shadow-none"
+                                                    title="Kurangi 1 lembar"
+                                                    {{ (float) ($item['qty_lembar'] ?? 0) <= 1 ? 'disabled' : '' }}
+                                                >
+                                                    <i class="bi bi-dash"></i>
+                                                </button>
+                                                <div style="width: 58px;">
+                                                    <input type="number" step="1" min="1"
+                                                           wire:model.live.debounce.300ms="items.{{ $index }}.qty_lembar"
+                                                           class="form-control form-control-sm text-center fw-bolder font-monospace no-spinner px-1 border-secondary-subtle"
+                                                           placeholder="1"
+                                                           title="Jumlah lembar fisik"
+                                                           onwheel="this.blur()">
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    wire:click="incrementQty({{ $index }})"
+                                                    class="btn btn-outline-secondary btn-sm px-2 py-1 shadow-none"
+                                                    title="Tambah 1 lembar"
+                                                >
+                                                    <i class="bi bi-plus"></i>
+                                                </button>
+                                                <span class="text-muted fw-semibold small">&times;</span>
+                                                <div class="input-group input-group-sm" style="width: 62px;">
+                                                    <input type="number" step="0.1" min="0.5"
+                                                           wire:model.live.debounce.300ms="items.{{ $index }}.panjang_meter"
+                                                           class="form-control form-control-sm text-center font-monospace no-spinner px-1 border-secondary-subtle"
+                                                           placeholder="4"
+                                                           title="Panjang per lembar (meter)"
+                                                           onwheel="this.blur()">
+                                                    <span class="input-group-text bg-light text-muted px-1" style="font-size: 0.7rem;">m</span>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    wire:click="openCalculator({{ $index }})"
+                                                    class="btn btn-outline-primary btn-sm px-2 py-1 shadow-none"
+                                                    title="Buka Kalkulator Kemasan (Dus / Lembar)"
+                                                >
+                                                    <i class="bi bi-calculator"></i>
+                                                </button>
+                                            </div>
+                                            <div class="text-md-center mt-1 d-flex align-items-center justify-content-start justify-content-md-center gap-1 flex-wrap">
+                                                <span class="badge bg-primary-subtle text-primary border" style="font-size: 0.67rem;">
+                                                    <i class="bi bi-rulers me-1"></i>{{ number_format((float) ($item['jumlah'] ?? 0), 1, ',', '.') }} m
+                                                </span>
+                                                @if ($badge)
+                                                    <span class="badge bg-primary-subtle text-primary border" style="font-size: 0.67rem;">
+                                                        <i class="bi bi-box-seam me-1"></i>{{ $badge }}
+                                                    </span>
+                                                @endif
+                                            </div>
+                                        @else
+                                            <!-- Format Standar Non-PVC (Identik dengan Penjualan) -->
+                                            <div class="d-flex align-items-center justify-content-start justify-content-md-center gap-1">
+                                                <button
+                                                    type="button"
+                                                    wire:click="decrementQty({{ $index }})"
+                                                    class="btn btn-outline-secondary btn-sm px-2 py-1 shadow-none"
+                                                    title="Kurangi 1"
+                                                    {{ (float) ($item['jumlah'] ?? 0) <= 1 ? 'disabled' : '' }}
+                                                >
+                                                    <i class="bi bi-dash"></i>
+                                                </button>
+                                                <div style="width: 72px;">
+                                                    <input type="number" step="any" min="0.001"
+                                                           wire:model.live.debounce.300ms="items.{{ $index }}.jumlah"
+                                                           class="form-control form-control-sm text-center fw-bolder font-monospace no-spinner px-1 border-secondary-subtle @error('items.'.$index.'.jumlah') is-invalid @enderror"
+                                                           placeholder="1"
+                                                           onwheel="this.blur()">
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    wire:click="incrementQty({{ $index }})"
+                                                    class="btn btn-outline-secondary btn-sm px-2 py-1 shadow-none"
+                                                    title="Tambah 1"
+                                                >
+                                                    <i class="bi bi-plus"></i>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    wire:click="openCalculator({{ $index }})"
+                                                    class="btn btn-outline-primary btn-sm px-2 py-1 shadow-none"
+                                                    title="Buka Kalkulator Kemasan ({{ $item['kemasan'] ?? 'Dus' }})"
+                                                >
+                                                    <i class="bi bi-calculator"></i>
+                                                </button>
+                                            </div>
+                                            @if ($badge)
+                                                <div class="text-md-center mt-1">
+                                                    <span class="badge bg-primary-subtle text-primary border" style="font-size: 0.67rem;" title="Rincian Fisik Kemasan">
+                                                        <i class="bi bi-box-seam me-1"></i>{{ $badge }}
+                                                    </span>
+                                                </div>
+                                            @else
+                                                <div class="text-md-center text-muted mt-1 small" style="font-size: 0.7rem;">
+                                                    {{ $item['satuan'] ?? 'Unit' }}
+                                                </div>
+                                            @endif
+                                        @endif
+                                        @error('items.'.$index.'.jumlah')
+                                            <div class="invalid-feedback d-block text-md-center">{{ $message }}</div>
                                         @enderror
                                     </td>
 
                                     <!-- Col 5: Subtotal -->
-                                    <td class="text-md-end" data-label="Subtotal">
-                                        <span class="fw-bold fs-6 text-dark font-monospace">
+                                    <td class="text-md-end text-nowrap" data-label="Subtotal">
+                                        <div class="fw-bold font-monospace text-dark">
                                             Rp {{ number_format((float) ($item['subtotal'] ?? 0), 0, ',', '.') }}
-                                        </span>
+                                        </div>
                                     </td>
 
                                     <!-- Col 6: Aksi Hapus -->
                                     <td class="text-end text-md-center">
                                         @if (count($items) > 1)
                                             <button type="button" wire:click="removeItem({{ $index }})"
-                                                    class="btn btn-sm btn-outline-danger px-2 py-1 d-inline-flex align-items-center justify-content-center"
+                                                    class="btn btn-sm btn-outline-danger d-inline-flex align-items-center justify-content-center px-2"
                                                     title="Hapus baris barang">
-                                                <i class="bi bi-trash" style="font-size: 0.85rem;"></i>
+                                                <i class="bi bi-trash"></i>
                                                 <span class="d-md-none ms-1 small">Hapus Baris</span>
                                             </button>
                                         @endif
@@ -446,7 +489,7 @@
         </div>
 
         <!-- Submit Button Section -->
-        <div class="d-flex justify-content-between align-items-center mb-5 flex-wrap gap-2">
+        <div id="po-edit-submit-section" class="d-flex justify-content-between align-items-center mb-5 flex-wrap gap-2">
             <a href="{{ route('pembelian.show', $pembelian->id) }}" class="btn btn-outline-secondary flex-fill flex-sm-grow-0">
                 <i class="bi bi-x-circle me-1"></i>Batal & Kembali
             </a>
@@ -461,6 +504,84 @@
         </div>
     </form>
 
+    <!-- Floating PO Edit Summary Dock (Auto-hides when scrolled into Bottom Submit Bar) -->
+    @php
+        $dockEditSupplier = $suppliers->firstWhere('id', $supplier_id);
+    @endphp
+    @if ($totalItems > 0)
+        <div
+            x-data="{
+                atBottom: false,
+                init() {
+                    try {
+                        const target = document.getElementById('po-edit-submit-section');
+                        if (!target || !('IntersectionObserver' in window)) return;
+                        const obs = new IntersectionObserver((entries) => {
+                            this.atBottom = entries[0].isIntersecting;
+                        }, { threshold: 0.15 });
+                        obs.observe(target);
+                    } catch (e) {}
+                }
+            }"
+            x-show="!atBottom"
+            x-transition.opacity.duration.150ms
+            class="position-sticky mt-3"
+            style="bottom: 10px; z-index: 980;"
+        >
+            <div
+                class="rounded-3 shadow-lg px-3 py-2 text-white border border-secondary border-opacity-25 d-flex align-items-center justify-content-between gap-3 flex-wrap flex-sm-nowrap"
+                style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);"
+            >
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <div class="rounded-2 bg-warning text-dark d-none d-sm-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
+                        <i class="bi bi-pencil-square"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="fw-bold small text-nowrap">{{ $totalItems }} Barang</span>
+                            <span class="badge bg-warning text-dark" style="font-size: 0.68rem;">Edit PO</span>
+                        </div>
+                        <div class="text-white-50 text-truncate d-none d-md-block" style="max-width: 240px; font-size: 0.74rem;">
+                            {{ $dockEditSupplier?->nama_supplier ?? '-' }}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex align-items-center gap-3 ms-auto flex-shrink-0">
+                    <div class="text-end">
+                        <span class="text-uppercase text-white-50 fw-semibold d-block" style="font-size: 0.65rem; letter-spacing: 0.05em; line-height: 1;">
+                            Total Nilai PO
+                        </span>
+                        <div class="fw-bolder font-monospace text-white fs-4 text-nowrap" style="line-height: 1.2;">
+                            Rp {{ number_format($total, 0, ',', '.') }}
+                        </div>
+                    </div>
+
+                    <div class="vr bg-white opacity-25 d-none d-sm-block" style="height: 32px;"></div>
+
+                    <div class="d-flex align-items-center gap-2">
+                        <button
+                            type="button"
+                            wire:click="openCatalogModal"
+                            class="btn btn-outline-light fw-semibold px-3 py-2 text-nowrap d-none d-sm-inline-flex align-items-center"
+                            style="height: 40px; font-size: 0.85rem;"
+                        >
+                            <i class="bi bi-grid-3x3-gap-fill me-2"></i>Katalog
+                        </button>
+                        <button
+                            type="button"
+                            onclick="document.getElementById('po-edit-submit-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })"
+                            class="btn btn-primary fw-bold px-3 py-2 shadow-sm text-nowrap d-inline-flex align-items-center"
+                            style="height: 40px; font-size: 0.88rem;"
+                        >
+                            <i class="bi bi-check2-circle me-2"></i>Lanjut Simpan<i class="bi bi-arrow-down-short ms-1 fs-5 lh-1"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
     <!-- Multi-Select Catalog Modal (Instan di Tablet via Alpine.js) -->
     @if ($isCatalogModalOpen)
         <div
@@ -469,6 +590,11 @@
             style="background-color: rgba(15, 23, 42, 0.55);"
             x-data="{
                 selected: $wire.entangle('catalogSelectedProductIds'),
+                viewMode: (function () { try { return localStorage.getItem('poCatalogViewMode') || 'list'; } catch (e) { return 'list'; } })(),
+                setViewMode(m) {
+                    this.viewMode = m;
+                    try { localStorage.setItem('poCatalogViewMode', m); } catch (e) {}
+                },
                 isSelected(id) { return this.selected.includes(Number(id)); },
                 toggle(id) {
                     const num = Number(id);
@@ -575,27 +701,30 @@
                         </div>
 
                         <!-- Brand Pills Quick Buttons -->
-                        @if ($mereks->isNotEmpty())
+                        @if ($supplier_id || $mereks->isNotEmpty())
                             <div class="d-flex align-items-center gap-1 nav-pills-scrollable flex-nowrap mb-2 pb-1">
                                 @if ($supplier_id)
                                     <button type="button"
                                             wire:click="filterByCurrentSupplierBrands"
-                                            class="btn btn-xs py-1 px-2.5 rounded-pill btn-warning text-dark fw-semibold text-nowrap flex-shrink-0"
+                                            class="btn btn-xs py-1 px-2 rounded-pill text-nowrap flex-shrink-0 {{ $catalogOnlySupplierProducts ? 'btn-warning text-dark fw-bold shadow-sm' : 'btn-outline-warning text-dark bg-white fw-semibold' }}"
                                             style="font-size: 0.74rem;"
-                                            title="Filter langsung merek yang cocok dengan nama supplier ini">
-                                        <i class="bi bi-star-fill me-1"></i>Produk Supplier Ini
+                                            title="Filter produk dari riwayat pembelian &amp; merek supplier ini (klik lagi untuk mematikan)">
+                                        <i class="bi {{ $catalogOnlySupplierProducts ? 'bi-star-fill' : 'bi-star' }} me-1"></i>Produk Supplier Ini ({{ $supplierCatalogCount }})
+                                        @if ($catalogOnlySupplierProducts)
+                                            <i class="bi bi-x-circle-fill ms-1 opacity-75"></i>
+                                        @endif
                                     </button>
                                 @endif
                                 <button type="button"
                                         wire:click="setCatalogMerek(null)"
-                                        class="btn btn-xs py-1 px-2.5 rounded-pill text-nowrap flex-shrink-0 {{ is_null($catalogMerekId) ? 'btn-primary fw-semibold' : 'btn-outline-secondary bg-white' }}"
+                                        class="btn btn-xs py-1 px-2 rounded-pill text-nowrap flex-shrink-0 {{ (! $catalogOnlySupplierProducts && is_null($catalogMerekId)) ? 'btn-primary fw-semibold' : 'btn-outline-secondary bg-white' }}"
                                         style="font-size: 0.74rem;">
                                     Semua Merek
                                 </button>
                                 @foreach ($mereks as $m)
                                     <button type="button"
                                             wire:click="setCatalogMerek({{ $m->id }})"
-                                            class="btn btn-xs py-1 px-2.5 rounded-pill text-nowrap flex-shrink-0 {{ $catalogMerekId === $m->id ? 'btn-primary fw-semibold' : 'btn-outline-secondary bg-white' }}"
+                                            class="btn btn-xs py-1 px-2 rounded-pill text-nowrap flex-shrink-0 {{ (! $catalogOnlySupplierProducts && $catalogMerekId === $m->id) ? 'btn-primary fw-semibold' : 'btn-outline-secondary bg-white' }}"
                                             style="font-size: 0.74rem;">
                                         {{ $m->nama_merek }}
                                     </button>
@@ -620,104 +749,252 @@
                                 </button>
                             </div>
 
-                            <div class="btn-group btn-group-sm">
-                                @if ($catalogViewTab === 'all' && $catalogProducts->isNotEmpty())
-                                    <button type="button" wire:click="selectAllFoundCatalogProducts" class="btn btn-outline-secondary bg-white py-1 px-2" style="font-size: 0.76rem;">
-                                        <i class="bi bi-check-all me-1"></i>Pilih Semua
+                            <div class="d-flex align-items-center gap-2">
+                                <!-- Switcher List / Grid Foto Motif -->
+                                <div class="btn-group btn-group-sm" role="group" aria-label="Mode Tampilan Katalog">
+                                    <button
+                                        type="button"
+                                        @click="setViewMode('list')"
+                                        class="btn py-1 px-2"
+                                        :class="viewMode === 'list' ? 'btn-dark text-white' : 'btn-outline-secondary bg-white'"
+                                        title="Tampilan Daftar"
+                                    >
+                                        <i class="bi bi-list-ul"></i>
                                     </button>
-                                @endif
-                                <button type="button" x-show="selected.length > 0" @click="clearAll()" class="btn btn-outline-danger bg-white py-1 px-2" style="font-size: 0.76rem;" x-cloak>
-                                    <i class="bi bi-x-circle me-1"></i>Reset
-                                </button>
+                                    <button
+                                        type="button"
+                                        @click="setViewMode('grid')"
+                                        class="btn py-1 px-2"
+                                        :class="viewMode === 'grid' ? 'btn-dark text-white' : 'btn-outline-secondary bg-white'"
+                                        title="Tampilan Grid Foto Motif"
+                                    >
+                                        <i class="bi bi-grid-fill"></i>
+                                    </button>
+                                </div>
+
+                                <div class="btn-group btn-group-sm">
+                                    @if ($catalogViewTab === 'all' && $catalogProducts->isNotEmpty())
+                                        <button type="button" wire:click="selectAllFoundCatalogProducts" class="btn btn-outline-secondary bg-white py-1 px-2" style="font-size: 0.76rem;">
+                                            <i class="bi bi-check-all me-1"></i>Pilih Semua
+                                        </button>
+                                    @endif
+                                    <button type="button" x-show="selected.length > 0" @click="clearAll()" class="btn btn-outline-danger bg-white py-1 px-2" style="font-size: 0.76rem;" x-cloak>
+                                        <i class="bi bi-x-circle me-1"></i>Reset
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Modal Body / Unified Responsive Product List (1x DOM, 0ms Client Selection) -->
+                    <!-- Modal Body / Unified Responsive Product List & Grid (0ms Client Selection) -->
                     <div class="modal-body p-0">
                         @if ($catalogProducts->isEmpty())
-                            <div class="text-center py-5 text-muted">
+                            <div class="text-center py-5 px-3 text-muted">
                                 <i class="bi bi-box-seam fs-1 d-block mb-2 text-secondary"></i>
                                 @if ($catalogViewTab === 'selected')
                                     <p class="mb-0 fw-semibold">Belum ada produk yang dicentang.</p>
                                     <small>Silakan klik tab "Semua" lalu centang produk yang ingin ditambahkan.</small>
+                                @elseif ($catalogOnlySupplierProducts)
+                                    <p class="mb-1 fw-semibold text-dark">Belum ada produk yang tercatat untuk supplier ini.</p>
+                                    <small class="d-block mb-3">Riwayat pembelian dari supplier ini masih kosong dan namanya belum cocok dengan merek pabrik tertentu.</small>
+                                    <button type="button" wire:click="setCatalogMerek(null)" class="btn btn-sm btn-primary px-3">
+                                        <i class="bi bi-grid me-1"></i>Tampilkan Semua Produk
+                                    </button>
                                 @else
                                     <p class="mb-0 fw-semibold">Tidak ada produk yang cocok dengan pencarian.</p>
                                     <small>Coba gunakan kata kunci lain atau ubah filter merek / kategori.</small>
                                 @endif
                             </div>
                         @else
-                            <div class="list-group list-group-flush">
-                                @foreach ($catalogProducts as $cp)
-                                    @php
-                                        $currentStok = (float) ($cp->stok_sum_jumlah ?? 0);
-                                        $minStok = (float) $cp->stok_minimum;
-                                        $statusStok = \App\Domains\Inventory\Enums\StatusStok::determine($currentStok, $minStok);
-                                    @endphp
-                                    <div wire:key="cat-prod-item-{{ $cp->id }}"
-                                         @click="toggle({{ $cp->id }})"
-                                         style="cursor: pointer;"
-                                         :class="isSelected({{ $cp->id }}) ? 'bg-primary-subtle border-start border-4 border-primary' : ''"
-                                         class="list-group-item list-group-item-action py-2.5 px-3">
-                                        <div class="d-flex align-items-start gap-2.5">
-                                            <div @click.stop class="pt-1 flex-shrink-0">
-                                                <input type="checkbox"
-                                                       class="form-check-input m-0"
-                                                       style="width: 1.25rem; height: 1.25rem; cursor: pointer;"
-                                                       :checked="isSelected({{ $cp->id }})"
-                                                       @change="toggle({{ $cp->id }})">
-                                            </div>
-                                            <div @click.stop class="flex-shrink-0">
-                                                @if ($cp->foto_url)
-                                                    <img src="{{ $cp->foto_url }}" alt="{{ $cp->nama }}"
-                                                         class="rounded-3 border object-fit-cover"
-                                                         style="width: 44px; height: 44px; cursor: pointer;"
-                                                         loading="lazy"
-                                                         decoding="async"
-                                                         wire:click="openImageModal({{ $cp->id }})">
-                                                @else
-                                                    <div class="bg-light rounded-3 border d-flex align-items-center justify-content-center text-muted" style="width: 44px; height: 44px;">
-                                                        <i class="bi bi-image" style="font-size: 1.1rem;"></i>
-                                                    </div>
-                                                @endif
-                                            </div>
-                                            <div class="min-w-0 flex-grow-1">
-                                                <div class="d-flex justify-content-between align-items-start gap-2">
-                                                    <div class="fw-bold" :class="isSelected({{ $cp->id }}) ? 'text-primary' : 'text-dark'" style="font-size: 0.9rem; line-height: 1.3;">
-                                                        {{ $cp->nama }}
-                                                    </div>
-                                                    <!-- Desktop Inline Info -->
-                                                    <div class="d-none d-md-flex align-items-center gap-2 flex-shrink-0">
-                                                        <span class="badge {{ $statusStok->badgeClass() }}">
-                                                            Stok: {{ number_format($currentStok, 0, ',', '.') }} / Min: {{ number_format($minStok, 0, ',', '.') }}
-                                                        </span>
-                                                        <span class="badge bg-light text-dark border">{{ $cp->satuan?->label() ?? 'Pcs' }}</span>
-                                                        <span class="fw-bold text-success font-monospace">Rp {{ number_format((float) $cp->harga_beli, 0, ',', '.') }}</span>
-                                                    </div>
+                            <!-- Mode 1: List View -->
+                            <div x-show="viewMode === 'list'">
+                                <div class="list-group list-group-flush">
+                                    @foreach ($catalogProducts as $cp)
+                                        @php
+                                            $currentStok = (float) ($cp->stok_sum_jumlah ?? 0);
+                                            $minStok = (float) $cp->stok_minimum;
+                                            $statusStok = \App\Domains\Inventory\Enums\StatusStok::determine($currentStok, $minStok);
+                                        @endphp
+                                        <div wire:key="cat-prod-item-{{ $cp->id }}"
+                                             @click="toggle({{ $cp->id }})"
+                                             style="cursor: pointer;"
+                                             :class="isSelected({{ $cp->id }}) ? 'bg-primary-subtle border-start border-4 border-primary' : ''"
+                                             class="list-group-item list-group-item-action py-2.5 px-3">
+                                            <div class="d-flex align-items-start gap-2.5">
+                                                <div @click.stop class="pt-1 flex-shrink-0">
+                                                    <input type="checkbox"
+                                                           class="form-check-input m-0"
+                                                           style="width: 1.25rem; height: 1.25rem; cursor: pointer;"
+                                                           :checked="isSelected({{ $cp->id }})"
+                                                           @change="toggle({{ $cp->id }})">
                                                 </div>
-                                                <div class="d-flex align-items-center flex-wrap gap-1 mt-1" style="font-size: 0.74rem;">
-                                                    @if ($cp->kode_katalog)
-                                                        <span class="badge bg-light text-secondary border font-monospace">{{ $cp->kode_katalog }}</span>
+                                                <div @click.stop class="flex-shrink-0">
+                                                    @if ($cp->foto_url)
+                                                        <img src="{{ $cp->foto_url }}" alt="{{ $cp->nama }}"
+                                                             class="rounded-3 border object-fit-cover"
+                                                             style="width: 44px; height: 44px; cursor: pointer;"
+                                                             loading="lazy"
+                                                             decoding="async"
+                                                             title="Klik untuk memperbesar foto"
+                                                             @click.stop="$dispatch('open-image-lightbox', {
+                                                                 url: {{ \Illuminate\Support\Js::from($cp->foto_url) }},
+                                                                 nama: {{ \Illuminate\Support\Js::from($cp->nama) }},
+                                                                 kode: {{ \Illuminate\Support\Js::from($cp->kode_katalog) }},
+                                                                 kategori: {{ \Illuminate\Support\Js::from($cp->kategori?->nama_kategori) }},
+                                                                 ukuran: {{ \Illuminate\Support\Js::from($cp->ukuran) }},
+                                                                 harga: {{ \Illuminate\Support\Js::from('Rp ' . number_format((float) $cp->harga_beli, 0, ',', '.')) }},
+                                                                 satuan: {{ \Illuminate\Support\Js::from($cp->satuan?->label()) }},
+                                                                 detailUrl: {{ \Illuminate\Support\Js::from(route('master.produk.show', $cp->id)) }}
+                                                             })">
+                                                    @else
+                                                        <div class="bg-light rounded-3 border d-flex align-items-center justify-content-center text-muted" style="width: 44px; height: 44px;">
+                                                            <i class="bi bi-image" style="font-size: 1.1rem;"></i>
+                                                        </div>
                                                     @endif
-                                                    <span class="badge bg-light text-dark border">{{ $cp->kategori?->nama_kategori ?? '-' }}</span>
-                                                    <span class="badge bg-info-subtle text-info">{{ $cp->merek?->nama_merek ?? '-' }}</span>
                                                 </div>
-                                                <!-- Mobile Footer -->
-                                                <div class="d-flex d-md-none justify-content-between align-items-center flex-wrap gap-1 mt-2 pt-1 border-top border-light-subtle">
-                                                    <div>
-                                                        <span class="fw-bold text-success font-monospace" style="font-size: 0.85rem;">
-                                                            Rp {{ number_format((float) $cp->harga_beli, 0, ',', '.') }}
-                                                        </span>
-                                                        <span class="text-muted" style="font-size: 0.75rem;">/ {{ $cp->satuan?->label() ?? 'Pcs' }}</span>
+                                                <div class="min-w-0 flex-grow-1">
+                                                    <div class="d-flex justify-content-between align-items-start gap-2">
+                                                        <div class="fw-bold" :class="isSelected({{ $cp->id }}) ? 'text-primary' : 'text-dark'" style="font-size: 0.9rem; line-height: 1.3;">
+                                                            {{ $cp->nama }}
+                                                        </div>
+                                                        <!-- Desktop Inline Info -->
+                                                        <div class="d-none d-md-flex align-items-center gap-2 flex-shrink-0">
+                                                            <span class="badge {{ $statusStok->badgeClass() }}">
+                                                                Stok: {{ number_format($currentStok, 0, ',', '.') }} / Min: {{ number_format($minStok, 0, ',', '.') }}
+                                                            </span>
+                                                            <span class="badge bg-light text-dark border">{{ $cp->satuan?->label() ?? 'Pcs' }}</span>
+                                                            <span class="fw-bold text-success font-monospace">Rp {{ number_format((float) $cp->harga_beli, 0, ',', '.') }}</span>
+                                                        </div>
                                                     </div>
-                                                    <span class="badge {{ $statusStok->badgeClass() }}" style="font-size: 0.72rem;">
-                                                        Stok: {{ number_format($currentStok, 0, ',', '.') }} (Min: {{ number_format($minStok, 0, ',', '.') }})
-                                                    </span>
+                                                    <div class="d-flex align-items-center flex-wrap gap-1 mt-1" style="font-size: 0.74rem;">
+                                                        @if ($cp->kode_katalog)
+                                                            <span class="badge bg-light text-secondary border font-monospace">{{ $cp->kode_katalog }}</span>
+                                                        @endif
+                                                        <span class="badge bg-light text-dark border">{{ $cp->kategori?->nama_kategori ?? '-' }}</span>
+                                                        <span class="badge bg-info-subtle text-info">{{ $cp->merek?->nama_merek ?? '-' }}</span>
+                                                        @if (in_array((int) $cp->id, $supplierPurchasedProductIds, true))
+                                                            <span class="badge bg-success-subtle text-success border border-success-subtle" title="Produk ini pernah dibeli dari supplier yang dipilih">
+                                                                <i class="bi bi-clock-history me-1"></i>Pernah Dibeli
+                                                            </span>
+                                                        @endif
+                                                    </div>
+                                                    <!-- Mobile Footer -->
+                                                    <div class="d-flex d-md-none justify-content-between align-items-center flex-wrap gap-1 mt-2 pt-1 border-top border-light-subtle">
+                                                        <div>
+                                                            <span class="fw-bold text-success font-monospace" style="font-size: 0.85rem;">
+                                                                Rp {{ number_format((float) $cp->harga_beli, 0, ',', '.') }}
+                                                            </span>
+                                                            <span class="text-muted" style="font-size: 0.75rem;">/ {{ $cp->satuan?->label() ?? 'Pcs' }}</span>
+                                                        </div>
+                                                        <span class="badge {{ $statusStok->badgeClass() }}" style="font-size: 0.72rem;">
+                                                            Stok: {{ number_format($currentStok, 0, ',', '.') }} (Min: {{ number_format($minStok, 0, ',', '.') }})
+                                                        </span>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
-                                    </div>
-                                @endforeach
+                                    @endforeach
+                                </div>
+                            </div>
+
+                            <!-- Mode 2: Grid Foto Motif (Ramah Tablet untuk Edit PO) -->
+                            <div x-show="viewMode === 'grid'" x-cloak class="p-2 p-sm-3 bg-light">
+                                <div class="row row-cols-2 row-cols-sm-3 row-cols-lg-4 g-2 g-sm-3">
+                                    @foreach ($catalogProducts as $cp)
+                                        @php
+                                            $currentStok = (float) ($cp->stok_sum_jumlah ?? 0);
+                                            $minStok = (float) $cp->stok_minimum;
+                                            $statusStok = \App\Domains\Inventory\Enums\StatusStok::determine($currentStok, $minStok);
+                                        @endphp
+                                        <div class="col" wire:key="cat-prod-grid-{{ $cp->id }}">
+                                            <div
+                                                @click="toggle({{ $cp->id }})"
+                                                :class="isSelected({{ $cp->id }}) ? 'border-primary border-2 shadow-sm bg-primary-subtle bg-opacity-10' : 'border bg-white'"
+                                                class="card h-100 rounded-3 overflow-hidden"
+                                                style="cursor: pointer; transition: border-color 0.12s ease;"
+                                            >
+                                                <div class="position-relative bg-light border-bottom" style="aspect-ratio: 4 / 3; overflow: hidden;">
+                                                    @if ($cp->foto_url)
+                                                        <img
+                                                            src="{{ $cp->foto_url }}"
+                                                            alt="{{ $cp->nama }}"
+                                                            class="w-100 h-100 object-fit-cover"
+                                                            loading="lazy"
+                                                            decoding="async"
+                                                        >
+                                                        <button
+                                                            type="button"
+                                                            class="btn btn-dark btn-sm position-absolute top-0 end-0 m-1 rounded-circle p-0 d-flex align-items-center justify-content-center opacity-75"
+                                                            style="width: 28px; height: 28px;"
+                                                            title="Perbesar Foto Motif"
+                                                            @click.stop="$dispatch('open-image-lightbox', {
+                                                                url: {{ \Illuminate\Support\Js::from($cp->foto_url) }},
+                                                                nama: {{ \Illuminate\Support\Js::from($cp->nama) }},
+                                                                kode: {{ \Illuminate\Support\Js::from($cp->kode_katalog) }},
+                                                                kategori: {{ \Illuminate\Support\Js::from($cp->kategori?->nama_kategori) }},
+                                                                ukuran: {{ \Illuminate\Support\Js::from($cp->ukuran) }},
+                                                                harga: {{ \Illuminate\Support\Js::from('Rp ' . number_format((float) $cp->harga_beli, 0, ',', '.')) }},
+                                                                satuan: {{ \Illuminate\Support\Js::from($cp->satuan?->label()) }},
+                                                                detailUrl: {{ \Illuminate\Support\Js::from(route('master.produk.show', $cp->id)) }}
+                                                            })"
+                                                        >
+                                                            <i class="bi bi-zoom-in" style="font-size: 0.78rem;"></i>
+                                                        </button>
+                                                    @else
+                                                        <div class="w-100 h-100 d-flex flex-column align-items-center justify-content-center text-muted">
+                                                            <i class="bi bi-image fs-3 opacity-50"></i>
+                                                        </div>
+                                                    @endif
+
+                                                    <div class="position-absolute top-0 start-0 m-1" @click.stop>
+                                                        <input
+                                                            type="checkbox"
+                                                            class="form-check-input m-0 shadow-sm"
+                                                            style="width: 1.25rem; height: 1.25rem; cursor: pointer;"
+                                                            :checked="isSelected({{ $cp->id }})"
+                                                            @change="toggle({{ $cp->id }})"
+                                                        >
+                                                    </div>
+
+                                                    <span class="badge {{ $statusStok->badgeClass() }} position-absolute bottom-0 start-0 m-1 shadow-sm" style="font-size: 0.66rem;">
+                                                        Stok: {{ number_format($currentStok, 0, ',', '.') }} / {{ number_format($minStok, 0, ',', '.') }}
+                                                    </span>
+                                                </div>
+
+                                                <div class="card-body p-2 d-flex flex-column justify-content-between">
+                                                    <div>
+                                                        <div
+                                                            class="fw-bold mb-1"
+                                                            :class="isSelected({{ $cp->id }}) ? 'text-primary' : 'text-dark'"
+                                                            style="font-size: 0.82rem; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;"
+                                                        >
+                                                            {{ $cp->nama }}
+                                                        </div>
+                                                        <div class="d-flex flex-wrap gap-1 mb-1">
+                                                            @if ($cp->kode_katalog)
+                                                                <span class="badge bg-light text-secondary border font-monospace" style="font-size: 0.65rem;">{{ $cp->kode_katalog }}</span>
+                                                            @endif
+                                                            @if ($cp->merek)
+                                                                <span class="badge bg-info-subtle text-info" style="font-size: 0.65rem;">{{ $cp->merek->nama_merek }}</span>
+                                                            @endif
+                                                            @if (in_array((int) $cp->id, $supplierPurchasedProductIds, true))
+                                                                <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.63rem;">
+                                                                    <i class="bi bi-clock-history me-1"></i>Pernah Dibeli
+                                                                </span>
+                                                            @endif
+                                                        </div>
+                                                    </div>
+                                                    <div class="pt-1 mt-1 border-top d-flex justify-content-between align-items-baseline gap-1">
+                                                        <span class="fw-bold text-success font-monospace" style="font-size: 0.82rem;">
+                                                            Rp {{ number_format((float) $cp->harga_beli, 0, ',', '.') }}
+                                                        </span>
+                                                        <span class="text-muted text-truncate" style="font-size: 0.68rem;">/ {{ $cp->satuan?->label() ?? 'Pcs' }}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
                             </div>
 
                             <!-- Lazy Loading / Pagination Footer -->
@@ -794,7 +1071,7 @@
 
     <!-- Modal Kalkulator Kemasan Cerdas Lapangan -->
     @if ($isCalculatorModalOpen)
-        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.65); backdrop-filter: blur(4px); z-index: 1070;" aria-modal="true" role="dialog">
+        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.65); z-index: 1070;" aria-modal="true" role="dialog">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
                     <div class="modal-header bg-primary text-white py-3">
@@ -885,8 +1162,7 @@
                                            step="1"
                                            wire:model.live.debounce.150ms="calcJmlKemasan"
                                            class="form-control form-control-lg text-center fw-bold"
-                                           placeholder="0"
-                                           autofocus>
+                                           placeholder="0">
                                     @if($isRollModal)
                                         <div class="small text-muted text-center mt-1">
                                             {{ $jmlKms }} Roll = <strong>{{ number_format($jmlKms * $isiPck, 2, ',', '.') }} m</strong>
@@ -1062,7 +1338,7 @@
     <!-- Modal Lightbox Zoom Foto Produk -->
     @if ($isImageModalOpen && $this->imageModalProduk)
         @php $modalProd = $this->imageModalProduk; @endphp
-        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.75); backdrop-filter: blur(5px); z-index: 1080;" aria-modal="true" role="dialog">
+        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.75); z-index: 1080;" aria-modal="true" role="dialog">
             <div class="modal-dialog modal-dialog-centered" style="max-width: 520px;">
                 <div class="modal-content border-0 shadow-2xl rounded-4 overflow-hidden">
                     <div class="modal-header bg-dark text-white py-2 px-3 border-0 d-flex justify-content-between align-items-center">

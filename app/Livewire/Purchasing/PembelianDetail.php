@@ -3,10 +3,12 @@
 namespace App\Livewire\Purchasing;
 
 use App\Domains\Purchasing\Actions\CancelPembelianAction;
+use App\Domains\Purchasing\Actions\DeletePembayaranPembelianAction;
 use App\Domains\Purchasing\Actions\DeletePembelianPOAction;
 use App\Domains\Purchasing\Actions\ReceivePembelianAction;
 use App\Domains\Purchasing\Actions\RecordPembayaranPembelianAction;
 use App\Domains\Purchasing\Actions\UpdateShippingDocsAction;
+use App\Domains\Purchasing\Models\PembayaranPembelian;
 use App\Domains\Purchasing\Models\Pembelian;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
@@ -42,6 +44,15 @@ class PembelianDetail extends Component
     public string $pay_metode_pembayaran = 'transfer';
 
     public string $pay_keterangan = '';
+
+    // Delete Payment Modal State (Correction for Owner/Admin)
+    public bool $showDeletePaymentModal = false;
+
+    public ?int $deletePaymentId = null;
+
+    public string $deletePaymentNo = '';
+
+    public float $deletePaymentNominal = 0.0;
 
     // Cancel Modal State
     public bool $showCancelModal = false;
@@ -132,6 +143,11 @@ class PembelianDetail extends Component
     public function openPaymentModal(): void
     {
         Gate::authorize('update', $this->pembelian);
+        abort_unless(auth()->user()?->can('view_purchase_prices'), 403);
+
+        if ($this->pembelian->isCancelled() || (float) $this->pembelian->sisa_hutang <= 0) {
+            return;
+        }
 
         $this->pay_nominal = (float) $this->pembelian->sisa_hutang;
         $this->pay_tanggal_bayar = now()->toDateString();
@@ -146,33 +162,112 @@ class PembelianDetail extends Component
         $this->resetValidation();
     }
 
+    public function setPayFull(): void
+    {
+        $this->pay_nominal = (float) $this->pembelian->sisa_hutang;
+    }
+
+    public function setPayHalf(): void
+    {
+        $sisa = (float) $this->pembelian->sisa_hutang;
+        if ($sisa > 0) {
+            $this->pay_nominal = (float) round($sisa * 0.5);
+        }
+    }
+
     public function processPayment(RecordPembayaranPembelianAction $action): void
     {
         Gate::authorize('update', $this->pembelian);
+        abort_unless(auth()->user()?->can('view_purchase_prices'), 403);
+
+        if ($this->pembelian->isCancelled()) {
+            $this->showPaymentModal = false;
+            session()->flash('error', 'Tidak dapat mencatat pembayaran pada transaksi yang sudah dibatalkan.');
+
+            return;
+        }
 
         $maxNominal = (float) $this->pembelian->sisa_hutang;
 
         $this->validate([
             'pay_nominal' => ['required', 'numeric', 'min:1', "max:{$maxNominal}"],
             'pay_tanggal_bayar' => 'required|date',
-            'pay_metode_pembayaran' => 'required|string|in:transfer,cash,giro,lainnya',
+            'pay_metode_pembayaran' => 'required|string|in:transfer,tunai,cash,giro,lainnya',
             'pay_keterangan' => 'nullable|string|max:255',
         ], [
             'pay_nominal.max' => 'Nominal pembayaran tidak boleh melebihi sisa hutang (Rp '.number_format($maxNominal, 0, ',', '.').').',
         ]);
+
+        $metodeNormalized = $this->pay_metode_pembayaran === 'cash' ? 'tunai' : $this->pay_metode_pembayaran;
 
         $action->execute(
             pembelian: $this->pembelian,
             userId: (int) auth()->id(),
             nominal: (float) $this->pay_nominal,
             tanggalBayar: $this->pay_tanggal_bayar,
-            metodePembayaran: $this->pay_metode_pembayaran,
+            metodePembayaran: $metodeNormalized,
             keterangan: filled($this->pay_keterangan) ? $this->pay_keterangan : null
         );
 
         $this->loadPembelian($this->pembelian->id);
         $this->showPaymentModal = false;
         session()->flash('message', 'Pembayaran hutang supplier berhasil dicatat!');
+    }
+
+    public function openDeletePaymentModal(int $paymentId): void
+    {
+        Gate::authorize('cancel', $this->pembelian);
+        abort_unless(auth()->user()?->can('view_purchase_prices'), 403);
+
+        $payment = $this->pembelian->pembayaran->firstWhere('id', $paymentId);
+        if (! $payment || $this->pembelian->isCancelled()) {
+            return;
+        }
+
+        $this->deletePaymentId = (int) $payment->id;
+        $this->deletePaymentNo = (string) $payment->no_pembayaran;
+        $this->deletePaymentNominal = (float) $payment->nominal;
+        $this->showDeletePaymentModal = true;
+    }
+
+    public function closeDeletePaymentModal(): void
+    {
+        $this->showDeletePaymentModal = false;
+        $this->deletePaymentId = null;
+        $this->deletePaymentNo = '';
+        $this->deletePaymentNominal = 0.0;
+    }
+
+    public function processDeletePayment(DeletePembayaranPembelianAction $action): void
+    {
+        Gate::authorize('cancel', $this->pembelian);
+        abort_unless(auth()->user()?->can('view_purchase_prices'), 403);
+
+        if (! $this->deletePaymentId) {
+            $this->closeDeletePaymentModal();
+
+            return;
+        }
+
+        $payment = PembayaranPembelian::where('pembelian_id', $this->pembelian->id)
+            ->find($this->deletePaymentId);
+
+        if (! $payment) {
+            $this->closeDeletePaymentModal();
+
+            return;
+        }
+
+        try {
+            $deletedNo = $payment->no_pembayaran;
+            $action->execute($this->pembelian, $payment, (int) auth()->id());
+            $this->loadPembelian($this->pembelian->id);
+            $this->closeDeletePaymentModal();
+            session()->flash('message', "Riwayat pembayaran {$deletedNo} berhasil dihapus dan sisa hutang telah dihitung ulang.");
+        } catch (InvalidArgumentException $e) {
+            $this->closeDeletePaymentModal();
+            session()->flash('error', $e->getMessage());
+        }
     }
 
     public function openEditShippingModal(): void
