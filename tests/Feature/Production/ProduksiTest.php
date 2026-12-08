@@ -249,3 +249,127 @@ test('TEST 8: Livewire ProduksiCreate with shift, penanggung_jawab, quickAdd, an
         ->assertSee($produksi->no_produksi)
         ->assertSee('DIBATALKAN');
 });
+
+test('TEST 9: sensitive HPP values are masked for Staff Produksi without view_purchase_prices permission', function () {
+    $this->produkHasilA->update(['harga_beli' => 45000]);
+
+    $produksi = $this->createAction->execute([
+        'gudang_id' => $this->gudang->id,
+        'tanggal' => '2026-09-20',
+        'catatan' => '[Shift: Shift Pagi | Tim/Tukang: Pak Slamet] Batch rutin',
+        'items' => [
+            ['produk_id' => $this->produkHasilA->id, 'jumlah' => 10], // HPP total 450.000
+        ],
+        'user_id' => $this->owner->id,
+    ]);
+
+    // Staff Produksi does NOT have view_purchase_prices -> must see masked Rp *** and NOT 450.000
+    $this->actingAs($this->staffProduksi);
+
+    Livewire::test(ProduksiIndex::class)
+        ->assertSee($produksi->no_produksi)
+        ->assertSee('Rp ***')
+        ->assertDontSee('Rp 450.000');
+
+    Livewire::test(ProduksiDetail::class, ['id' => $produksi->id])
+        ->assertSee($produksi->no_produksi)
+        ->assertDontSee('Rp 450.000')
+        ->assertDontSee('Rp 45.000');
+
+    $this->get(route('produksi.print.bukti', $produksi->id))
+        ->assertOk()
+        ->assertSee('BUKTI HASIL PRODUKSI')
+        ->assertDontSee('Rp 450.000');
+
+    // Owner HAS view_purchase_prices -> sees full HPP figures
+    $this->actingAs($this->owner);
+
+    Livewire::test(ProduksiIndex::class)
+        ->assertSee('Rp 450.000');
+
+    $this->get(route('produksi.print.bukti', $produksi->id))
+        ->assertOk()
+        ->assertSee('Rp 450.000');
+});
+
+test('TEST 10: duplicate batch pre-fills warehouse, shift, leader, notes, output items, and raw materials', function () {
+    $bahanBaku = Produk::factory()->create([
+        'kategori_id' => $this->kategori->id,
+        'merek_id' => $this->merek->id,
+        'nama' => 'Serat Fiber Roving',
+        'harga_beli' => 30000,
+    ]);
+    app(StockService::class)->increase($bahanBaku, $this->gudang, 50, JenisMutasiStok::PembelianMasuk, 'INIT-FIBER', userId: $this->owner->id);
+
+    $source = $this->createAction->execute([
+        'gudang_id' => $this->gudang->id,
+        'tanggal' => '2026-09-18',
+        'catatan' => '[Shift: Shift Siang | Tim/Tukang: Tim Pak Eko] Cetak rutin harian',
+        'items' => [
+            ['produk_id' => $this->produkHasilA->id, 'jumlah' => 20],
+        ],
+        'materials' => [
+            ['produk_id' => $bahanBaku->id, 'jumlah' => 4],
+        ],
+        'user_id' => $this->owner->id,
+    ]);
+
+    $this->actingAs($this->owner);
+
+    Livewire::withQueryParams(['duplicate_id' => $source->id])
+        ->test(ProduksiCreate::class)
+        ->assertSet('duplicatedFromNo', $source->no_produksi)
+        ->assertSet('gudang_id', $this->gudang->id)
+        ->assertSet('shift', 'Shift Siang')
+        ->assertSet('penanggung_jawab', 'Tim Pak Eko')
+        ->assertSet('catatan', 'Cetak rutin harian')
+        ->assertSet('useMaterials', true)
+        ->assertSet('items.0.produk_id', $this->produkHasilA->id)
+        ->assertSet('items.0.jumlah', 20.0)
+        ->assertSet('materials.0.produk_id', $bahanBaku->id)
+        ->assertSet('materials.0.jumlah', 4.0)
+        ->assertSee($source->no_produksi);
+});
+
+test('TEST 11: print Bukti Produksi A4 renders Kop Surat, items, materials, signatures, and blocks unauthorized users', function () {
+    $bahanBaku = Produk::factory()->create([
+        'kategori_id' => $this->kategori->id,
+        'merek_id' => $this->merek->id,
+        'nama' => 'Tepung Casting A+',
+        'harga_beli' => 55000,
+    ]);
+    app(StockService::class)->increase($bahanBaku, $this->gudang, 25, JenisMutasiStok::PembelianMasuk, 'INIT-CAST', userId: $this->owner->id);
+
+    $produksi = $this->createAction->execute([
+        'gudang_id' => $this->gudang->id,
+        'tanggal' => '2026-09-21',
+        'catatan' => '[Shift: Shift Pagi | Tim/Tukang: Pak Yanto] Kualitas prima',
+        'items' => [
+            ['produk_id' => $this->produkHasilA->id, 'jumlah' => 15],
+        ],
+        'materials' => [
+            ['produk_id' => $bahanBaku->id, 'jumlah' => 3],
+        ],
+        'user_id' => $this->owner->id,
+    ]);
+
+    $this->actingAs($this->owner);
+
+    $this->get(route('produksi.print.bukti', $produksi->id))
+        ->assertOk()
+        ->assertSee('BUKTI HASIL PRODUKSI')
+        ->assertSee('logo-natural-modern-kop.svg', false)
+        ->assertSee($produksi->no_produksi)
+        ->assertSee('Shift Pagi')
+        ->assertSee('Pak Yanto')
+        ->assertSee('Kualitas prima')
+        ->assertSee('Ornamen PVC 60x60')
+        ->assertSee('Tepung Casting A+')
+        ->assertSee('Kepala Tukang / Pelaksana Workshop');
+
+    // Unauthorized user gets 403
+    $this->actingAs($this->unauthorizedUser);
+
+    $this->get(route('produksi.print.bukti', $produksi->id))
+        ->assertForbidden();
+});

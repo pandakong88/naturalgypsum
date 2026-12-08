@@ -6,9 +6,9 @@ use App\Domains\Catalog\Models\Gudang;
 use App\Domains\Catalog\Models\Kategori;
 use App\Domains\Catalog\Models\Merek;
 use App\Domains\Catalog\Models\Produk;
-use App\Domains\Inventory\Services\StockService;
 use App\Domains\Production\Actions\CreateProduksiAction;
 use App\Domains\Production\Models\Produksi;
+use App\Http\Controllers\Production\ProduksiPrintController;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Contracts\View\View;
@@ -31,6 +31,8 @@ class ProduksiCreate extends Component
     public string $penanggung_jawab = '';
 
     public string $catatan = '';
+
+    public ?string $duplicatedFromNo = null;
 
     public string $quickSearchOutput = '';
 
@@ -134,6 +136,42 @@ class ProduksiCreate extends Component
         Gate::authorize('create', Produksi::class);
         $this->tanggal = Carbon::now()->toDateString();
         $this->gudang_id = Gudang::first()?->id;
+
+        $duplicateId = request()->integer('duplicate_id');
+        if ($duplicateId > 0) {
+            $source = Produksi::withTrashed()
+                ->with(['details', 'bahanMutations'])
+                ->find($duplicateId);
+
+            if ($source && Gate::allows('view', $source)) {
+                $this->duplicatedFromNo = $source->no_produksi;
+                $this->gudang_id = $source->gudang_id ?: $this->gudang_id;
+
+                $meta = ProduksiPrintController::parseBatchMeta($source->catatan);
+                $this->shift = $meta['shift'];
+                $this->penanggung_jawab = $meta['penanggung_jawab'];
+                $this->catatan = $meta['catatan'];
+
+                $this->items = $source->details
+                    ->map(fn ($detail) => [
+                        'produk_id' => (int) $detail->produk_id,
+                        'jumlah' => (float) $detail->jumlah,
+                    ])
+                    ->values()
+                    ->all();
+
+                if ($source->bahanMutations->isNotEmpty()) {
+                    $this->useMaterials = true;
+                    $this->materials = $source->bahanMutations
+                        ->map(fn ($mutasi) => [
+                            'produk_id' => (int) $mutasi->produk_id,
+                            'jumlah' => abs((float) $mutasi->jumlah),
+                        ])
+                        ->values()
+                        ->all();
+                }
+            }
+        }
     }
 
     public function addItem(): void
@@ -373,6 +411,9 @@ class ProduksiCreate extends Component
                 : '(SELECT COALESCE(SUM(jumlah), 0) FROM stok WHERE stok.produk_id = produk.id)';
 
             switch ($this->catalogStatusStok) {
+                case 'ada_stok':
+                    $query->whereRaw("{$stokSub} > 0");
+                    break;
                 case 'habis':
                     $query->whereRaw("{$stokSub} <= 0");
                     break;
@@ -521,9 +562,8 @@ class ProduksiCreate extends Component
         Gate::authorize('create', Produksi::class);
 
         $gudangAktif = $this->gudang_id ? Gudang::find($this->gudang_id) : null;
-        $stockService = app(StockService::class);
 
-        // Build lookup map of selected products for row metadata (stock, unit, HPP, photo, conversion badge)
+        // Build lookup map of selected products in a SINGLE query (zero N+1 stock queries!)
         $selectedProductIds = collect($this->items)
             ->pluck('produk_id')
             ->merge(collect($this->materials)->pluck('produk_id'))
@@ -536,13 +576,18 @@ class ProduksiCreate extends Component
         $selectedProductsMap = [];
         if (! empty($selectedProductIds)) {
             $loadedProducts = Produk::with(['kategori', 'merek'])
+                ->withSum(['stok as stok_gudang_aktif' => function ($sq) use ($gudangAktif) {
+                    if ($gudangAktif) {
+                        $sq->where('gudang_id', $gudangAktif->id);
+                    }
+                }], 'jumlah')
                 ->whereIn('id', $selectedProductIds)
                 ->get();
 
             foreach ($loadedProducts as $lp) {
                 $selectedProductsMap[$lp->id] = [
                     'model' => $lp,
-                    'stok' => $gudangAktif ? $stockService->getStock($lp, $gudangAktif) : 0.0,
+                    'stok' => $gudangAktif ? (float) ($lp->stok_gudang_aktif ?? 0) : 0.0,
                     'satuan_label' => $lp->satuan->label(),
                     'hpp' => (float) ($lp->harga_beli ?: $lp->harga_jual ?: 0),
                 ];
@@ -577,26 +622,41 @@ class ProduksiCreate extends Component
                 ->get();
         }
 
-        // Catalog Modal Products
+        // Catalog Modal Products + Lazy-Loaded Categories & Brands (only queried when modal is OPEN!)
         $catalogProducts = collect();
         $catalogTotalCount = 0;
+        $rootKategoris = collect();
+        $mereks = collect();
+        $existingBatchProductIds = [];
+
         if ($this->isCatalogModalOpen) {
             $catQuery = $this->buildCatalogQuery();
             $catalogTotalCount = (clone $catQuery)->count();
             $catalogProducts = $catQuery->limit($this->catalogLimit)->get();
+            $rootKategoris = Kategori::root()->with('children')->orderBy('nama_kategori')->get();
+            $mereks = Merek::whereHas('produks')->orderBy('nama_merek')->get();
+
+            $existingBatchProductIds = collect($this->catalogTarget === 'material' ? $this->materials : $this->items)
+                ->pluck('produk_id')
+                ->filter()
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
         }
 
         $imageModalProduk = $this->imageModalProdukId ? Produk::with(['kategori', 'merek'])->find($this->imageModalProdukId) : null;
 
         return view('livewire.production.produksi-create', [
             'gudangs' => Gudang::orderBy('nama_gudang')->get(),
-            'rootKategoris' => Kategori::root()->with('children')->orderBy('nama_kategori')->get(),
-            'mereks' => Merek::whereHas('produks')->orderBy('nama_merek')->get(),
+            'rootKategoris' => $rootKategoris,
+            'mereks' => $mereks,
             'selectedProductsMap' => $selectedProductsMap,
             'outputSearchResults' => $outputSearchResults,
             'materialSearchResults' => $materialSearchResults,
             'catalogProducts' => $catalogProducts,
             'catalogTotalCount' => $catalogTotalCount,
+            'existingBatchProductIds' => $existingBatchProductIds,
             'imageModalProduk' => $imageModalProduk,
         ]);
     }

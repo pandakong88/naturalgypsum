@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Payments\PembayaranPrintController;
+use App\Http\Controllers\Production\ProduksiPrintController;
 use App\Http\Controllers\Purchasing\HutangSupplierPrintController;
 use App\Http\Controllers\Purchasing\PembelianPrintController;
 use App\Http\Controllers\Sales\PenjualanPrintController;
@@ -162,6 +163,7 @@ Route::middleware('auth')->group(function () {
     Route::prefix('produksi')->name('produksi.')->group(function () {
         Route::get('/', ProduksiIndex::class)->name('index');
         Route::get('/create', ProduksiCreate::class)->name('create');
+        Route::get('/{id}/cetak-bukti', [ProduksiPrintController::class, 'bukti'])->name('print.bukti');
         Route::get('/{id}', ProduksiDetail::class)->name('show');
     });
 

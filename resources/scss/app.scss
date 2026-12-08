@@ -624,6 +624,15 @@ input.no-spinner[type="number"] {
     min-width: 0 !important;
 }
 
+// Prevent 100vw fullscreen modals from clipping ~15px behind vertical scrollbars on mobile
+@media (max-width: 575.98px) {
+    .modal-fullscreen-sm-down {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+    }
+}
+
 // Responsive width utilities missing from default Bootstrap 5 (fixes w-100 w-*-auto button/header wrappers)
 @media (min-width: 576px) {
     .w-sm-auto {
