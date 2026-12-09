@@ -432,3 +432,42 @@ test('stok index consolidates stock across warehouses in default view and separa
         ->assertSee('70,00')
         ->assertSee('Aman');
 });
+
+test('stok index KPI metrics respect category and brand filters and column sort toggles cleanly', function () {
+    $kategoriPvc = Kategori::factory()->create(['nama_kategori' => 'Plafon PVC']);
+    $merekVifon = Merek::factory()->create(['nama_merek' => 'Vifon']);
+
+    $produkPvc = Produk::factory()->create([
+        'kategori_id' => $kategoriPvc->id,
+        'merek_id' => $merekVifon->id,
+        'nama' => 'Vifon PVC 4M',
+        'kode_katalog' => 'VIF-04',
+        'harga_beli' => 50000.00,
+        'stok_minimum' => 10.000,
+    ]);
+
+    $this->stockService->increase($this->produk, $this->gudang, 100.000, JenisMutasiStok::PembelianMasuk, 'PB-K1', userId: $this->owner->id);
+    $this->stockService->increase($produkPvc, $this->gudang, 20.000, JenisMutasiStok::PembelianMasuk, 'PB-K2', userId: $this->owner->id);
+
+    $this->actingAs($this->owner);
+
+    // Filter by Kategori Plafon PVC -> KPI metrics should reflect ONLY the 1 PVC product (20 units, Rp 1.000.000)
+    $component = Livewire::test(StokIndex::class)
+        ->set('filterKategori', (string) $kategoriPvc->id);
+
+    $metrics = $component->viewData('metrics');
+    expect($metrics['totalSku'])->toBe(1)
+        ->and($metrics['totalFisik'])->toBe(20.0)
+        ->and($metrics['totalNilaiAset'])->toBe(1000000.0);
+
+    // Column sort toggle works cleanly
+    $component->set('filterKategori', '')
+        ->call('toggleSortColumn', 'nama')
+        ->assertSet('sortBy', 'nama_asc')
+        ->call('toggleSortColumn', 'nama')
+        ->assertSet('sortBy', 'nama_desc')
+        ->call('toggleSortColumn', 'stok')
+        ->assertSet('sortBy', 'stok_desc')
+        ->call('toggleSortColumn', 'stok')
+        ->assertSet('sortBy', 'stok_asc');
+});

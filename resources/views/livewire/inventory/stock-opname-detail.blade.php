@@ -377,22 +377,22 @@
                 </div>
                 <p class="text-muted mb-0 small">Informasi hasil pemeriksaan stok fisik dan rekonsiliasi mutasi sistem.</p>
             </div>
-            <div class="d-flex gap-2 align-items-center flex-wrap w-100 w-md-auto">
+            <div class="d-flex gap-2 align-items-center flex-wrap">
                 @if($isDraft)
-                    <button type="button" wire:click="openPrintCountSheetModal" class="btn btn-outline-secondary btn-sm shadow-sm flex-fill flex-md-grow-0">
+                    <button type="button" wire:click="openPrintCountSheetModal" class="btn btn-outline-secondary btn-sm shadow-sm">
                         <i class="bi bi-printer me-1"></i> Cetak Lembar Hitung
                     </button>
-                    <button type="button" wire:click="exportTemplate" class="btn btn-outline-success btn-sm shadow-sm flex-fill flex-md-grow-0">
+                    <button type="button" wire:click="exportTemplate" class="btn btn-outline-success btn-sm shadow-sm">
                         <i class="bi bi-file-earmark-excel me-1"></i> Download Excel
                     </button>
-                    <button type="button" wire:click="openImportExcelModal" class="btn btn-success btn-sm shadow-sm flex-fill flex-md-grow-0">
+                    <button type="button" wire:click="openImportExcelModal" class="btn btn-success btn-sm shadow-sm">
                         <i class="bi bi-cloud-arrow-up me-1"></i> Import Excel
                     </button>
                 @else
-                    <button type="button" onclick="window.print()" class="btn btn-outline-secondary btn-sm shadow-sm flex-fill flex-md-grow-0">
+                    <button type="button" onclick="window.print()" class="btn btn-outline-secondary btn-sm shadow-sm">
                         <i class="bi bi-printer me-1"></i> Cetak Berita Acara
                     </button>
-                    <button type="button" wire:click="exportTemplate" class="btn btn-outline-success btn-sm shadow-sm flex-fill flex-md-grow-0">
+                    <button type="button" wire:click="exportTemplate" class="btn btn-outline-success btn-sm shadow-sm">
                         <i class="bi bi-file-earmark-excel me-1"></i> Export Hasil Excel
                     </button>
                 @endif
@@ -466,6 +466,55 @@
         </div>
     </div>
 
+    <!-- Summary KPI Strip (Screen Only) -->
+    @php
+        if ($isDraft) {
+            $screenTotalItem = count($items);
+            $screenCocok = collect($items)->filter(fn ($it) => ((float) ($it['stok_fisik'] ?? 0) - (float) ($it['stok_sistem'] ?? 0)) == 0.0)->count();
+            $screenLebih = collect($items)->filter(fn ($it) => ((float) ($it['stok_fisik'] ?? 0) - (float) ($it['stok_sistem'] ?? 0)) > 0.0)->count();
+            $screenKurang = collect($items)->filter(fn ($it) => ((float) ($it['stok_fisik'] ?? 0) - (float) ($it['stok_sistem'] ?? 0)) < 0.0)->count();
+        } else {
+            $screenTotalItem = $stockOpname->details->count();
+            $screenCocok = $stockOpname->details->filter(fn ($d) => (float) $d->selisih == 0.0)->count();
+            $screenLebih = $stockOpname->details->filter(fn ($d) => (float) $d->selisih > 0.0)->count();
+            $screenKurang = $stockOpname->details->filter(fn ($d) => (float) $d->selisih < 0.0)->count();
+        }
+    @endphp
+    <div class="row g-2 g-md-3 mb-4 no-print">
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-3 h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small fw-medium mb-1">Total Produk Diaudit</div>
+                    <div class="h5 fw-bold text-dark mb-0">{{ number_format($screenTotalItem, 0, ',', '.') }} <span class="small fw-normal text-muted">item</span></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-3 h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small fw-medium mb-1">Sesuai (Cocok)</div>
+                    <div class="h5 fw-bold text-success mb-0">{{ number_format($screenCocok, 0, ',', '.') }} <span class="small fw-normal text-muted">item</span></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-3 h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small fw-medium mb-1">Selisih Lebih (+)</div>
+                    <div class="h5 fw-bold text-primary mb-0">{{ number_format($screenLebih, 0, ',', '.') }} <span class="small fw-normal text-muted">item</span></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm rounded-3 h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small fw-medium mb-1">Selisih Kurang (-)</div>
+                    <div class="h5 fw-bold text-danger mb-0">{{ number_format($screenKurang, 0, ',', '.') }} <span class="small fw-normal text-muted">item</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Items Table -->
     <div class="card border-0 shadow-sm mb-4">
         <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center flex-wrap gap-2 no-print">
@@ -507,8 +556,27 @@
                                 @endphp
                                 <tr wire:key="draft-item-{{ $item['produk_id'] }}">
                                     <td class="ps-3">
-                                        <div class="fw-semibold text-dark">{{ $item['nama_produk'] }}</div>
-                                        <div class="small text-muted font-monospace">{{ $item['kode_produk'] }} &bull; Satuan: {{ $item['satuan'] }}</div>
+                                        <div class="d-flex align-items-center gap-2">
+                                            @if (!empty($item['foto_url']))
+                                                <img
+                                                    src="{{ $item['foto_url'] }}"
+                                                    alt="{{ $item['nama_produk'] }}"
+                                                    class="rounded border object-fit-cover flex-shrink-0"
+                                                    style="width: 38px; height: 38px; cursor: zoom-in;"
+                                                    loading="lazy"
+                                                    @click="$dispatch('open-image-lightbox', { src: {{ \Illuminate\Support\Js::from($item['foto_url']) }}, title: {{ \Illuminate\Support\Js::from($item['nama_produk']) }}, subtitle: {{ \Illuminate\Support\Js::from(($item['kode_produk'] ?? '-') . ' • ' . ($item['kategori'] ?? '-') . ' • ' . ($item['merek'] ?? '-')) }} })"
+                                                    title="Klik untuk perbesar foto"
+                                                >
+                                            @else
+                                                <div class="bg-light rounded border d-flex align-items-center justify-content-center text-muted flex-shrink-0" style="width: 38px; height: 38px;">
+                                                    <i class="bi bi-image" style="font-size: 0.9rem;"></i>
+                                                </div>
+                                            @endif
+                                            <div class="min-w-0">
+                                                <div class="fw-semibold text-dark">{{ $item['nama_produk'] }}</div>
+                                                <div class="small text-muted font-monospace">{{ $item['kode_produk'] }} &bull; Satuan: {{ $item['satuan'] }}</div>
+                                            </div>
+                                        </div>
                                         @if(!empty($item['kemasan']) || !empty($item['isi_per_kemasan']))
                                             @php
                                                 $isPvcBadge = str_contains(strtolower($item['satuan'] ?? ''), 'meter') && !empty($item['panjang_meter']) && !empty($item['isi_per_kemasan']);
@@ -570,7 +638,7 @@
                                         <input type="text" wire:model="items.{{ $index }}.catatan" class="form-control form-control-sm py-0 fs-7" placeholder="Catatan item...">
                                     </td>
                                     <td class="pe-3 text-end no-print">
-                                        <button type="button" wire:click="removeProduct({{ $index }})" class="btn btn-outline-danger btn-sm py-1 px-2 w-100 w-md-auto" title="Hapus">
+                                        <button type="button" wire:click="removeProduct({{ $index }})" class="btn btn-outline-danger btn-sm py-1 px-2" title="Hapus">
                                             <i class="bi bi-trash"></i> <span class="d-md-none ms-1">Hapus Item</span>
                                         </button>
                                     </td>
@@ -587,8 +655,27 @@
                                 @endphp
                                 <tr>
                                     <td class="ps-3">
-                                        <div class="fw-semibold text-dark">{{ $d->produk->nama ?? '-' }}</div>
-                                        <div class="small text-muted font-monospace">{{ $d->produk->kode_katalog ?? '-' }} &bull; Satuan: {{ $satuanLabel }}</div>
+                                        <div class="d-flex align-items-center gap-2">
+                                            @if ($d->produk?->foto_url)
+                                                <img
+                                                    src="{{ $d->produk->foto_url }}"
+                                                    alt="{{ $d->produk->nama }}"
+                                                    class="rounded border object-fit-cover flex-shrink-0"
+                                                    style="width: 38px; height: 38px; cursor: zoom-in;"
+                                                    loading="lazy"
+                                                    @click="$dispatch('open-image-lightbox', { src: {{ \Illuminate\Support\Js::from($d->produk->foto_url) }}, title: {{ \Illuminate\Support\Js::from($d->produk->nama) }}, subtitle: {{ \Illuminate\Support\Js::from(($d->produk->kode_katalog ?? '-') . ' • ' . ($d->produk->kategori->nama_kategori ?? '-') . ' • ' . ($d->produk->merek->nama_merek ?? '-')) }} })"
+                                                    title="Klik untuk perbesar foto"
+                                                >
+                                            @else
+                                                <div class="bg-light rounded border d-flex align-items-center justify-content-center text-muted flex-shrink-0" style="width: 38px; height: 38px;">
+                                                    <i class="bi bi-image" style="font-size: 0.9rem;"></i>
+                                                </div>
+                                            @endif
+                                            <div class="min-w-0">
+                                                <div class="fw-semibold text-dark">{{ $d->produk->nama ?? '-' }}</div>
+                                                <div class="small text-muted font-monospace">{{ $d->produk->kode_katalog ?? '-' }} &bull; Satuan: {{ $satuanLabel }}</div>
+                                            </div>
+                                        </div>
                                         @if(!empty($d->produk->kemasan) || !empty($d->produk->isi_per_kemasan))
                                             @php
                                                 $isPvcDetailBadge = str_contains(strtolower($satuanLabel), 'meter') && !empty($d->produk->panjang_meter) && !empty($d->produk->isi_per_kemasan);
@@ -689,7 +776,7 @@
 
     <!-- Poin 1: Modal Kalkulator Kemasan Cerdas (Draft Mode) -->
     @if($isPackagingCalcOpen)
-        <div class="modal fade show d-block no-print" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.65); backdrop-filter: blur(4px); z-index: 1070;" aria-modal="true" role="dialog">
+        <div class="modal fade show d-block no-print" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.55); z-index: 1070;" aria-modal="true" role="dialog">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
                     <div class="modal-header bg-primary text-white py-3">
@@ -780,8 +867,7 @@
                                            step="1"
                                            wire:model.live.debounce.150ms="calcJmlKemasan"
                                            class="form-control form-control-lg text-center fw-bold"
-                                           placeholder="0"
-                                           autofocus>
+                                           placeholder="0">
                                     @if($isRollModal)
                                         <div class="small text-muted text-center mt-1">
                                             {{ $jmlKms }} Roll = <strong>{{ number_format($jmlKms * $isiPck, 2, ',', '.') }} m</strong>
@@ -948,7 +1034,7 @@
 
     <!-- Poin 3: Modal Cetak Lembar Hitung Lapangan (Draft Mode) -->
     @if($isPrintCountSheetModalOpen)
-        <div class="modal fade show d-block no-print" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.65); backdrop-filter: blur(4px); z-index: 1060;" aria-modal="true" role="dialog">
+        <div class="modal fade show d-block no-print" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.55); z-index: 1060;" aria-modal="true" role="dialog">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
                     <div class="modal-header bg-white py-3 border-0">
@@ -993,7 +1079,7 @@
 
     <!-- Poin 5: Modal Import Excel (Draft Mode) -->
     @if($isImportExcelModalOpen)
-        <div class="modal fade show d-block no-print" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.65); backdrop-filter: blur(4px); z-index: 1060;" aria-modal="true" role="dialog">
+        <div class="modal fade show d-block no-print" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.55); z-index: 1060;" aria-modal="true" role="dialog">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
                     <div class="modal-header bg-white py-3 border-0">
@@ -1046,7 +1132,7 @@
 
     <!-- Cancel Modal (Existing) -->
     @if ($isCancelModalOpen)
-        <div class="modal fade show d-block no-print" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.65); backdrop-filter: blur(4px); z-index: 1060;" aria-modal="true" role="dialog">
+        <div class="modal fade show d-block no-print" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.55); z-index: 1060;" aria-modal="true" role="dialog">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
                     <div class="modal-header bg-white py-3 border-0">
@@ -1076,7 +1162,7 @@
 
     <!-- Delete Draft Modal (Existing) -->
     @if ($isDeleteDraftModalOpen)
-        <div class="modal fade show d-block no-print" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.65); backdrop-filter: blur(4px); z-index: 1060;" aria-modal="true" role="dialog">
+        <div class="modal fade show d-block no-print" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.55); z-index: 1060;" aria-modal="true" role="dialog">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
                     <div class="modal-body p-4 text-center">

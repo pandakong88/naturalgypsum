@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Purchasing;
 
+use App\Domains\Catalog\Models\RiwayatHargaProduk;
 use App\Domains\Purchasing\Actions\CancelPembelianAction;
 use App\Domains\Purchasing\Actions\CloseRemainingPOAction;
 use App\Domains\Purchasing\Actions\DeletePembayaranPembelianAction;
@@ -13,6 +14,7 @@ use App\Domains\Purchasing\Enums\StatusPembelian;
 use App\Domains\Purchasing\Models\PembayaranPembelian;
 use App\Domains\Purchasing\Models\Pembelian;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use InvalidArgumentException;
 use Livewire\Attributes\Layout;
@@ -653,6 +655,31 @@ class PembelianDetail extends Component
 
     public function render(): View
     {
-        return view('livewire.purchasing.pembelian-detail');
+        $hppIncreaseCount = 0;
+
+        if (! $this->pembelian->isCancelled()
+            && (auth()->user()?->can('view_purchase_prices') ?? false)
+            && (auth()->user()?->can('update_products') ?? false)
+        ) {
+            $hppIncreaseCount = RiwayatHargaProduk::query()
+                ->from('riwayat_harga_produk as r')
+                ->where('r.referensi_type', 'pembelian')
+                ->where('r.referensi_id', $this->pembelian->id)
+                ->where('r.jenis_harga', 'harga_beli')
+                ->where('r.selisih_nominal', '>', 0)
+                ->whereNotExists(function ($q) {
+                    $q->select(DB::raw(1))
+                        ->from('riwayat_harga_produk as newer_jual')
+                        ->whereColumn('newer_jual.produk_id', 'r.produk_id')
+                        ->where('newer_jual.jenis_harga', 'harga_jual')
+                        ->whereColumn('newer_jual.id', '>', 'r.id');
+                })
+                ->distinct()
+                ->count('r.produk_id');
+        }
+
+        return view('livewire.purchasing.pembelian-detail', [
+            'hppIncreaseCount' => $hppIncreaseCount,
+        ]);
     }
 }

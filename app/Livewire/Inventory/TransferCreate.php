@@ -795,9 +795,12 @@ class TransferCreate extends Component
             'gudangs' => Gudang::orderBy('nama_gudang')->get(),
             'produks' => $allProduks,
             'select2Products' => $select2Products,
-            'kategoris' => Kategori::orderBy('nama_kategori')->get(),
-            'rootKategoris' => Kategori::root()->with('children')->orderBy('nama_kategori')->get(),
-            'mereks' => Merek::whereHas('produks')->orderBy('nama_merek')->get(),
+            'rootKategoris' => $this->isCatalogModalOpen
+                ? Kategori::root()->with('children')->orderBy('nama_kategori')->get()
+                : collect(),
+            'mereks' => $this->isCatalogModalOpen
+                ? Merek::whereHas('produks')->orderBy('nama_merek')->get()
+                : collect(),
             'catalogProducts' => $catalogProducts,
             'catalogTotalCount' => $catalogTotalCount,
             'quickSearchResults' => $this->quickSearchResults,

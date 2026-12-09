@@ -39,6 +39,10 @@ class TransferIndex extends Component
 
     public string $endDate = '';
 
+    public string $sortField = 'tanggal'; // 'tanggal' | 'no_transfer'
+
+    public string $sortDirection = 'desc';
+
     public int $perPage = 15;
 
     // Quick preview modal state
@@ -81,6 +85,34 @@ class TransferIndex extends Component
         $this->resetPage();
     }
 
+    public function sortBy(string $field): void
+    {
+        if ($this->sortField === $field) {
+            $this->sortDirection = $this->sortDirection === 'asc' ? 'desc' : 'asc';
+        } else {
+            $this->sortField = $field;
+            $this->sortDirection = 'desc';
+        }
+
+        $this->resetPage();
+    }
+
+    public function activeAdvancedFilterCount(): int
+    {
+        $count = 0;
+        if (filled($this->gudangAsalFilter)) {
+            $count++;
+        }
+        if (filled($this->gudangTujuanFilter)) {
+            $count++;
+        }
+        if (filled($this->startDate) || filled($this->endDate)) {
+            $count++;
+        }
+
+        return $count;
+    }
+
     public function resetFilters(): void
     {
         $this->reset([
@@ -90,6 +122,8 @@ class TransferIndex extends Component
             'startDate',
             'endDate',
         ]);
+        $this->sortField = 'tanggal';
+        $this->sortDirection = 'desc';
         $this->resetPage();
     }
 
@@ -335,7 +369,9 @@ class TransferIndex extends Component
         Gate::authorize('viewAny', TransferGudang::class);
 
         $query = $this->getFilteredQuery();
-        $transfers = $query->latest('tanggal')->latest('id')->paginate($this->perPage);
+        $transfers = $query->orderBy('tanggal', $this->sortDirection)
+            ->orderBy('id', $this->sortDirection)
+            ->paginate($this->perPage);
 
         return view('livewire.inventory.transfer-index', [
             'transfers' => $transfers,

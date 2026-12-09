@@ -123,6 +123,7 @@ class StockOpnameDetail extends Component
                     'panjang_meter' => $p?->panjang_meter ? (float) $p->panjang_meter : null,
                     'kategori' => $p?->kategori?->nama_kategori ?? '-',
                     'merek' => $p?->merek?->nama_merek ?? '-',
+                    'foto_url' => $p?->foto_url,
                 ];
             }
         }
@@ -167,6 +168,7 @@ class StockOpnameDetail extends Component
             'panjang_meter' => $produk->panjang_meter ? (float) $produk->panjang_meter : null,
             'kategori' => $produk->kategori?->nama_kategori ?? '-',
             'merek' => $produk->merek?->nama_merek ?? '-',
+            'foto_url' => $produk->foto_url,
         ];
 
         $this->selectedProdukId = null;
@@ -499,7 +501,7 @@ class StockOpnameDetail extends Component
         Gate::authorize('view', $this->stockOpname);
 
         return view('livewire.inventory.stock-opname-detail', [
-            'availableProducts' => $this->availableProducts,
+            'availableProducts' => $this->isDraft ? $this->availableProducts : collect(),
         ]);
     }
 }

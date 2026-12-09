@@ -39,6 +39,10 @@ class StockOpnameIndex extends Component
 
     public string $endDate = '';
 
+    public string $sortField = 'tanggal';
+
+    public string $sortDirection = 'desc';
+
     public int $perPage = 15;
 
     public bool $isQuickModalOpen = false;
@@ -79,6 +83,33 @@ class StockOpnameIndex extends Component
         $this->resetPage();
     }
 
+    public function setQuickStatus(string $status): void
+    {
+        if ($status === '' || $this->filterStatus === $status) {
+            $this->filterStatus = '';
+        } else {
+            $this->filterStatus = $status;
+        }
+
+        $this->resetPage();
+    }
+
+    public function sortBy(string $field): void
+    {
+        if (! in_array($field, ['no_stock_opname', 'tanggal', 'status'], true)) {
+            return;
+        }
+
+        if ($this->sortField === $field) {
+            $this->sortDirection = $this->sortDirection === 'asc' ? 'desc' : 'asc';
+        } else {
+            $this->sortField = $field;
+            $this->sortDirection = $field === 'tanggal' ? 'desc' : 'asc';
+        }
+
+        $this->resetPage();
+    }
+
     public function resetFilters(): void
     {
         $this->reset([
@@ -98,6 +129,23 @@ class StockOpnameIndex extends Component
             || filled($this->filterStatus)
             || filled($this->startDate)
             || filled($this->endDate);
+    }
+
+    public function activeAdvancedFilterCount(): int
+    {
+        $count = 0;
+
+        if (filled($this->filterGudang)) {
+            $count++;
+        }
+        if (filled($this->filterStatus)) {
+            $count++;
+        }
+        if (filled($this->startDate) || filled($this->endDate)) {
+            $count++;
+        }
+
+        return $count;
     }
 
     public function openQuickModal(int $id): void
@@ -372,7 +420,14 @@ class StockOpnameIndex extends Component
         Gate::authorize('viewAny', StockOpname::class);
 
         $query = $this->getFilteredQuery();
-        $stockOpnames = $query->latest('tanggal')->latest('id')->paginate($this->perPage);
+        $allowedSorts = ['no_stock_opname', 'tanggal', 'status'];
+        $sortField = in_array($this->sortField, $allowedSorts, true) ? $this->sortField : 'tanggal';
+        $sortDirection = $this->sortDirection === 'asc' ? 'asc' : 'desc';
+
+        $stockOpnames = $query
+            ->orderBy($sortField, $sortDirection)
+            ->orderByDesc('id')
+            ->paginate($this->perPage);
 
         return view('livewire.inventory.stock-opname-index', [
             'stockOpnames' => $stockOpnames,

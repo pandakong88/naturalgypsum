@@ -71,17 +71,17 @@
                 Dicatat pada {{ $transfer->created_at->format('d/m/Y H:i') }} oleh {{ $transfer->user->name ?? ($transfer->creator->name ?? 'Sistem') }}
             </p>
         </div>
-        <div class="d-flex gap-2 flex-wrap w-100 w-md-auto">
-            <a href="{{ route('transfer.index') }}" class="btn btn-outline-secondary flex-fill flex-md-grow-0">
-                <i class="bi bi-arrow-left me-1"></i> Kembali ke Daftar
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{{ route('transfer.index') }}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i>Kembali ke Daftar
             </a>
             @can('delete', $transfer)
-                <button type="button" wire:click="openCancelModal" class="btn btn-outline-danger flex-fill flex-md-grow-0">
-                    <i class="bi bi-x-circle me-1"></i> Batalkan Transfer
+                <button type="button" wire:click="openCancelModal" class="btn btn-outline-danger">
+                    <i class="bi bi-x-circle me-1"></i>Batalkan Transfer
                 </button>
             @endcan
-            <button type="button" class="btn btn-primary flex-fill flex-md-grow-0" onclick="window.print()">
-                <i class="bi bi-printer me-1"></i> Cetak Surat Jalan
+            <button type="button" class="btn btn-primary" onclick="window.print()">
+                <i class="bi bi-printer me-1"></i>Cetak Surat Jalan
             </button>
         </div>
     </div>
@@ -162,8 +162,31 @@
                             <tr>
                                 <td class="ps-4 text-muted">{{ $index + 1 }}</td>
                                 <td>
-                                    <div class="fw-bold text-dark">{{ $detail->produk->nama ?? '-' }}</div>
-                                    <small class="text-muted font-monospace">{{ $detail->produk->kode_katalog ?? 'Tanpa SKU' }}</small>
+                                    <div class="d-flex align-items-center gap-2">
+                                        @if ($detail->produk?->foto_url)
+                                            <img
+                                                src="{{ $detail->produk->foto_url }}"
+                                                alt="{{ $detail->produk->nama }}"
+                                                class="rounded border object-fit-cover flex-shrink-0 no-print"
+                                                style="width: 36px; height: 36px; cursor: pointer;"
+                                                loading="lazy"
+                                                title="Klik untuk memperbesar foto"
+                                                @click.stop="$dispatch('open-image-lightbox', {
+                                                    url: {{ \Illuminate\Support\Js::from($detail->produk->foto_url) }},
+                                                    nama: {{ \Illuminate\Support\Js::from($detail->produk->nama) }},
+                                                    kode: {{ \Illuminate\Support\Js::from($detail->produk->kode_katalog) }},
+                                                    kategori: {{ \Illuminate\Support\Js::from($detail->produk->kategori?->nama_kategori) }},
+                                                    ukuran: {{ \Illuminate\Support\Js::from($detail->produk->ukuran) }},
+                                                    satuan: {{ \Illuminate\Support\Js::from($detail->produk->satuan?->label()) }},
+                                                    detailUrl: {{ \Illuminate\Support\Js::from(route('master.produk.show', $detail->produk->id)) }}
+                                                })"
+                                            >
+                                        @endif
+                                        <div class="min-w-0">
+                                            <div class="fw-bold text-dark">{{ $detail->produk->nama ?? '-' }}</div>
+                                            <small class="text-muted font-monospace">{{ $detail->produk->kode_katalog ?? 'Tanpa SKU' }}</small>
+                                        </div>
+                                    </div>
                                 </td>
                                 <td>
                                     <span class="badge bg-light text-dark border me-1">
@@ -220,9 +243,9 @@
         </div>
     </div>
 
-    <!-- Custom Modern Cancellation Confirmation Modal -->
+    <!-- Cancellation Confirmation Modal (No Heavy Blur) -->
     @if ($isCancelModalOpen)
-        <div class="modal fade show d-block no-print" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.65); backdrop-filter: blur(4px);" aria-modal="true" role="dialog">
+        <div class="modal fade show d-block no-print" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.55); z-index: 1060;" aria-modal="true" role="dialog">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
                     <div class="modal-body p-4 text-center">

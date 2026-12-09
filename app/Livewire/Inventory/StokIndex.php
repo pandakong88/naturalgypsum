@@ -61,7 +61,7 @@ class StokIndex extends Component
 
     public float $totalCrossWarehouseStock = 0.0;
 
-    // Image Preview / Lightbox modal state
+    // Image Preview / Lightbox modal state (backwards-compatible fallback)
     public bool $isImageModalOpen = false;
 
     public ?Produk $imageModalProduk = null;
@@ -112,6 +112,17 @@ class StokIndex extends Component
         $this->resetPage();
     }
 
+    public function toggleSortColumn(string $column): void
+    {
+        if ($column === 'nama') {
+            $this->sortBy = $this->sortBy === 'nama_asc' ? 'nama_desc' : 'nama_asc';
+        } elseif ($column === 'stok') {
+            $this->sortBy = $this->sortBy === 'stok_desc' ? 'stok_asc' : 'stok_desc';
+        }
+
+        $this->resetPage();
+    }
+
     public function resetFilters(): void
     {
         $this->reset([
@@ -125,6 +136,25 @@ class StokIndex extends Component
         $this->sortBy = 'terbaru';
         $this->perPage = 15;
         $this->resetPage();
+    }
+
+    public function activeAdvancedFilterCount(): int
+    {
+        $count = 0;
+        if (filled($this->filterGudang)) {
+            $count++;
+        }
+        if (filled($this->filterKategori)) {
+            $count++;
+        }
+        if (filled($this->filterMerek)) {
+            $count++;
+        }
+        if (filled($this->filterStatus)) {
+            $count++;
+        }
+
+        return $count;
     }
 
     public function getHasActiveFiltersProperty(): bool
@@ -187,6 +217,25 @@ class StokIndex extends Component
     }
 
     /**
+     * Resolve category IDs including child categories when a parent category is selected.
+     *
+     * @return array<int, int|string>
+     */
+    protected function resolveCategoryFilterIds(): array
+    {
+        if (blank($this->filterKategori)) {
+            return [];
+        }
+
+        $selectedKat = Kategori::with('children')->find($this->filterKategori);
+        if ($selectedKat && $selectedKat->children->isNotEmpty()) {
+            return $selectedKat->children->pluck('id')->push($selectedKat->id)->all();
+        }
+
+        return [$this->filterKategori];
+    }
+
+    /**
      * @return Builder<Produk>|Builder<Stok>
      */
     protected function getFilteredStokQuery(): Builder
@@ -218,12 +267,8 @@ class StokIndex extends Component
             });
         }
 
-        if (filled($this->filterKategori)) {
-            $selectedKat = Kategori::with('children')->find($this->filterKategori);
-            $catIds = ($selectedKat && $selectedKat->children->isNotEmpty())
-                ? $selectedKat->children->pluck('id')->push($selectedKat->id)
-                : [$this->filterKategori];
-
+        $catIds = $this->resolveCategoryFilterIds();
+        if (! empty($catIds)) {
             $query->whereIn('kategori_id', $catIds);
         }
 
@@ -253,31 +298,33 @@ class StokIndex extends Component
         /** @var Builder<Stok> $query */
         $query = Stok::query()
             ->with(['produk.kategori', 'produk.merek', 'gudang'])
-            ->where('gudang_id', $this->filterGudang);
+            ->where('gudang_id', $this->filterGudang)
+            ->whereHas('produk', function ($q) {
+                $q->whereNull('deleted_at');
+            });
 
         if (filled($this->search)) {
             $search = trim($this->search);
             $query->whereHas('produk', function ($q) use ($search) {
-                $q->where('nama', 'like', "%{$search}%")
-                    ->orWhere('kode_katalog', 'like', "%{$search}%")
-                    ->orWhere('ukuran', 'like', "%{$search}%");
+                $q->whereNull('deleted_at')
+                    ->where(function ($pq) use ($search) {
+                        $pq->where('nama', 'like', "%{$search}%")
+                            ->orWhere('kode_katalog', 'like', "%{$search}%")
+                            ->orWhere('ukuran', 'like', "%{$search}%");
+                    });
             });
         }
 
-        if (filled($this->filterKategori)) {
-            $selectedKat = Kategori::with('children')->find($this->filterKategori);
-            $catIds = ($selectedKat && $selectedKat->children->isNotEmpty())
-                ? $selectedKat->children->pluck('id')->push($selectedKat->id)
-                : [$this->filterKategori];
-
+        $catIds = $this->resolveCategoryFilterIds();
+        if (! empty($catIds)) {
             $query->whereHas('produk', function ($q) use ($catIds) {
-                $q->whereIn('kategori_id', $catIds);
+                $q->whereNull('deleted_at')->whereIn('kategori_id', $catIds);
             });
         }
 
         if (filled($this->filterMerek)) {
             $query->whereHas('produk', function ($q) {
-                $q->where('merek_id', $this->filterMerek);
+                $q->whereNull('deleted_at')->where('merek_id', $this->filterMerek);
             });
         }
 
@@ -333,6 +380,8 @@ class StokIndex extends Component
     }
 
     /**
+     * Compute live KPI metrics respecting active Gudang, Kategori, Merek, and Search filters.
+     *
      * @return array{
      *     totalSku: int,
      *     totalFisik: float,
@@ -345,12 +394,32 @@ class StokIndex extends Component
     protected function calculateMetrics(): array
     {
         $canViewPrices = auth()->check() && auth()->user()->can('view_purchase_prices');
+        $catIds = $this->resolveCategoryFilterIds();
+        $search = filled($this->search) ? trim($this->search) : null;
 
         if (blank($this->filterGudang)) {
             // Mode Konsolidasi Total Lintas Gudang
             $metricsQuery = DB::table('produk')
                 ->leftJoin('stok', 'produk.id', '=', 'stok.produk_id')
-                ->whereNull('produk.deleted_at')
+                ->whereNull('produk.deleted_at');
+
+            if ($search !== null) {
+                $metricsQuery->where(function ($q) use ($search) {
+                    $q->where('produk.nama', 'like', "%{$search}%")
+                        ->orWhere('produk.kode_katalog', 'like', "%{$search}%")
+                        ->orWhere('produk.ukuran', 'like', "%{$search}%");
+                });
+            }
+
+            if (! empty($catIds)) {
+                $metricsQuery->whereIn('produk.kategori_id', $catIds);
+            }
+
+            if (filled($this->filterMerek)) {
+                $metricsQuery->where('produk.merek_id', $this->filterMerek);
+            }
+
+            $metricsQuery
                 ->groupBy('produk.id', 'produk.stok_minimum', 'produk.harga_beli')
                 ->selectRaw('
                     produk.id,
@@ -383,6 +452,22 @@ class StokIndex extends Component
             ->join('produk', 'stok.produk_id', '=', 'produk.id')
             ->whereNull('produk.deleted_at')
             ->where('stok.gudang_id', $this->filterGudang);
+
+        if ($search !== null) {
+            $query->where(function ($q) use ($search) {
+                $q->where('produk.nama', 'like', "%{$search}%")
+                    ->orWhere('produk.kode_katalog', 'like', "%{$search}%")
+                    ->orWhere('produk.ukuran', 'like', "%{$search}%");
+            });
+        }
+
+        if (! empty($catIds)) {
+            $query->whereIn('produk.kategori_id', $catIds);
+        }
+
+        if (filled($this->filterMerek)) {
+            $query->where('produk.merek_id', $this->filterMerek);
+        }
 
         $metrics = $query->selectRaw('
             COUNT(DISTINCT stok.produk_id) as total_sku,
@@ -513,14 +598,16 @@ class StokIndex extends Component
         $this->applySorting($query);
 
         $stoks = $query->paginate($this->perPage);
+        $rootKategoris = Kategori::root()->with('children')->orderBy('nama_kategori')->get();
+        $kategoris = $rootKategoris->flatMap(fn (Kategori $root) => collect([$root])->merge($root->children));
 
         return view('livewire.inventory.stok-index', [
             'stoks' => $stoks,
             'isConsolidated' => blank($this->filterGudang),
             'metrics' => $this->calculateMetrics(),
             'gudangs' => Gudang::orderBy('nama_gudang')->get(),
-            'kategoris' => Kategori::orderBy('nama_kategori')->get(),
-            'rootKategoris' => Kategori::root()->with('children')->orderBy('nama_kategori')->get(),
+            'kategoris' => $kategoris,
+            'rootKategoris' => $rootKategoris,
             'mereks' => Merek::orderBy('nama_merek')->get(),
             'statusOptions' => StatusStok::cases(),
             'hasActiveFilters' => $this->hasActiveFilters,

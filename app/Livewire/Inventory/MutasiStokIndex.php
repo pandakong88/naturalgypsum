@@ -47,6 +47,10 @@ class MutasiStokIndex extends Component
 
     public string $filterArah = ''; // '' (semua), 'masuk', 'keluar'
 
+    public string $sortField = 'tanggal'; // 'tanggal' | 'jumlah'
+
+    public string $sortDirection = 'desc';
+
     public int $perPage = 15;
 
     // Detail modal state
@@ -99,6 +103,18 @@ class MutasiStokIndex extends Component
         $this->resetPage();
     }
 
+    public function sortBy(string $field): void
+    {
+        if ($this->sortField === $field) {
+            $this->sortDirection = $this->sortDirection === 'asc' ? 'desc' : 'asc';
+        } else {
+            $this->sortField = $field;
+            $this->sortDirection = 'desc';
+        }
+
+        $this->resetPage();
+    }
+
     public function filterByArah(string $arah = ''): void
     {
         if ($this->filterArah === $arah) {
@@ -106,6 +122,30 @@ class MutasiStokIndex extends Component
         } else {
             $this->filterArah = $arah;
         }
+        $this->resetPage();
+    }
+
+    public function setQuickFilter(string $filter): void
+    {
+        match ($filter) {
+            'masuk' => [
+                $this->filterArah = 'masuk',
+                $this->filterJenis = '',
+            ],
+            'keluar' => [
+                $this->filterArah = 'keluar',
+                $this->filterJenis = '',
+            ],
+            'pembelian_masuk', 'penjualan_keluar', 'transfer', 'penyesuaian_opname' => [
+                $this->filterArah = '',
+                $this->filterJenis = $filter,
+            ],
+            default => [
+                $this->filterArah = '',
+                $this->filterJenis = '',
+            ],
+        };
+
         $this->resetPage();
     }
 
@@ -121,7 +161,34 @@ class MutasiStokIndex extends Component
             'filterUser',
             'filterArah',
         ]);
+        $this->sortField = 'tanggal';
+        $this->sortDirection = 'desc';
         $this->resetPage();
+    }
+
+    public function activeAdvancedFilterCount(): int
+    {
+        $count = 0;
+        if (filled($this->filterArah)) {
+            $count++;
+        }
+        if (filled($this->filterGudang)) {
+            $count++;
+        }
+        if (filled($this->filterJenis)) {
+            $count++;
+        }
+        if (filled($this->filterUser)) {
+            $count++;
+        }
+        if (filled($this->filterProduk)) {
+            $count++;
+        }
+        if (filled($this->startDate) || filled($this->endDate)) {
+            $count++;
+        }
+
+        return $count;
     }
 
     public function getHasActiveFiltersProperty(): bool
@@ -246,6 +313,19 @@ class MutasiStokIndex extends Component
     }
 
     /**
+     * @param  Builder<MutasiStok>  $query
+     * @return Builder<MutasiStok>
+     */
+    protected function applySorting(Builder $query): Builder
+    {
+        if ($this->sortField === 'jumlah') {
+            return $query->orderBy('jumlah', $this->sortDirection)->orderBy('id', 'desc');
+        }
+
+        return $query->orderBy('tanggal', $this->sortDirection)->orderBy('id', $this->sortDirection);
+    }
+
+    /**
      * @return array{
      *     totalMutasi: int,
      *     totalMasuk: float,
@@ -274,8 +354,7 @@ class MutasiStokIndex extends Component
     {
         Gate::authorize('viewAny', MutasiStok::class);
 
-        $query = $this->getFilteredQuery();
-        $mutasis = $query->latest('tanggal')->latest('id')->get();
+        $query = $this->applySorting($this->getFilteredQuery());
 
         $filename = 'Laporan_Mutasi_Stok_'.now()->format('Y-m-d_His').'.xlsx';
         $tempPath = tempnam(sys_get_temp_dir(), 'export_mutasi_').'.xlsx';
@@ -308,9 +387,11 @@ class MutasiStokIndex extends Component
 
         $dataStyle = (new Style)->withFontSize(10);
 
-        foreach ($mutasis as $index => $mutasi) {
+        $index = 0;
+        foreach ($query->cursor() as $mutasi) {
+            $index++;
             $rowValues = [
-                $index + 1,
+                $index,
                 $mutasi->tanggal ? $mutasi->tanggal->format('d/m/Y H:i') : '-',
                 $mutasi->jenis->label(),
                 $mutasi->produk->kode_katalog ?? '-',
@@ -337,14 +418,14 @@ class MutasiStokIndex extends Component
     {
         Gate::authorize('viewAny', MutasiStok::class);
 
-        $query = $this->getFilteredQuery();
-        $mutasis = $query->latest('tanggal')->latest('id')->paginate($this->perPage);
+        $query = $this->applySorting($this->getFilteredQuery());
+        $mutasis = $query->paginate($this->perPage);
 
         return view('livewire.inventory.mutasi-stok-index', [
             'mutasis' => $mutasis,
             'metrics' => $this->calculateMetrics(),
             'gudangs' => Gudang::orderBy('nama_gudang')->get(),
-            'produks' => Produk::orderBy('nama')->get(),
+            'selectedFilterProduk' => filled($this->filterProduk) ? Produk::find($this->filterProduk) : null,
             'users' => User::orderBy('name')->get(),
             'jenisOptions' => JenisMutasiStok::cases(),
         ]);

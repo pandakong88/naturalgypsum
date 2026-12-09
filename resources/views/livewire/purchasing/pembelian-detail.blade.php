@@ -180,6 +180,34 @@
         </div>
     @endif
 
+    <!-- Supplier HPP Increase Notification Banner -->
+    @if (($hppIncreaseCount ?? 0) > 0)
+        <div class="alert border-0 shadow-sm mb-4 d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3 rounded-3"
+             style="background-color: #fffbeb; border-left: 4px solid #d97706 !important;">
+            <div class="d-flex align-items-start gap-3">
+                <div class="rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0 mt-1"
+                     style="width: 38px; height: 38px; background-color: #fef3c7; color: #b45309;">
+                    <i class="bi bi-graph-up-arrow fs-5"></i>
+                </div>
+                <div>
+                    <h6 class="fw-bold mb-1 text-dark">
+                        Kenaikan Harga Beli (HPP) dari Supplier Terdeteksi ({{ $hppIncreaseCount }} Produk)
+                    </h6>
+                    <small class="text-muted">
+                        Harga modal beli pada {{ $hppIncreaseCount }} produk di faktur ini naik dibandingkan HPP sebelumnya. Apakah Anda ingin menyesuaikan harga jualnya sekarang?
+                    </small>
+                </div>
+            </div>
+            <a
+                href="{{ route('master.riwayat-harga.index', ['search' => $pembelian->no_pembelian, 'onlyNeedReview' => 1]) }}"
+                class="btn btn-sm btn-warning text-dark fw-bold px-3 flex-shrink-0 d-inline-flex align-items-center gap-2"
+            >
+                <i class="bi bi-sliders"></i>
+                <span>Sesuaikan Harga Jual</span>
+            </a>
+        </div>
+    @endif
+
     <!-- Summary Info Cards -->
     <div class="row g-4 mb-4">
         <!-- Supplier Information -->

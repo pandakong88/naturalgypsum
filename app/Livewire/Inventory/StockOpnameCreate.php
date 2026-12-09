@@ -938,12 +938,17 @@ class StockOpnameCreate extends Component
     {
         Gate::authorize('create', StockOpname::class);
 
+        $needsKategori = $this->isCatalogModalOpen || $this->isBulkLoadModalOpen;
+
         return view('livewire.inventory.stock-opname-create', [
             'gudangs' => Gudang::orderBy('nama_gudang')->get(),
-            'kategoris' => Kategori::orderBy('nama_kategori')->get(),
-            'rootKategoris' => Kategori::root()->with('children')->orderBy('nama_kategori')->get(),
-            'mereks' => Merek::whereHas('produks')->orderBy('nama_merek')->get(),
-            'availableProducts' => $this->availableProducts,
+            'rootKategoris' => $needsKategori
+                ? Kategori::root()->with('children')->orderBy('nama_kategori')->get()
+                : collect(),
+            'mereks' => $this->isCatalogModalOpen
+                ? Merek::whereHas('produks')->orderBy('nama_merek')->get()
+                : collect(),
+            'totalCatalogCount' => Produk::whereNull('deleted_at')->count(),
         ]);
     }
 }

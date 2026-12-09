@@ -27,11 +27,18 @@
             display: none;
         }
         .kpi-card {
-            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
         }
         .kpi-card:hover {
             transform: translateY(-2px);
             box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.08) !important;
+        }
+        .kpi-clickable {
+            cursor: pointer;
+        }
+        .kpi-active {
+            border-color: var(--bs-primary) !important;
+            box-shadow: 0 0 0 2px rgba(var(--bs-primary-rgb), 0.18) !important;
         }
     </style>
 
@@ -47,12 +54,12 @@
             <h4 class="fw-bold mb-1 text-dark">Stok Opname</h4>
             <p class="text-muted mb-0 small">Pencatatan fisik stok, audit periodik, dan penyesuaian inventory sistem.</p>
         </div>
-        <div class="d-flex gap-2 flex-wrap w-100 w-md-auto">
-            <button type="button" onclick="window.print()" class="btn btn-outline-secondary flex-fill flex-md-grow-0">
+        <div class="d-flex gap-2 flex-wrap">
+            <button type="button" onclick="window.print()" class="btn btn-outline-secondary btn-sm">
                 <i class="bi bi-printer me-1"></i> Cetak
             </button>
 
-            <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" class="btn btn-success text-white flex-fill flex-md-grow-0">
+            <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" class="btn btn-success btn-sm text-white">
                 <span wire:loading.remove wire:target="exportExcel"><i class="bi bi-file-earmark-excel me-1"></i> Ekspor Excel</span>
                 <span wire:loading wire:target="exportExcel">
                     <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
@@ -61,7 +68,7 @@
             </button>
 
             @can('create_stock_opnames')
-                <a href="{{ route('inventory.stock-opname.create') }}" class="btn btn-primary shadow-sm flex-fill flex-md-grow-0">
+                <a href="{{ route('inventory.stock-opname.create') }}" class="btn btn-primary btn-sm shadow-sm">
                     <i class="bi bi-plus-lg me-1"></i> Mulai Stok Opname
                 </a>
             @endcan
@@ -84,12 +91,16 @@
 
     <!-- Stock Opname KPI Metric Cards -->
     <div class="row g-2 g-md-3 mb-3 mb-md-4 no-print">
-        <!-- Total Dokumen -->
+        <!-- Total Dokumen Opname -->
         <div class="col-6 col-xl-3">
-            <div class="card border-0 shadow-sm rounded-3 kpi-card h-100">
+            <div
+                wire:click="setQuickStatus('')"
+                class="card border shadow-sm rounded-3 kpi-card kpi-clickable h-100 {{ $filterStatus === '' ? 'kpi-active' : 'border-0' }}"
+                title="Tampilkan semua status dokumen opname"
+            >
                 <div class="card-body p-2 p-sm-3">
                     <div class="d-flex align-items-center justify-content-between mb-1 mb-sm-2">
-                        <span class="text-muted small fw-medium text-truncate">Total Dokumen</span>
+                        <span class="text-muted small fw-medium text-truncate">Total Dokumen Opname</span>
                         <div class="p-2 bg-primary bg-opacity-10 text-primary rounded-2 d-none d-sm-flex">
                             <i class="bi bi-clipboard-check fs-5"></i>
                         </div>
@@ -100,9 +111,13 @@
             </div>
         </div>
 
-        <!-- Selesai (Disesuaikan) -->
+        <!-- Opname Selesai -->
         <div class="col-6 col-xl-3">
-            <div class="card border-0 shadow-sm rounded-3 kpi-card h-100">
+            <div
+                wire:click="setQuickStatus('selesai')"
+                class="card border shadow-sm rounded-3 kpi-card kpi-clickable h-100 {{ $filterStatus === 'selesai' ? 'kpi-active' : 'border-0' }}"
+                title="Filter hanya dokumen berstatus Selesai"
+            >
                 <div class="card-body p-2 p-sm-3">
                     <div class="d-flex align-items-center justify-content-between mb-1 mb-sm-2">
                         <span class="text-muted small fw-medium text-truncate">Opname Selesai</span>
@@ -116,9 +131,13 @@
             </div>
         </div>
 
-        <!-- Draft (Berjalan) -->
+        <!-- Draft / Berjalan -->
         <div class="col-6 col-xl-3">
-            <div class="card border-0 shadow-sm rounded-3 kpi-card h-100">
+            <div
+                wire:click="setQuickStatus('draft')"
+                class="card border shadow-sm rounded-3 kpi-card kpi-clickable h-100 {{ $filterStatus === 'draft' ? 'kpi-active' : 'border-0' }}"
+                title="Filter hanya dokumen berstatus Draft"
+            >
                 <div class="card-body p-2 p-sm-3">
                     <div class="d-flex align-items-center justify-content-between mb-1 mb-sm-2">
                         <span class="text-muted small fw-medium text-truncate">Draft / Berjalan</span>
@@ -132,7 +151,7 @@
             </div>
         </div>
 
-        <!-- Net Selisih Kuantitas -->
+        <!-- Net Selisih Fisik -->
         <div class="col-6 col-xl-3">
             <div class="card border-0 shadow-sm rounded-3 kpi-card h-100">
                 <div class="card-body p-2 p-sm-3">
@@ -152,54 +171,63 @@
     </div>
 
     <!-- Filters & Search Section -->
-    <div class="card border-0 shadow-sm mb-3 mb-md-4 no-print">
+    @php $advFilterCount = $this->activeAdvancedFilterCount(); @endphp
+    <div class="card border-0 shadow-sm mb-3 mb-md-4 no-print" x-data="{ showFilters: {{ $advFilterCount > 0 ? 'true' : 'false' }} }">
         <div class="card-body p-3">
-            <!-- Tier 1: Search & Dropdowns -->
-            <div class="row g-2 mb-2">
-                <div class="col-12 col-md-5">
-                    <div class="input-group input-group-sm">
-                        <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
-                        <input type="text" wire:model.live.debounce.300ms="search" class="form-control border-start-0" placeholder="Cari No. Opname, catatan, nama produk, gudang...">
-                    </div>
+            <!-- Always Visible Search + Mobile Filter Toggle + Reset -->
+            <div class="d-flex gap-2 align-items-center flex-wrap flex-lg-nowrap">
+                <div class="input-group input-group-sm flex-grow-1">
+                    <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" wire:model.live.debounce.300ms="search" class="form-control border-start-0" placeholder="Cari No. Opname, catatan, nama produk, gudang...">
+                    @if(filled($search))
+                        <button type="button" wire:click="$set('search', '')" class="btn btn-outline-secondary" title="Bersihkan pencarian">
+                            <i class="bi bi-x"></i>
+                        </button>
+                    @endif
                 </div>
-                <div class="col-6 col-md-4">
+
+                <button
+                    type="button"
+                    @click="showFilters = !showFilters"
+                    class="btn btn-sm d-lg-none flex-shrink-0 d-inline-flex align-items-center gap-1 {{ $advFilterCount > 0 ? 'btn-primary' : 'btn-outline-secondary' }}"
+                >
+                    <i class="bi bi-sliders"></i>
+                    <span>Filter</span>
+                    @if($advFilterCount > 0)
+                        <span class="badge bg-white text-primary rounded-pill">{{ $advFilterCount }}</span>
+                    @endif
+                </button>
+
+                @if($this->hasActiveFilters)
+                    <button type="button" wire:click="resetFilters" class="btn btn-outline-secondary btn-sm flex-shrink-0">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i> Reset
+                    </button>
+                @endif
+            </div>
+
+            <!-- Collapsible Advanced Filters on < lg, Always Shown on >= lg -->
+            <div class="row g-2 mt-2 pt-2 border-top d-lg-flex" :class="showFilters ? 'd-flex' : 'd-none'">
+                <div class="col-6 col-lg-3">
+                    <label class="form-label small text-muted mb-1">Lokasi Gudang</label>
                     <select wire:model.live="filterGudang" class="form-select form-select-sm">
-                        <option value="">-- Semua Lokasi Gudang --</option>
+                        <option value="">Semua Lokasi Gudang</option>
                         @foreach($gudangs as $g)
                             <option value="{{ $g->id }}">{{ $g->nama_gudang }}</option>
                         @endforeach
                     </select>
                 </div>
-                <div class="col-6 col-md-3">
+                <div class="col-6 col-lg-3">
+                    <label class="form-label small text-muted mb-1">Status Dokumen</label>
                     <select wire:model.live="filterStatus" class="form-select form-select-sm">
-                        <option value="">-- Semua Status --</option>
+                        <option value="">Semua Status</option>
                         @foreach($statuses as $s)
                             <option value="{{ $s->value }}">{{ $s->label() }}</option>
                         @endforeach
                     </select>
                 </div>
-            </div>
-
-            <!-- Tier 2: Date Range, PerPage & Reset -->
-            <div class="row g-2 align-items-center">
-                <div class="col-12 col-md-6">
+                <div class="col-12 col-lg-6">
+                    <label class="form-label small text-muted mb-1">Rentang Tanggal Opname</label>
                     <x-date-range-picker placeholder="Semua Tanggal Opname" />
-                </div>
-                <div class="col-6 col-md-3">
-                    <div class="input-group input-group-sm">
-                        <span class="input-group-text bg-light">Baris</span>
-                        <select wire:model.live="perPage" class="form-select">
-                            <option value="10">10 per hal</option>
-                            <option value="15">15 per hal</option>
-                            <option value="25">25 per hal</option>
-                            <option value="50">50 per hal</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="col-6 col-md-3 text-end">
-                    <button wire:click="resetFilters" class="btn btn-outline-secondary btn-sm w-100" @if(!$this->hasActiveFilters) disabled @endif>
-                        <i class="bi bi-arrow-counterclockwise me-1"></i> Reset Filter
-                    </button>
                 </div>
             </div>
 
@@ -208,27 +236,30 @@
                 <div class="d-flex align-items-center gap-1 mt-3 flex-wrap pt-2 border-top">
                     <span class="text-muted small me-1">Filter Aktif:</span>
                     @if (filled($search))
-                        <span class="badge bg-light text-dark border">
+                        <span class="badge bg-light text-dark border d-inline-flex align-items-center gap-1">
                             Pencarian: "{{ $search }}"
-                            <button type="button" wire:click="$set('search', '')" class="btn-close ms-1" style="font-size: 0.65rem;" aria-label="Hapus"></button>
+                            <button type="button" wire:click="$set('search', '')" class="btn-close" style="font-size: 0.6rem;" aria-label="Hapus"></button>
                         </span>
                     @endif
                     @if (filled($filterGudang))
-                        <span class="badge bg-light text-dark border">
+                        <span class="badge bg-light text-dark border d-inline-flex align-items-center gap-1">
                             Gudang: {{ $gudangs->firstWhere('id', $filterGudang)?->nama_gudang ?? $filterGudang }}
-                            <button type="button" wire:click="$set('filterGudang', '')" class="btn-close ms-1" style="font-size: 0.65rem;" aria-label="Hapus"></button>
+                            <button type="button" wire:click="$set('filterGudang', '')" class="btn-close" style="font-size: 0.6rem;" aria-label="Hapus"></button>
                         </span>
                     @endif
                     @if (filled($filterStatus))
-                        <span class="badge bg-light text-dark border">
-                            Status: {{ $filterStatus }}
-                            <button type="button" wire:click="$set('filterStatus', '')" class="btn-close ms-1" style="font-size: 0.65rem;" aria-label="Hapus"></button>
+                        @php
+                            $statusLabel = \App\Domains\Inventory\Enums\StatusStockOpname::tryFrom($filterStatus)?->label() ?? $filterStatus;
+                        @endphp
+                        <span class="badge bg-light text-dark border d-inline-flex align-items-center gap-1">
+                            Status: {{ $statusLabel }}
+                            <button type="button" wire:click="$set('filterStatus', '')" class="btn-close" style="font-size: 0.6rem;" aria-label="Hapus"></button>
                         </span>
                     @endif
                     @if (filled($startDate) || filled($endDate))
-                        <span class="badge bg-light text-dark border">
+                        <span class="badge bg-light text-dark border d-inline-flex align-items-center gap-1">
                             Periode: {{ $startDate ?: '...' }} s/d {{ $endDate ?: '...' }}
-                            <button type="button" wire:click="$set('startDate', ''); $set('endDate', '');" class="btn-close ms-1" style="font-size: 0.65rem;" aria-label="Hapus"></button>
+                            <button type="button" wire:click="$set('startDate', ''); $set('endDate', '');" class="btn-close" style="font-size: 0.6rem;" aria-label="Hapus"></button>
                         </span>
                     @endif
                 </div>
@@ -238,12 +269,30 @@
 
     <!-- Table (Desktop & Tablet) & Card List (Mobile) -->
     <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2 no-print">
+            <div class="d-flex align-items-center gap-2">
+                <h6 class="mb-0 fw-bold text-dark">Daftar Dokumen Stok Opname</h6>
+                <span class="badge bg-primary-subtle text-primary rounded-pill">{{ number_format($stockOpnames->total(), 0, ',', '.') }} dokumen</span>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <div class="input-group input-group-sm" style="width: auto;">
+                    <span class="input-group-text bg-light text-muted">Baris</span>
+                    <select wire:model.live="perPage" class="form-select form-select-sm" style="width: auto;">
+                        <option value="10">10</option>
+                        <option value="15">15</option>
+                        <option value="25">25</option>
+                        <option value="50">50</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
         <div class="card-body p-0">
             <!-- Mobile Card List View (< 768px) -->
             <div class="d-md-none no-print">
                 <div class="list-group list-group-flush">
                     @forelse($stockOpnames as $so)
-                        <div class="list-group-item p-3">
+                        <div class="list-group-item p-3" wire:key="so-mobile-{{ $so->id }}">
                             <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                                 <div>
                                     <a href="{{ route('inventory.stock-opname.detail', $so->id) }}" class="fw-bold text-primary font-monospace text-decoration-none d-block">
@@ -307,22 +356,39 @@
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light text-secondary small text-uppercase">
                         <tr>
-                            <th class="ps-3 py-3">No. Dokumen</th>
-                            <th class="py-3">Tanggal</th>
+                            <th class="ps-3 py-3" style="cursor: pointer;" wire:click="sortBy('no_stock_opname')">
+                                No. Dokumen
+                                @if($sortField === 'no_stock_opname')
+                                    <i class="bi bi-caret-{{ $sortDirection === 'asc' ? 'up' : 'down' }}-fill ms-1 text-primary"></i>
+                                @endif
+                            </th>
+                            <th class="py-3" style="cursor: pointer;" wire:click="sortBy('tanggal')">
+                                Tanggal
+                                @if($sortField === 'tanggal')
+                                    <i class="bi bi-caret-{{ $sortDirection === 'asc' ? 'up' : 'down' }}-fill ms-1 text-primary"></i>
+                                @endif
+                            </th>
                             <th class="py-3">Gudang</th>
                             <th class="py-3">Petugas</th>
                             <th class="py-3 text-center">Item Produk</th>
-                            <th class="py-3 text-center">Status</th>
+                            <th class="py-3 text-center" style="cursor: pointer;" wire:click="sortBy('status')">
+                                Status
+                                @if($sortField === 'status')
+                                    <i class="bi bi-caret-{{ $sortDirection === 'asc' ? 'up' : 'down' }}-fill ms-1 text-primary"></i>
+                                @endif
+                            </th>
                             <th class="pe-3 py-3 text-end no-print">Aksi</th>
                         </tr>
                     </thead>
                     <tbody class="border-top-0">
                         @forelse($stockOpnames as $so)
-                            <tr>
+                            <tr wire:key="so-row-{{ $so->id }}">
                                 <td class="ps-3">
-                                    <div class="fw-semibold text-primary font-monospace">{{ $so->no_stock_opname }}</div>
+                                    <a href="{{ route('inventory.stock-opname.detail', $so->id) }}" class="fw-semibold text-primary font-monospace text-decoration-none">
+                                        {{ $so->no_stock_opname }}
+                                    </a>
                                     @if($so->catatan)
-                                        <div class="small text-muted text-truncate" style="max-width: 200px;">{{ $so->catatan }}</div>
+                                        <div class="small text-muted text-truncate" style="max-width: 220px;" title="{{ $so->catatan }}">{{ $so->catatan }}</div>
                                     @endif
                                 </td>
                                 <td>
@@ -378,7 +444,7 @@
             </div>
         </div>
         @if($stockOpnames->hasPages())
-            <div class="card-footer bg-white border-top-0 py-3 no-print">
+            <div class="card-footer bg-white border-top py-3 no-print">
                 {{ $stockOpnames->links() }}
             </div>
         @endif
@@ -386,7 +452,7 @@
 
     <!-- Quick Preview Modal -->
     @if ($isQuickModalOpen && $selectedStockOpname)
-        <div class="modal fade show d-block no-print" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.6); backdrop-filter: blur(3px); z-index: 1050;" aria-modal="true" role="dialog">
+        <div class="modal fade show d-block no-print" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.55); z-index: 1050;" aria-modal="true" role="dialog">
             <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content border-0 shadow-lg rounded-3">
                     <div class="modal-header bg-light py-3 border-bottom">
@@ -447,8 +513,27 @@
                                         <tr>
                                             <td class="ps-3 text-muted small">{{ $idx + 1 }}</td>
                                             <td>
-                                                <div class="fw-semibold text-dark">{{ $d->produk->nama ?? '-' }}</div>
-                                                <small class="text-muted font-monospace">{{ $d->produk->kode_katalog ?? '-' }}</small>
+                                                <div class="d-flex align-items-center gap-2">
+                                                    @if ($d->produk?->foto_url)
+                                                        <img
+                                                            src="{{ $d->produk->foto_url }}"
+                                                            alt="{{ $d->produk->nama }}"
+                                                            class="rounded border object-fit-cover flex-shrink-0"
+                                                            style="width: 34px; height: 34px; cursor: zoom-in;"
+                                                            loading="lazy"
+                                                            @click="$dispatch('open-image-lightbox', { src: {{ \Illuminate\Support\Js::from($d->produk->foto_url) }}, title: {{ \Illuminate\Support\Js::from($d->produk->nama) }}, subtitle: {{ \Illuminate\Support\Js::from(($d->produk->kode_katalog ?? '-') . ' • ' . ($d->produk->kategori->nama_kategori ?? '-') . ' • ' . ($d->produk->merek->nama_merek ?? '-')) }} })"
+                                                            title="Klik untuk perbesar foto"
+                                                        >
+                                                    @else
+                                                        <div class="bg-light rounded border d-flex align-items-center justify-content-center text-muted flex-shrink-0" style="width: 34px; height: 34px;">
+                                                            <i class="bi bi-image" style="font-size: 0.85rem;"></i>
+                                                        </div>
+                                                    @endif
+                                                    <div class="min-w-0">
+                                                        <div class="fw-semibold text-dark text-truncate">{{ $d->produk->nama ?? '-' }}</div>
+                                                        <small class="text-muted font-monospace">{{ $d->produk->kode_katalog ?? '-' }}</small>
+                                                    </div>
+                                                </div>
                                             </td>
                                             <td class="text-center">
                                                 <span class="badge bg-light text-dark border">
@@ -497,7 +582,7 @@
 
     <!-- Delete Draft Confirmation Modal -->
     @if ($isDeleteDraftModalOpen && $draftToDelete)
-        <div class="modal fade show d-block no-print" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.65); backdrop-filter: blur(4px); z-index: 1065;" aria-modal="true" role="dialog">
+        <div class="modal fade show d-block no-print" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.55); z-index: 1065;" aria-modal="true" role="dialog">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
                     <div class="modal-body p-4 text-center">
@@ -535,4 +620,3 @@
         </div>
     @endif
 </div>
-
