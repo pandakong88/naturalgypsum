@@ -1,14 +1,14 @@
 <aside id="sidebar" :class="{ 'show': sidebarOpen }">
-    <a href="{{ route('dashboard') }}" class="sidebar-brand" title="Natural Gypsum & PVC">
-        <img src="{{ asset('images/logo-natural-modern-icon.svg') }}" alt="Natural Gypsum & PVC" width="38" height="38" class="rounded-2 flex-shrink-0">
+    <div class="sidebar-brand" style="cursor: default; user-select: none;" title="Natural Gypsum &amp; PVC">
+        <img src="{{ asset('images/logo-natural-modern-icon.svg') }}" alt="Natural Gypsum &amp; PVC" width="38" height="38" class="rounded-2 flex-shrink-0">
         <div class="sidebar-brand-text d-flex flex-column lh-1">
             <span class="fw-bolder text-white" style="letter-spacing: 0.14em; font-size: 1.05rem;">NATURAL</span>
             <span class="fw-bold mt-1" style="color: #C28550; letter-spacing: 0.18em; font-size: 0.64rem;">GYPSUM &amp; PVC</span>
             <span class="visually-hidden">Natural Gypsum</span>
         </div>
-    </a>
+    </div>
 
-    <div class="sidebar-nav">
+    <div id="sidebar-nav" class="sidebar-nav">
         <!-- Dashboard -->
         <div class="nav-header">Utama</div>
         <a href="{{ route('dashboard') }}" class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" title="Dashboard">
@@ -189,4 +189,36 @@
         <span class="sidebar-footer-mini d-none fw-semibold text-secondary" style="font-size: 0.68rem;" title="v0.10.0 (Phase 9)">v0.10</span>
     </div>
 </aside>
+
+<script>
+    (function () {
+        var nav = document.getElementById('sidebar-nav');
+        if (!nav) return;
+
+        var storageKey = 'ngp_sidebar_scroll_top';
+
+        // Pulihkan posisi scroll segera setelah DOM sidebar terbentuk (tanpa kedip ke atas)
+        try {
+            var savedTop = sessionStorage.getItem(storageKey);
+            if (savedTop !== null && !isNaN(parseInt(savedTop, 10))) {
+                nav.scrollTop = parseInt(savedTop, 10);
+            } else {
+                var activeLink = nav.querySelector('.nav-link.active');
+                if (activeLink) {
+                    activeLink.scrollIntoView({ block: 'nearest' });
+                }
+            }
+        } catch (e) {}
+
+        var saveScroll = function () {
+            try {
+                sessionStorage.setItem(storageKey, String(nav.scrollTop));
+            } catch (e) {}
+        };
+
+        nav.addEventListener('scroll', saveScroll, { passive: true });
+        nav.addEventListener('click', saveScroll, { passive: true });
+        window.addEventListener('beforeunload', saveScroll);
+    })();
+</script>
 
