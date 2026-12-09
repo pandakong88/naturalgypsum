@@ -34,6 +34,10 @@ class StockOpnameDetail extends Component
 
     public array $items = [];
 
+    public string $tableFilter = 'all';
+
+    public string $tableSearch = '';
+
     public string $alasan_batal = '';
 
     public bool $isCancelModalOpen = false;
@@ -139,6 +143,77 @@ class StockOpnameDetail extends Component
             ->with(['kategori', 'merek'])
             ->orderBy('nama')
             ->get();
+    }
+
+    /**
+     * @return array<int, array{index: int, item: array<string, mixed>}>
+     */
+    #[Computed]
+    public function filteredDraftItems(): array
+    {
+        $results = [];
+        $keyword = mb_strtolower(trim($this->tableSearch));
+
+        foreach ($this->items as $index => $item) {
+            $diff = (float) ($item['stok_fisik'] ?? 0) - (float) ($item['stok_sistem'] ?? 0);
+            if ($this->tableFilter === 'diff' && $diff == 0.0) {
+                continue;
+            }
+            if ($this->tableFilter === 'match' && $diff != 0.0) {
+                continue;
+            }
+
+            if ($keyword !== '') {
+                $haystack = mb_strtolower(implode(' ', [
+                    (string) ($item['nama_produk'] ?? ''),
+                    (string) ($item['kode_produk'] ?? ''),
+                    (string) ($item['kategori'] ?? ''),
+                    (string) ($item['merek'] ?? ''),
+                ]));
+
+                if (! str_contains($haystack, $keyword)) {
+                    continue;
+                }
+            }
+
+            $results[] = [
+                'index' => $index,
+                'item' => $item,
+            ];
+        }
+
+        return $results;
+    }
+
+    #[Computed]
+    public function filteredCompletedDetails()
+    {
+        $keyword = mb_strtolower(trim($this->tableSearch));
+
+        return $this->stockOpname->details->filter(function ($d) use ($keyword) {
+            $diff = (float) $d->selisih;
+            if ($this->tableFilter === 'diff' && $diff == 0.0) {
+                return false;
+            }
+            if ($this->tableFilter === 'match' && $diff != 0.0) {
+                return false;
+            }
+
+            if ($keyword !== '') {
+                $haystack = mb_strtolower(implode(' ', [
+                    (string) ($d->produk?->nama ?? ''),
+                    (string) ($d->produk?->kode_katalog ?? ''),
+                    (string) ($d->produk?->kategori?->nama_kategori ?? ''),
+                    (string) ($d->produk?->merek?->nama_merek ?? ''),
+                ]));
+
+                if (! str_contains($haystack, $keyword)) {
+                    return false;
+                }
+            }
+
+            return true;
+        })->values();
     }
 
     public function addProduct(): void

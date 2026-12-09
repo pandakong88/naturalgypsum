@@ -69,8 +69,10 @@ class StockOpnameCreate extends Component
     /** @var array<int> */
     public array $catalogSelectedIds = [];
 
-    // Filter Tabs: 'all', 'diff', 'match'
+    // Filter Tabs: 'all', 'diff', 'match' & In-Table Search
     public string $tableFilter = 'all';
+
+    public string $tableSearch = '';
 
     // Lightbox Image Preview Modal
     public bool $isImageModalOpen = false;
@@ -775,6 +777,8 @@ class StockOpnameCreate extends Component
     public function filteredItems(): array
     {
         $results = [];
+        $keyword = mb_strtolower(trim($this->tableSearch));
+
         foreach ($this->items as $index => $item) {
             $diff = (float) ($item['stok_fisik'] ?? 0) - (float) ($item['stok_sistem'] ?? 0);
             if ($this->tableFilter === 'diff' && $diff == 0.0) {
@@ -783,6 +787,20 @@ class StockOpnameCreate extends Component
             if ($this->tableFilter === 'match' && $diff != 0.0) {
                 continue;
             }
+
+            if ($keyword !== '') {
+                $haystack = mb_strtolower(implode(' ', [
+                    (string) ($item['nama_produk'] ?? ''),
+                    (string) ($item['kode_produk'] ?? ''),
+                    (string) ($item['kategori'] ?? ''),
+                    (string) ($item['merek'] ?? ''),
+                ]));
+
+                if (! str_contains($haystack, $keyword)) {
+                    continue;
+                }
+            }
+
             $results[] = [
                 'index' => $index,
                 'item' => $item,

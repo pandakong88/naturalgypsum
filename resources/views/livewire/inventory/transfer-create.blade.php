@@ -1,36 +1,42 @@
 <div>
-    <div class="d-flex justify-content-between align-items-start align-items-sm-center mb-3 mb-md-4 flex-wrap gap-2">
+    @php
+        $gAsalSelected = $gudangs->firstWhere('id', $gudang_asal_id);
+        $gTujuanSelected = $gudangs->firstWhere('id', $gudang_tujuan_id);
+        $validItems = collect($items)->filter(fn ($r) => ! empty($r['produk_id']));
+        $validItemCount = $validItems->count();
+        $canSubmitTransfer = $validItemCount > 0 && ! $this->hasOverflowItems && ! empty($gudang_asal_id) && ! empty($gudang_tujuan_id);
+    @endphp
+
+    <!-- Page Header -->
+    <div class="d-flex justify-content-between align-items-start align-items-sm-center mb-3 flex-wrap gap-2">
         <div>
-            <h4 class="fw-bold mb-0">Buat Transfer Antar Gudang</h4>
-            <p class="text-muted small mb-0">Pindahkan stok produk antar lokasi gudang fisik</p>
+            <h4 class="fw-bold mb-0 text-dark">Buat Transfer Antar Gudang</h4>
+            <p class="text-muted small mb-0">Pindahkan stok produk antar lokasi gudang fisik secara real-time</p>
         </div>
-        <a href="{{ route('transfer.index') }}" class="btn btn-outline-secondary btn-sm btn-md-normal">
+        <a href="{{ route('transfer.index') }}" class="btn btn-outline-secondary btn-sm">
             <i class="bi bi-arrow-left me-1"></i> Kembali
         </a>
     </div>
 
     @error('general')
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">
             <i class="bi bi-exclamation-triangle me-1"></i> {{ $message }}
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     @enderror
 
     <form wire:submit="save">
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-header bg-white py-3">
-                <h6 class="fw-bold mb-0 text-primary"><i class="bi bi-info-circle me-1"></i> Informasi Transfer</h6>
-            </div>
-            <div class="card-body">
-                <div class="row g-2 g-md-3">
+        <!-- Kartu 1: Rute & Informasi Transfer (Ringkas 1 Kolom) -->
+        <div class="card border-0 shadow-sm rounded-3 mb-3">
+            <div class="card-body p-3">
+                <div class="row g-2 align-items-end">
+                    <!-- Gudang Asal -->
                     <div class="col-12 col-md-4">
-                        <label class="form-label fw-semibold">Tanggal <span class="text-danger">*</span></label>
-                        <input type="date" wire:model="tanggal" class="form-control @error('tanggal') is-invalid @enderror">
-                        @error('tanggal') <div class="invalid-feedback">{{ $message }}</div> @enderror
-                    </div>
-                    <div class="col-6 col-md-4">
-                        <label class="form-label fw-semibold">Gudang Asal (Sumber Stok) <span class="text-danger">*</span></label>
-                        <select wire:model.live="gudang_asal_id" class="form-select @error('gudang_asal_id') is-invalid @enderror">
+                        <label class="form-label small fw-semibold mb-1 d-flex align-items-center justify-content-between">
+                            <span><i class="bi bi-box-arrow-right text-danger me-1"></i>Gudang Asal <span class="text-danger">*</span></span>
+                            <span class="badge bg-danger-subtle text-danger fw-normal" style="font-size: 0.68rem;">Sumber Stok</span>
+                        </label>
+                        <select wire:model.live="gudang_asal_id" class="form-select form-select-sm @error('gudang_asal_id') is-invalid @enderror">
                             <option value="">-- Pilih Gudang Asal --</option>
                             @foreach ($gudangs as $g)
                                 <option value="{{ $g->id }}">{{ $g->nama_gudang }}</option>
@@ -38,9 +44,28 @@
                         </select>
                         @error('gudang_asal_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
                     </div>
-                    <div class="col-6 col-md-4">
-                        <label class="form-label fw-semibold">Gudang Tujuan (Penerima) <span class="text-danger">*</span></label>
-                        <select wire:model="gudang_tujuan_id" class="form-select @error('gudang_tujuan_id') is-invalid @enderror">
+
+                    <!-- Tombol Swap Gudang -->
+                    <div class="col-12 col-md-auto text-center">
+                        <button
+                            type="button"
+                            wire:click="swapWarehouses"
+                            class="btn btn-outline-primary btn-sm px-2"
+                            title="Tukar Gudang Asal dan Tujuan"
+                            @disabled(empty($gudang_asal_id) && empty($gudang_tujuan_id))
+                        >
+                            <i class="bi bi-arrow-left-right"></i>
+                            <span class="d-md-none ms-1">Tukar Gudang</span>
+                        </button>
+                    </div>
+
+                    <!-- Gudang Tujuan -->
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold mb-1 d-flex align-items-center justify-content-between">
+                            <span><i class="bi bi-box-arrow-in-right text-success me-1"></i>Gudang Tujuan <span class="text-danger">*</span></span>
+                            <span class="badge bg-success-subtle text-success fw-normal" style="font-size: 0.68rem;">Penerima</span>
+                        </label>
+                        <select wire:model.live="gudang_tujuan_id" class="form-select form-select-sm @error('gudang_tujuan_id') is-invalid @enderror">
                             <option value="">-- Pilih Gudang Tujuan --</option>
                             @foreach ($gudangs as $g)
                                 <option value="{{ $g->id }}" @disabled((int) $g->id === (int) $gudang_asal_id)>
@@ -50,356 +75,203 @@
                         </select>
                         @error('gudang_tujuan_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
                     </div>
-                    <div class="col-12">
-                        <label class="form-label fw-semibold">Keterangan / Catatan Pengiriman</label>
-                        <textarea wire:model="keterangan" class="form-control" rows="2" placeholder="Contoh: No. Polisi armada, nama driver, kebutuhan restock proyek..."></textarea>
-                    </div>
-                </div>
 
-                <!-- Visual Route Indicator -->
-                @if ($gudang_asal_id || $gudang_tujuan_id)
-                    @php
-                        $gAsalSelected = $gudangs->firstWhere('id', $gudang_asal_id);
-                        $gTujuanSelected = $gudangs->firstWhere('id', $gudang_tujuan_id);
-                    @endphp
-                    <div class="p-3 bg-light rounded-3 border mt-3">
-                        <div class="row align-items-center g-2 text-center text-md-start">
-                            <div class="col-md-5">
-                                <div class="d-flex align-items-center justify-content-center justify-content-md-start gap-2">
-                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle p-2 rounded-circle fs-6">
-                                        <i class="bi bi-box-arrow-right"></i>
-                                    </span>
-                                    <div>
-                                        <small class="text-muted d-block text-uppercase fw-semibold" style="font-size: 0.7rem;">Gudang Asal (Pemotongan Stok)</small>
-                                        <strong class="text-dark fs-6">{{ $gAsalSelected->nama_gudang ?? 'Belum Dipilih' }}</strong>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="col-md-2 text-center my-1 my-md-0">
-                                <span class="badge bg-white text-primary border shadow-sm px-3 py-1 fs-6">
-                                    <i class="bi bi-arrow-right"></i>
-                                </span>
-                            </div>
-                            <div class="col-md-5">
-                                <div class="d-flex align-items-center justify-content-center justify-content-md-end gap-2 text-md-end">
-                                    <div class="order-2 order-md-1">
-                                        <small class="text-muted d-block text-uppercase fw-semibold" style="font-size: 0.7rem;">Gudang Tujuan (Penambahan Stok)</small>
-                                        <strong class="text-dark fs-6">{{ $gTujuanSelected->nama_gudang ?? 'Belum Dipilih' }}</strong>
-                                    </div>
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle p-2 rounded-circle fs-6 order-1 order-md-2">
-                                        <i class="bi bi-box-arrow-in-right"></i>
-                                    </span>
-                                </div>
-                            </div>
+                    <!-- Tanggal -->
+                    <div class="col-12 col-md">
+                        <label class="form-label small fw-semibold mb-1">Tanggal <span class="text-danger">*</span></label>
+                        <input type="date" wire:model="tanggal" class="form-control form-control-sm @error('tanggal') is-invalid @enderror">
+                        @error('tanggal') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                    </div>
+
+                    <!-- Catatan Ringkas 1 Baris -->
+                    <div class="col-12 mt-2">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-light text-muted"><i class="bi bi-chat-left-text"></i></span>
+                            <input
+                                type="text"
+                                wire:model="keterangan"
+                                class="form-control"
+                                placeholder="Catatan pengiriman (opsional): No. Polisi armada, nama driver, kebutuhan proyek..."
+                            >
                         </div>
                     </div>
-                @endif
+                </div>
             </div>
         </div>
 
-        <!-- Daftar Barang yang Ditransfer -->
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-header bg-white py-3">
-                <div class="d-flex justify-content-between align-items-start align-items-md-center flex-column flex-md-row gap-2 mb-3">
-                    <div>
-                        <h6 class="fw-bold mb-0 text-primary"><i class="bi bi-box-seam me-1"></i> Daftar Barang yang Ditransfer</h6>
-                        <small class="text-muted">Ketik nama barang di bawah atau gunakan tombol Pilih dari Katalog.</small>
+        <!-- Kartu 2: Daftar Barang yang Ditransfer (Full-Width Lega) -->
+        <div class="card border-0 shadow-sm rounded-3 mb-3">
+            <div class="card-header bg-white py-3 border-bottom">
+                <!-- Baris Judul & Kontrol -->
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <h6 class="fw-bold mb-0 text-dark">
+                            <i class="bi bi-box-seam text-primary me-1"></i>Daftar Barang Ditransfer
+                        </h6>
+                        <span class="badge bg-primary-subtle text-primary rounded-pill">{{ $validItemCount }} SKU</span>
                     </div>
+
                     <div class="d-flex align-items-center gap-2 flex-wrap">
                         @if ($gudang_asal_id)
-                            <div class="form-check form-switch mb-0 me-2">
-                                <input class="form-check-input cursor-pointer" type="checkbox" role="switch" id="onlyAvailableStockSwitch" wire:model.live="onlyAvailableStock">
-                                <label class="form-check-label small text-secondary cursor-pointer" for="onlyAvailableStockSwitch">
+                            <div class="form-check form-switch mb-0 me-1">
+                                <input class="form-check-input" type="checkbox" role="switch" id="onlyAvailableStockSwitch" wire:model.live="onlyAvailableStock" style="cursor: pointer;">
+                                <label class="form-check-label small text-secondary" for="onlyAvailableStockSwitch" style="cursor: pointer;">
                                     Hanya stok tersedia
                                 </label>
                             </div>
                         @endif
-                        <button type="button" wire:click="openCatalogModal" class="btn btn-sm btn-primary">
-                            <i class="bi bi-grid-3x3-gap me-1"></i>+ Buka Katalog &amp; Pilih Banyak
-                        </button>
-                        @if(count(array_filter($items, fn($i) => !empty($i['produk_id']))) > 0)
-                            <button type="button" wire:click="clearAllItems" class="btn btn-sm btn-outline-danger" title="Kosongkan semua daftar barang">
+                        @if ($validItemCount > 0)
+                            <button type="button" wire:click="clearAllItems" class="btn btn-sm btn-outline-danger py-1" title="Kosongkan semua daftar barang">
                                 <i class="bi bi-trash me-1"></i>Kosongkan
                             </button>
                         @endif
                     </div>
                 </div>
 
-                <!-- Quick Product Search Bar -->
-                <div class="position-relative">
-                    <div class="input-group">
-                        <span class="input-group-text bg-primary text-white"><i class="bi bi-search"></i></span>
-                        <input
-                            type="text"
-                            wire:model.live.debounce.250ms="quickSearchQuery"
-                            class="form-control"
-                            placeholder="{{ $gudang_asal_id ? 'Ketik nama produk atau kode SKU untuk tambah cepat...' : 'Pilih Gudang Asal terlebih dahulu...' }}"
-                            @disabled(!$gudang_asal_id)
-                        >
-                        @if (filled($quickSearchQuery))
-                            <button type="button" wire:click="$set('quickSearchQuery', '')" class="btn btn-outline-secondary">
-                                <i class="bi bi-x-lg"></i>
-                            </button>
+                <!-- 1 Quick Search Bar + 1 Tombol Katalog -->
+                <div class="d-flex gap-2 flex-wrap flex-sm-nowrap">
+                    <div class="position-relative flex-grow-1">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-light text-primary border-end-0"><i class="bi bi-search"></i></span>
+                            <input
+                                type="text"
+                                wire:model.live.debounce.250ms="quickSearchQuery"
+                                class="form-control border-start-0"
+                                placeholder="{{ $gudang_asal_id ? 'Cari nama produk, SKU, atau merek untuk langsung tambah...' : 'Pilih Gudang Asal terlebih dahulu...' }}"
+                                @disabled(!$gudang_asal_id)
+                            >
+                            @if (filled($quickSearchQuery))
+                                <button type="button" wire:click="$set('quickSearchQuery', '')" class="btn btn-outline-secondary">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            @endif
+                        </div>
+
+                        <!-- Floating Search Results Dropdown -->
+                        @if (filled($quickSearchQuery) && count($quickSearchResults) > 0)
+                            <div class="list-group position-absolute w-100 shadow-lg mt-1 z-3 border border-primary rounded-3 overflow-hidden" style="max-height: 290px; overflow-y: auto;">
+                                @foreach ($quickSearchResults as $res)
+                                    <button
+                                        type="button"
+                                        wire:click="addQuickProduct({{ $res['id'] }})"
+                                        class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2 py-2 px-3"
+                                    >
+                                        <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
+                                            @if (!empty($res['foto_url']))
+                                                <img src="{{ $res['foto_url'] }}" alt="{{ $res['nama'] }}" class="rounded border object-fit-cover flex-shrink-0" style="width: 34px; height: 34px;" loading="lazy">
+                                            @else
+                                                <div class="bg-light rounded border d-flex align-items-center justify-content-center text-muted flex-shrink-0" style="width: 34px; height: 34px;">
+                                                    <i class="bi bi-image" style="font-size: 0.85rem;"></i>
+                                                </div>
+                                            @endif
+                                            <div class="min-w-0">
+                                                <div class="fw-semibold text-dark text-truncate" style="font-size: 0.88rem;">{{ $res['nama'] }}</div>
+                                                <div class="text-muted text-truncate" style="font-size: 0.74rem;">
+                                                    <span class="font-monospace">{{ $res['kode_katalog'] }}</span> &bull; {{ $res['kategori'] }} &bull; {{ $res['satuan'] }}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="text-end flex-shrink-0">
+                                            <span class="badge {{ $res['stok'] <= 0 ? 'bg-danger-subtle text-danger border-danger-subtle' : 'bg-success-subtle text-success border-success-subtle' }} border px-2 py-1 font-monospace" style="font-size: 0.72rem;">
+                                                Stok: {{ number_format($res['stok'], 2, ',', '.') }}
+                                            </span>
+                                        </div>
+                                    </button>
+                                @endforeach
+                            </div>
+                        @elseif (filled($quickSearchQuery))
+                            <div class="list-group position-absolute w-100 shadow-lg mt-1 z-3 border rounded-3">
+                                <div class="list-group-item text-muted small py-3 px-3 text-center">
+                                    <i class="bi bi-question-circle me-1"></i>Produk '{{ $quickSearchQuery }}' tidak ditemukan.
+                                </div>
+                            </div>
                         @endif
                     </div>
 
-                    <!-- Floating Search Results Dropdown -->
-                    @if (filled($quickSearchQuery) && count($quickSearchResults) > 0)
-                        <div class="list-group position-absolute w-100 shadow-lg mt-1 z-3 border border-primary rounded-3 overflow-hidden" style="max-height: 280px; overflow-y: auto;">
-                            @foreach ($quickSearchResults as $res)
-                                <button
-                                    type="button"
-                                    wire:click="addQuickProduct({{ $res['id'] }})"
-                                    class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2 py-2 px-2 px-sm-3"
-                                >
-                                    <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
-                                        @if (!empty($res['foto_url']))
-                                            <img src="{{ $res['foto_url'] }}" alt="{{ $res['nama'] }}" class="rounded border object-fit-cover flex-shrink-0" style="width: 34px; height: 34px;">
-                                        @else
-                                            <div class="bg-light rounded border d-flex align-items-center justify-content-center text-muted flex-shrink-0" style="width: 34px; height: 34px;">
-                                                <i class="bi bi-image" style="font-size: 0.85rem;"></i>
-                                            </div>
-                                        @endif
-                                        <div class="min-w-0">
-                                            <strong class="text-dark d-block text-truncate">{{ $res['nama'] }}</strong>
-                                            <div class="text-muted small text-truncate" style="font-size: 0.73rem;">
-                                                <span class="badge bg-light text-dark border me-1">{{ $res['kode_katalog'] }}</span>
-                                                {{ $res['kategori'] }} &bull; <strong>{{ $res['satuan'] }}</strong>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="text-end flex-shrink-0">
-                                        <span class="badge {{ $res['stok'] <= 0 ? 'bg-danger-subtle text-danger border-danger-subtle' : 'bg-success-subtle text-success border-success-subtle' }} border px-2 py-1" style="font-size: 0.72rem;">
-                                            <i class="bi bi-box me-1"></i>{{ number_format($res['stok'], 2, ',', '.') }} {{ $res['satuan'] }}
-                                        </span>
-                                    </div>
-                                </button>
-                            @endforeach
-                        </div>
-                    @elseif (filled($quickSearchQuery))
-                        <div class="list-group position-absolute w-100 shadow-lg mt-1 z-3 border rounded-3">
-                            <div class="list-group-item text-muted small py-3 px-3 text-center">
-                                <i class="bi bi-question-circle me-1"></i>Produk '{{ $quickSearchQuery }}' tidak ditemukan.
-                            </div>
-                        </div>
-                    @endif
+                    <button
+                        type="button"
+                        wire:click="openCatalogModal"
+                        class="btn btn-primary btn-sm px-3 fw-semibold flex-shrink-0 d-inline-flex align-items-center justify-content-center gap-1"
+                        @disabled(!$gudang_asal_id)
+                    >
+                        <i class="bi bi-grid-3x3-gap-fill"></i>
+                        <span>Buka Katalog</span>
+                    </button>
                 </div>
             </div>
 
-            <div class="card-body p-0" x-data="{
-                allProducts: {{ Js::from($select2Products) }},
-                getSearchFiltered(keyword) {
-                    if (!keyword || keyword.trim() === '') {
-                        return this.allProducts.slice(0, 50);
-                    }
-                    const term = keyword.toLowerCase().trim();
-                    return this.allProducts.filter(p =>
-                        (p.nama && p.nama.toLowerCase().includes(term)) ||
-                        (p.kode && p.kode.toLowerCase().includes(term)) ||
-                        (p.kategori && p.kategori.toLowerCase().includes(term)) ||
-                        (p.merek && p.merek.toLowerCase().includes(term))
-                    ).slice(0, 50);
-                }
-            }">
-                <div class="table-responsive" style="overflow: visible;">
-                    <table class="table table-mobile-cards align-middle mb-0">
-                        <thead class="table-light">
+            <div class="card-body p-0">
+                @error('items')
+                    <div class="alert alert-danger m-3 py-2 small mb-0">{{ $message }}</div>
+                @enderror
+
+                <div class="table-responsive">
+                    <table class="table table-hover table-mobile-cards align-middle mb-0">
+                        <thead class="table-light text-secondary small text-uppercase">
                             <tr>
-                                <th class="ps-4" style="width: 50px;">#</th>
-                                <th style="min-width: 320px;">Produk <span class="text-danger">*</span></th>
-                                <th style="min-width: 260px;">Jumlah Transfer <span class="text-danger">*</span></th>
-                                <th style="width: 80px;" class="text-center">Aksi</th>
+                                <th class="ps-3 py-3 text-center" style="width: 44px;">#</th>
+                                <th class="py-3" style="min-width: 260px;">Produk</th>
+                                <th class="py-3" style="min-width: 210px;">Alur Stok (Asal &rarr; Tujuan)</th>
+                                <th class="py-3" style="min-width: 240px;">Jumlah Transfer <span class="text-danger">*</span></th>
+                                <th class="pe-3 py-3 text-center" style="width: 64px;">Aksi</th>
                             </tr>
                         </thead>
-                        <tbody>
-                            @php
-                                $validItemCount = 0;
-                            @endphp
+                        <tbody class="border-top-0">
+                            @php $rowNo = 0; @endphp
                             @foreach ($items as $index => $item)
+                                @continue(empty($item['produk_id']))
                                 @php
-                                    $hasProduk = !empty($item['produk_id']);
-                                    if ($hasProduk) {
-                                        $validItemCount++;
-                                    }
-                                    $prodModel = $hasProduk ? $produks->firstWhere('id', (int) $item['produk_id']) : null;
-                                    $availStock = ($gudang_asal_id && $hasProduk) ? $this->getAvailableStock($item['produk_id']) : null;
-                                    $destStock = ($gudang_tujuan_id && $hasProduk) ? $this->getDestinationStock($item['produk_id']) : null;
+                                    $rowNo++;
+                                    $prodModel = $produks->firstWhere('id', (int) $item['produk_id']);
+                                    $availStock = $gudang_asal_id ? $this->getAvailableStock($item['produk_id']) : null;
+                                    $destStock = $gudang_tujuan_id ? $this->getDestinationStock($item['produk_id']) : null;
                                     $inputQty = (float) ($item['jumlah'] ?? 0);
                                     $isOverflow = ($availStock !== null && $inputQty > $availStock);
-                                    $isDuplicate = in_array((int)($item['produk_id'] ?? 0), $this->duplicateProductIds);
+                                    $isDuplicate = in_array((int) ($item['produk_id'] ?? 0), $this->duplicateProductIds);
+                                    $newSource = $availStock !== null ? max(0, $availStock - $inputQty) : null;
+                                    $newDest = $destStock !== null ? ($destStock + $inputQty) : null;
+                                    $konv = ($prodModel && $inputQty > 0) ? $prodModel->getKonversiFisik($inputQty) : null;
                                 @endphp
-                                <tr wire:key="transfer-row-{{ $index }}-{{ $item['produk_id'] ?? 'empty' }}">
-                                    <td class="ps-4 text-muted fw-semibold d-none d-md-table-cell">{{ $index + 1 }}</td>
-                                    <td style="position: relative;" data-label="Baris #{{ $index + 1 }} — Produk">
+                                <tr wire:key="transfer-row-{{ $index }}-{{ $item['produk_id'] }}" class="{{ $isOverflow ? 'table-danger bg-opacity-25' : '' }}">
+                                    <td class="ps-3 text-center text-muted fw-semibold d-none d-md-table-cell">{{ $rowNo }}</td>
+
+                                    <!-- Produk -->
+                                    <td data-label="Produk">
                                         @if ($prodModel)
-                                            <input type="hidden" wire:model="items.{{ $index }}.produk_id" value="{{ $prodModel->id }}">
-                                            <div class="p-2 border rounded-3 bg-light d-flex justify-content-between align-items-center" style="min-height: 48px;">
-                                                <div class="d-flex align-items-center gap-2 flex-wrap pe-2">
-                                                    <div class="position-relative d-inline-block flex-shrink-0" x-data="{ showPreview: false }">
-                                                        @if ($prodModel->foto_url)
-                                                            <img src="{{ $prodModel->foto_url }}" alt="{{ $prodModel->nama }}"
-                                                                 class="rounded border object-fit-cover"
-                                                                 style="width: 38px; height: 38px; cursor: pointer;"
-                                                                 loading="lazy"
-                                                                 @mouseenter="showPreview = true"
-                                                                 @mouseleave="showPreview = false"
-                                                                 wire:click="openImageModal({{ $prodModel->id }})">
-                                                            <div x-show="showPreview"
-                                                                 class="position-absolute shadow-lg rounded-3 border bg-white p-1 text-center"
-                                                                 style="bottom: 100%; left: 0; z-index: 1085; min-width: 180px; max-width: 240px; pointer-events: none; margin-bottom: 6px;"
-                                                                 x-cloak>
-                                                                <img src="{{ $prodModel->foto_url }}" alt="{{ $prodModel->nama }}" class="img-fluid rounded" style="max-height: 180px; object-fit: contain;">
-                                                                <div class="small fw-bold text-dark text-truncate mt-1 px-1" style="font-size: 0.72rem;">{{ $prodModel->nama }}</div>
-                                                            </div>
-                                                        @else
-                                                            <div class="bg-light rounded border d-flex align-items-center justify-content-center text-muted" style="width: 38px; height: 38px;" title="Belum ada foto">
-                                                                <i class="bi bi-image" style="font-size: 1rem;"></i>
-                                                            </div>
+                                            <div class="d-flex align-items-center gap-2">
+                                                @if ($prodModel->foto_url)
+                                                    <img
+                                                        src="{{ $prodModel->foto_url }}"
+                                                        alt="{{ $prodModel->nama }}"
+                                                        class="rounded-2 border object-fit-cover flex-shrink-0"
+                                                        style="width: 40px; height: 40px; cursor: zoom-in;"
+                                                        loading="lazy"
+                                                        title="Klik untuk memperbesar foto"
+                                                        @click.stop="$dispatch('open-image-lightbox', {
+                                                            url: {{ \Illuminate\Support\Js::from($prodModel->foto_url) }},
+                                                            nama: {{ \Illuminate\Support\Js::from($prodModel->nama) }},
+                                                            kode: {{ \Illuminate\Support\Js::from($prodModel->kode_katalog) }},
+                                                            kategori: {{ \Illuminate\Support\Js::from($prodModel->kategori?->nama_kategori) }},
+                                                            ukuran: {{ \Illuminate\Support\Js::from($prodModel->ukuran) }},
+                                                            satuan: {{ \Illuminate\Support\Js::from($prodModel->satuan?->label()) }},
+                                                            detailUrl: {{ \Illuminate\Support\Js::from(route('master.produk.show', $prodModel->id)) }}
+                                                        })"
+                                                    >
+                                                @else
+                                                    <div class="bg-light rounded-2 border d-flex align-items-center justify-content-center text-muted flex-shrink-0" style="width: 40px; height: 40px;">
+                                                        <i class="bi bi-image"></i>
+                                                    </div>
+                                                @endif
+                                                <div class="min-w-0">
+                                                    <div class="fw-bold text-dark lh-sm">{{ $prodModel->nama }}</div>
+                                                    <div class="small text-muted mt-1 d-flex align-items-center gap-1 flex-wrap" style="font-size: 0.75rem;">
+                                                        <span class="font-monospace text-dark">{{ $prodModel->kode_katalog ?? '-' }}</span>
+                                                        @if ($prodModel->kategori)
+                                                            <span>&bull;</span>
+                                                            <span>{{ $prodModel->kategori->nama_kategori }}</span>
                                                         @endif
-                                                    </div>
-                                                    <div>
-                                                        <span class="fw-bold text-dark fs-6 me-1">{{ $prodModel->nama }}</span>
-                                                        <div class="d-flex align-items-center gap-1 flex-wrap mt-1">
-                                                            <span class="badge bg-white text-dark border font-monospace" style="font-size: 0.72rem;">
-                                                                SKU: {{ $prodModel->kode_katalog ?? '-' }}
-                                                            </span>
-                                                            @if ($prodModel->kategori)
-                                                                <span class="badge bg-white text-secondary border" style="font-size: 0.72rem;">
-                                                                    {{ $prodModel->kategori->nama_kategori }}
-                                                                </span>
-                                                            @endif
-                                                            <span class="badge bg-primary-subtle text-primary border" style="font-size: 0.72rem;">
-                                                                {{ $prodModel->satuan->label() }}
-                                                            </span>
-
-                                                            @if ($gudang_asal_id)
-                                                                <span class="badge {{ $availStock > 0 ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle' }} font-monospace" style="font-size: 0.72rem;">
-                                                                    <i class="bi bi-box me-1"></i>Stok Asal: {{ number_format($availStock, 2, ',', '.') }}
-                                                                </span>
-                                                            @endif
-                                                            @if ($gudang_tujuan_id)
-                                                                <span class="badge bg-white text-secondary border font-monospace" style="font-size: 0.72rem;">
-                                                                    <i class="bi bi-box-arrow-in-right me-1"></i>Stok Tujuan: {{ number_format($destStock, 2, ',', '.') }}
-                                                                </span>
-                                                            @endif
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    wire:click="$set('items.{{ $index }}.produk_id', null)"
-                                                    class="btn btn-outline-secondary btn-sm py-1 px-2 text-nowrap rounded-2"
-                                                    style="font-size: 0.72rem;"
-                                                    title="Ganti produk pada baris ini"
-                                                >
-                                                    <i class="bi bi-arrow-repeat me-1"></i>Ganti
-                                                </button>
-                                            </div>
-                                        @else
-                                            <!-- In-Row Seamless Select2 Searchable Dropdown -->
-                                            <div
-                                                x-data="{
-                                                    isOpen: false,
-                                                    searchQuery: '',
-                                                    get results() {
-                                                        return getSearchFiltered(this.searchQuery);
-                                                    },
-                                                    select(id) {
-                                                        $wire.selectProductForRow({{ $index }}, id);
-                                                        this.isOpen = false;
-                                                        this.searchQuery = '';
-                                                    }
-                                                }"
-                                                @click.outside="isOpen = false"
-                                                class="position-relative"
-                                            >
-                                                <!-- Unified Single Input Box -->
-                                                <div class="position-relative d-flex align-items-center">
-                                                    <i class="bi bi-search position-absolute text-muted" style="left: 12px; font-size: 0.85rem; pointer-events: none; z-index: 3;"></i>
-                                                    <input
-                                                        type="text"
-                                                        x-model="searchQuery"
-                                                        @focus="isOpen = true"
-                                                        @click="isOpen = true"
-                                                        @keydown.escape="isOpen = false"
-                                                        @keydown.enter.prevent="if (results.length > 0) select(results[0].id)"
-                                                        class="form-control bg-white shadow-none @error('items.' . $index . '.produk_id') is-invalid border-danger @enderror"
-                                                        style="padding-left: 34px; padding-right: 34px; height: 38px; border-radius: 8px; border: 1px solid #ced4da;"
-                                                        placeholder="{{ $gudang_asal_id ? 'Ketik nama produk / SKU / kategori...' : 'Pilih Gudang Asal dahulu...' }}"
-                                                        @disabled(!$gudang_asal_id)
-                                                    >
-                                                    <button
-                                                        type="button"
-                                                        @click="isOpen = !isOpen"
-                                                        class="btn btn-link position-absolute end-0 text-muted p-0 me-3 border-0 shadow-none text-decoration-none"
-                                                        style="z-index: 3;"
-                                                        @disabled(!$gudang_asal_id)
-                                                        title="Buka pilihan produk"
-                                                    >
-                                                        <i class="bi bi-chevron-down" style="font-size: 0.75rem;"></i>
-                                                    </button>
-                                                </div>
-                                                @error('items.' . $index . '.produk_id')
-                                                    <div class="invalid-feedback d-block small mt-1">{{ $message }}</div>
-                                                @enderror
-
-                                                <!-- Floating Select2 Dropdown -->
-                                                <div
-                                                    x-show="isOpen"
-                                                    x-transition:enter="transition ease-out duration-100"
-                                                    x-transition:enter-start="opacity-0 transform -translate-y-1"
-                                                    x-transition:enter-end="opacity-100 transform translate-y-0"
-                                                    x-transition:leave="transition ease-in duration-75"
-                                                    x-transition:leave-start="opacity-100 transform translate-y-0"
-                                                    x-transition:leave-end="opacity-0 transform -translate-y-1"
-                                                    class="position-absolute start-0 end-0 bg-white border border-primary-subtle shadow-lg rounded-3 mt-1 overflow-hidden"
-                                                    style="max-height: 290px; overflow-y: auto; display: none; z-index: 1050; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.15), 0 8px 10px -6px rgba(0,0,0,0.1);"
-                                                >
-                                                    <div class="p-1">
-                                                        <div class="px-2 py-1 bg-light rounded-top small text-muted d-flex justify-content-between align-items-center border-bottom">
-                                                            <span class="fw-semibold">Pilih Produk (<span x-text="results.length"></span>)</span>
-                                                            <span class="badge bg-secondary-subtle text-secondary d-none d-sm-inline-block" style="font-size: 0.65rem;">Tekan Enter untuk pilih pertama</span>
-                                                        </div>
-                                                        <template x-for="p in results" :key="p.id">
-                                                            <div
-                                                                @click="select(p.id)"
-                                                                class="d-flex justify-content-between align-items-center gap-2 p-2 rounded-2 border-bottom border-light"
-                                                                style="cursor: pointer; transition: background-color 0.15s ease;"
-                                                                onmouseover="this.style.backgroundColor='#e0f2fe'"
-                                                                onmouseout="this.style.backgroundColor='transparent'"
-                                                            >
-                                                                <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
-                                                                    <template x-if="p.foto_url">
-                                                                        <img :src="p.foto_url" :alt="p.nama" class="rounded border object-fit-cover flex-shrink-0" style="width: 34px; height: 34px;">
-                                                                    </template>
-                                                                    <template x-if="!p.foto_url">
-                                                                        <div class="bg-light rounded border d-flex align-items-center justify-content-center text-muted flex-shrink-0" style="width: 34px; height: 34px;">
-                                                                            <i class="bi bi-image" style="font-size: 0.85rem;"></i>
-                                                                        </div>
-                                                                    </template>
-                                                                    <div class="min-w-0">
-                                                                        <div class="fw-bold text-dark text-truncate" style="font-size: 0.86rem;" x-text="p.nama"></div>
-                                                                        <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
-                                                                            <span class="badge bg-light text-dark border font-monospace" style="font-size: 0.68rem;" x-text="p.kode"></span>
-                                                                            <span class="badge bg-light text-secondary border" style="font-size: 0.68rem;" x-text="p.kategori"></span>
-                                                                            <span class="badge bg-light text-primary border" style="font-size: 0.68rem;" x-text="p.satuan"></span>
-                                                                        </div>
-                                                                    </div>
-                                                                </div>
-                                                                <div class="text-end text-nowrap flex-shrink-0">
-                                                                    <span
-                                                                        class="badge border font-monospace"
-                                                                        :class="p.stok > 0 ? 'bg-success-subtle text-success border-success-subtle' : 'bg-danger-subtle text-danger border-danger-subtle'"
-                                                                        style="font-size: 0.7rem;"
-                                                                        x-text="Number(p.stok).toLocaleString('id-ID', {minimumFractionDigits: 2})"
-                                                                    ></span>
-                                                                </div>
-                                                            </div>
-                                                        </template>
-
-                                                        <div x-show="results.length === 0" class="p-3 text-center text-muted small">
-                                                            <i class="bi bi-question-circle me-1"></i>Tidak ada produk yang cocok dengan pencarian.
-                                                        </div>
+                                                        <span>&bull;</span>
+                                                        <span class="text-primary fw-medium">{{ $prodModel->satuan?->label() ?? 'Unit' }}</span>
                                                     </div>
                                                 </div>
                                             </div>
@@ -407,165 +279,239 @@
 
                                         @if ($isDuplicate)
                                             <div class="small text-warning mt-1">
-                                                <i class="bi bi-exclamation-triangle-fill me-1"></i>Produk ini dipilih lebih dari 1 baris (jumlah akan terakumulasi).
+                                                <i class="bi bi-exclamation-triangle-fill me-1"></i>Produk duplikat (jumlah akan terakumulasi).
                                             </div>
                                         @endif
                                     </td>
+
+                                    <!-- Alur Stok Asal -> Tujuan -->
+                                    <td data-label="Alur Stok">
+                                        <div class="d-flex flex-column gap-1 small font-monospace" style="font-size: 0.78rem;">
+                                            @if ($availStock !== null)
+                                                <div class="d-flex align-items-center gap-1 flex-wrap">
+                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="width: 52px;">Asal</span>
+                                                    <span class="text-muted">{{ number_format($availStock, 2, ',', '.') }}</span>
+                                                    <i class="bi bi-arrow-right text-muted" style="font-size: 0.7rem;"></i>
+                                                    @if ($isOverflow)
+                                                        <strong class="text-danger">Kurang!</strong>
+                                                    @else
+                                                        <strong class="{{ $newSource <= 0 ? 'text-warning' : 'text-dark' }}">{{ number_format($newSource, 2, ',', '.') }}</strong>
+                                                    @endif
+                                                </div>
+                                            @endif
+                                            <div class="d-flex align-items-center gap-1 flex-wrap">
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle" style="width: 52px;">Tujuan</span>
+                                                @if ($destStock !== null)
+                                                    <span class="text-muted">{{ number_format($destStock, 2, ',', '.') }}</span>
+                                                    <i class="bi bi-arrow-right text-muted" style="font-size: 0.7rem;"></i>
+                                                    <strong class="text-success">{{ number_format($newDest, 2, ',', '.') }}</strong>
+                                                @else
+                                                    <span class="text-muted fst-italic" style="font-family: var(--bs-body-font-family);">Pilih gudang tujuan</span>
+                                                @endif
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    <!-- Jumlah Transfer -->
                                     <td data-label="Jumlah Transfer">
-                                        <div class="input-group">
-                                            <button
-                                                type="button"
-                                                wire:click="decrementQuantity({{ $index }})"
-                                                class="btn btn-outline-secondary"
-                                                title="Kurangi 1"
-                                                @disabled(!$hasProduk || $inputQty <= 1)
-                                            >
-                                                <i class="bi bi-dash"></i>
-                                            </button>
+                                        <div class="input-group input-group-sm">
                                             <input
                                                 type="number"
+                                                min="0"
                                                 step="0.001"
                                                 wire:model.live.debounce.300ms="items.{{ $index }}.jumlah"
-                                                class="form-control text-center fw-bold {{ $isOverflow ? 'border-danger bg-danger bg-opacity-10 text-danger' : '' }} @error('items.' . $index . '.jumlah') is-invalid @enderror"
-                                                placeholder="0.00"
+                                                class="form-control text-center fw-bold {{ $isOverflow ? 'is-invalid border-danger bg-danger bg-opacity-10 text-danger' : '' }} @error('items.' . $index . '.jumlah') is-invalid @enderror"
+                                                placeholder="0"
                                             >
-                                            <button
-                                                type="button"
-                                                wire:click="incrementQuantity({{ $index }})"
-                                                class="btn btn-outline-secondary"
-                                                title="Tambah 1"
-                                                @disabled(!$hasProduk)
-                                            >
-                                                <i class="bi bi-plus"></i>
-                                            </button>
+                                            <span class="input-group-text bg-light text-muted small">
+                                                {{ $prodModel?->satuan?->label() ?? 'Unit' }}
+                                            </span>
                                             <button
                                                 type="button"
                                                 wire:click="openPackagingCalculator({{ $index }})"
-                                                class="btn btn-outline-info"
-                                                title="Hitung Kemasan Fisik (Kalkulator Lapangan)"
-                                                @disabled(!$hasProduk)
+                                                class="btn btn-outline-primary"
+                                                title="Kalkulator Kemasan Fisik (Dus / Roll / Lembar)"
                                             >
                                                 <i class="bi bi-calculator"></i>
                                             </button>
+                                        </div>
+                                        @error('items.' . $index . '.jumlah')
+                                            <div class="invalid-feedback d-block small">{{ $message }}</div>
+                                        @enderror
+
+                                        <div class="d-flex justify-content-between align-items-center gap-2 mt-1 flex-wrap">
+                                            <div>
+                                                @if ($isOverflow)
+                                                    <span class="text-danger fw-semibold" style="font-size: 0.72rem;">
+                                                        <i class="bi bi-exclamation-triangle-fill me-1"></i>Melebihi stok asal ({{ number_format($availStock, 2, ',', '.') }})
+                                                    </span>
+                                                @elseif ($konv && $konv['has_conversion'])
+                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-2 font-monospace" style="font-size: 0.68rem;">
+                                                        <i class="bi bi-boxes me-1"></i>{{ $konv['badge_text'] }}
+                                                    </span>
+                                                @endif
+                                            </div>
+
                                             @if ($availStock !== null && $availStock > 0)
                                                 <button
                                                     type="button"
                                                     wire:click="fillMaxQuantity({{ $index }})"
-                                                    class="btn btn-outline-primary btn-sm fw-semibold"
-                                                    title="Isi dengan seluruh stok gudang asal ({{ number_format($availStock, 2, ',', '.') }})"
+                                                    class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold ms-auto"
+                                                    style="font-size: 0.72rem;"
+                                                    title="Isi seluruh stok tersedia di gudang asal"
                                                 >
-                                                    Maks
+                                                    Isi Maks ({{ number_format($availStock, 2, ',', '.') }})
                                                 </button>
                                             @endif
                                         </div>
-                                        @error('items.' . $index . '.jumlah') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
-
-                                        @php
-                                            $konv = ($prodModel && $inputQty > 0) ? $prodModel->getKonversiFisik((float) $inputQty) : null;
-                                        @endphp
-                                        @if ($konv && $konv['has_conversion'])
-                                            <div class="mt-1">
-                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle py-1 px-1.5 rounded-2 font-monospace" style="font-size: 0.68rem;">
-                                                    <i class="bi bi-boxes me-1"></i>{{ $konv['badge_text'] }}
-                                                </span>
-                                            </div>
-                                        @endif
-
-                                        @if ($isOverflow)
-                                            <div class="small text-danger mt-1">
-                                                <i class="bi bi-exclamation-triangle-fill me-1"></i>Melebihi sisa fisik di gudang asal ({{ number_format($availStock, 2, ',', '.') }})!
-                                            </div>
-                                        @elseif ($gudang_asal_id && $hasProduk && $inputQty > 0)
-                                            @php
-                                                $newSource = max(0, $availStock - $inputQty);
-                                                $newDest = $destStock !== null ? ($destStock + $inputQty) : null;
-                                            @endphp
-                                            <div class="mt-1 small text-muted" style="font-size: 0.78rem;">
-                                                <span class="d-inline-block me-2">
-                                                    Sisa Asal: <strong class="{{ $newSource <= 0 ? 'text-danger' : 'text-dark' }}">{{ number_format($newSource, 2, ',', '.') }}</strong>
-                                                </span>
-                                                @if ($newDest !== null)
-                                                    <span class="d-inline-block">
-                                                        Jadi Tujuan: <strong class="text-success">{{ number_format($newDest, 2, ',', '.') }}</strong>
-                                                    </span>
-                                                @endif
-                                            </div>
-                                        @endif
                                     </td>
-                                    <td class="text-center">
-                                        <button type="button" wire:click="removeItem({{ $index }})" class="btn btn-sm btn-outline-danger" @disabled(count($items) === 1 && empty($item['produk_id']))>
-                                            <i class="bi bi-trash"></i> <span class="d-md-none ms-1">Hapus Baris</span>
+
+                                    <!-- Aksi -->
+                                    <td class="pe-3 text-center">
+                                        <button
+                                            type="button"
+                                            wire:click="removeItem({{ $index }})"
+                                            class="btn btn-sm btn-outline-danger py-1 px-2"
+                                            title="Hapus baris ini"
+                                        >
+                                            <i class="bi bi-trash"></i> <span class="d-md-none ms-1">Hapus</span>
                                         </button>
                                     </td>
                                 </tr>
                             @endforeach
 
-                            @if ($validItemCount === 0 && count($items) === 1 && empty($items[0]['produk_id']))
+                            @if ($validItemCount === 0)
                                 <tr>
-                                    <td colspan="4" class="text-center py-4 bg-light text-muted">
-                                        <i class="bi bi-inbox fs-2 d-block mb-1 text-secondary"></i>
-                                        <div class="fw-semibold text-dark">Belum ada barang yang dipilih untuk ditransfer.</div>
-                                        <small class="text-muted d-block mb-2">Gunakan pencarian instan di atas atau buka katalog untuk memilih beberapa barang sekaligus.</small>
-                                        <button type="button" wire:click="openCatalogModal" class="btn btn-sm btn-outline-primary">
-                                            <i class="bi bi-grid-3x3-gap me-1"></i>Buka Katalog Produk
-                                        </button>
+                                    <td colspan="5" class="text-center py-5 text-muted">
+                                        <i class="bi bi-box-seam display-6 d-block mb-2 text-secondary opacity-50"></i>
+                                        @if (! $gudang_asal_id)
+                                            <div class="fw-semibold text-dark">Pilih Gudang Asal terlebih dahulu</div>
+                                            <small class="text-muted d-block mt-1">Tentukan gudang asal &amp; tujuan di atas agar stok tersedia langsung tampil saat mencari produk.</small>
+                                        @else
+                                            <div class="fw-semibold text-dark">Belum ada barang yang dipilih</div>
+                                            <small class="text-muted d-block mt-1">Ketik nama / SKU di kotak pencarian cepat di atas, atau klik <strong>Buka Katalog</strong> untuk memilih banyak barang sekaligus.</small>
+                                        @endif
                                     </td>
                                 </tr>
                             @endif
                         </tbody>
                     </table>
                 </div>
-
-                <div class="p-3 bg-white border-top d-flex justify-content-between align-items-center">
-                    <button type="button" wire:click="addItem" class="btn btn-sm btn-outline-secondary">
-                        <i class="bi bi-plus-lg me-1"></i> Tambah Baris Kosong
-                    </button>
-                    <small class="text-muted">Total {{ count($items) }} baris input</small>
-                </div>
             </div>
 
-            <!-- Live Summary Bar -->
-            <div class="card-footer bg-light p-3">
-                <div class="row align-items-center">
-                    <div class="col-md-7">
-                        <div class="d-flex align-items-center gap-4 flex-wrap">
-                            <div>
-                                <span class="text-muted small d-block">Total Variasi Item:</span>
-                                <strong class="fs-6 text-dark">{{ count(array_filter($items, fn($i) => !empty($i['produk_id']))) }} SKU Produk</strong>
-                            </div>
-                            <div>
-                                <span class="text-muted small d-block">Total Kuantitas Ditransfer:</span>
-                                <strong class="fs-6 text-primary">{{ number_format($this->totalTransferredQuantity, 2, ',', '.') }} Unit Fisik</strong>
-                            </div>
+            <!-- Bottom Submit & Summary Bar -->
+            <div id="transfer-submit-section" class="card-footer bg-light p-3 border-top">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+                    <div class="d-flex align-items-center gap-3 gap-md-4 flex-wrap">
+                        <div>
+                            <span class="text-muted small d-block">Total Variasi</span>
+                            <strong class="text-dark">{{ $validItemCount }} SKU Produk</strong>
                         </div>
-                    </div>
-                    <div class="col-md-5 text-md-end mt-2 mt-md-0">
-                        @if ($this->hasOverflowItems)
-                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle p-2">
-                                <i class="bi bi-exclamation-triangle-fill me-1"></i>Ada kuantitas melebihi stok asal!
-                            </span>
-                        @else
-                            <span class="badge bg-success-subtle text-success border border-success-subtle p-2">
-                                <i class="bi bi-check-circle-fill me-1"></i>Stok Valid & Siap Transfer
-                            </span>
+                        <div class="vr d-none d-sm-block"></div>
+                        <div>
+                            <span class="text-muted small d-block">Total Kuantitas</span>
+                            <strong class="text-primary font-monospace">{{ number_format($this->totalTransferredQuantity, 2, ',', '.') }} Unit</strong>
+                        </div>
+                        @if ($gAsalSelected || $gTujuanSelected)
+                            <div class="vr d-none d-md-block"></div>
+                            <div class="d-none d-md-block">
+                                <span class="text-muted small d-block">Rute Transfer</span>
+                                <span class="fw-semibold text-dark small">
+                                    {{ $gAsalSelected->nama_gudang ?? '?' }}
+                                    <i class="bi bi-arrow-right text-primary mx-1"></i>
+                                    {{ $gTujuanSelected->nama_gudang ?? '?' }}
+                                </span>
+                            </div>
                         @endif
                     </div>
+
+                    <div class="d-flex align-items-center gap-2 flex-wrap ms-auto">
+                        @if ($this->hasOverflowItems)
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-2">
+                                <i class="bi bi-exclamation-triangle-fill me-1"></i>Stok Asal Kurang
+                            </span>
+                        @endif
+                        <a href="{{ route('transfer.index') }}" class="btn btn-outline-secondary btn-sm px-3">Batal</a>
+                        <button
+                            type="button"
+                            wire:click="promptConfirmation"
+                            class="btn btn-primary btn-sm px-4 py-2 fw-semibold shadow-sm"
+                            @disabled(! $canSubmitTransfer)
+                        >
+                            <i class="bi bi-check-circle me-1"></i> Review &amp; Simpan Transfer
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
-
-        <div class="d-flex justify-content-end gap-2 flex-wrap">
-            <a href="{{ route('transfer.index') }}" class="btn btn-secondary flex-fill flex-sm-grow-0">Batal</a>
-            <button
-                type="button"
-                wire:click="promptConfirmation"
-                class="btn btn-primary px-4 fw-semibold flex-fill flex-sm-grow-0"
-                @disabled($this->hasOverflowItems || empty($gudang_asal_id) || empty($gudang_tujuan_id))
-            >
-                <i class="bi bi-check-circle me-1"></i> Review & Simpan Transfer
-            </button>
-        </div>
     </form>
+
+    <!-- Floating Transfer Summary Dock (Auto-hides when scrolled into Bottom Submit Bar) -->
+    @if ($validItemCount > 0)
+        <div
+            x-data="{
+                atBottom: false,
+                init() {
+                    try {
+                        const target = document.getElementById('transfer-submit-section');
+                        if (!target || !('IntersectionObserver' in window)) return;
+                        const obs = new IntersectionObserver((entries) => {
+                            this.atBottom = entries[0].isIntersecting;
+                        }, { threshold: 0.15 });
+                        obs.observe(target);
+                    } catch (e) {}
+                }
+            }"
+            x-show="!atBottom"
+            x-transition.opacity.duration.150ms
+            class="position-sticky mt-3"
+            style="bottom: 10px; z-index: 980;"
+        >
+            <div
+                class="rounded-3 shadow-lg px-3 py-2 text-white border border-secondary border-opacity-25 d-flex align-items-center justify-content-between gap-3 flex-wrap flex-sm-nowrap"
+                style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);"
+            >
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <div class="rounded-2 {{ $this->hasOverflowItems ? 'bg-danger text-white' : 'bg-primary text-white' }} d-none d-sm-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
+                        <i class="bi {{ $this->hasOverflowItems ? 'bi-exclamation-triangle-fill' : 'bi-arrow-left-right' }}"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="fw-bold small text-nowrap">{{ $validItemCount }} SKU &bull; {{ number_format($this->totalTransferredQuantity, 2, ',', '.') }} Unit</span>
+                            @if ($this->hasOverflowItems)
+                                <span class="badge bg-danger text-white" style="font-size: 0.68rem;">Stok Kurang</span>
+                            @else
+                                <span class="badge bg-success text-white" style="font-size: 0.68rem;">Siap Transfer</span>
+                            @endif
+                        </div>
+                        <div class="text-white-50 text-truncate d-none d-md-block" style="max-width: 280px; font-size: 0.74rem;">
+                            {{ $gAsalSelected->nama_gudang ?? 'Belum pilih asal' }} &rarr; {{ $gTujuanSelected->nama_gudang ?? 'Belum pilih tujuan' }}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex align-items-center gap-2 ms-auto flex-shrink-0">
+                    <button
+                        type="button"
+                        wire:click="openCatalogModal"
+                        class="btn btn-outline-light btn-sm fw-semibold px-3 text-nowrap d-none d-sm-inline-flex align-items-center"
+                        style="height: 38px; font-size: 0.84rem;"
+                    >
+                        <i class="bi bi-grid-3x3-gap-fill me-2"></i>Katalog
+                    </button>
+                    <button
+                        type="button"
+                        wire:click="promptConfirmation"
+                        class="btn btn-primary btn-sm fw-bold px-3 shadow-sm text-nowrap d-inline-flex align-items-center"
+                        style="height: 38px; font-size: 0.86rem;"
+                        @disabled(! $canSubmitTransfer)
+                    >
+                        <i class="bi bi-check2-circle me-2"></i>Proses Transfer
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
 
     <!-- Modal Katalog Produk & Multi-Add (List / Grid Foto Switcher + 0ms Global Lightbox) -->
     @if ($isCatalogModalOpen)
@@ -603,18 +549,18 @@
         >
             <div class="modal-dialog modal-xl modal-dialog-centered modal-fullscreen-sm-down modal-dialog-scrollable">
                 <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-                    <div class="modal-header bg-primary text-white py-2 py-sm-3 px-3 px-sm-4 flex-shrink-0">
-                        <div class="d-flex align-items-center gap-2 min-w-0">
+                    <div class="modal-header bg-primary text-white py-2 py-sm-3 px-3 px-sm-4 border-0 flex-shrink-0">
+                        <div class="d-flex align-items-center gap-2 min-w-0 pe-2">
                             <i class="bi bi-grid-3x3-gap-fill fs-5 flex-shrink-0"></i>
                             <div class="min-w-0">
-                                <h5 class="modal-title fw-bold mb-0 text-truncate">Katalog Produk &amp; Pilih Sekaligus</h5>
+                                <div class="d-flex align-items-center gap-2">
+                                    <h5 class="modal-title fw-bold mb-0 text-truncate">Katalog Produk &amp; Pilih Sekaligus</h5>
+                                    <span wire:loading wire:target="catalogSearchQuery, catalogKategoriId, catalogMerekId, loadMoreCatalog, selectAllFoundCatalogProducts, addSelectedCatalogProducts" class="spinner-border spinner-border-sm text-white flex-shrink-0" role="status" aria-hidden="true"></span>
+                                </div>
                                 <small class="text-white-50 d-none d-sm-inline">Centang produk yang ingin dipindahkan dari Gudang Asal, lalu klik Tambahkan.</small>
                             </div>
                         </div>
-                        <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                            <div wire:loading wire:target="catalogSearchQuery, catalogKategoriId, catalogMerekId, loadMoreCatalog, selectAllFoundCatalogProducts, addSelectedCatalogProducts" class="spinner-border spinner-border-sm text-white" role="status" aria-hidden="true"></div>
-                            <button type="button" class="btn-close btn-close-white flex-shrink-0" wire:click="closeCatalogModal"></button>
-                        </div>
+                        <button type="button" class="btn-close btn-close-white flex-shrink-0" wire:click="closeCatalogModal" aria-label="Tutup"></button>
                     </div>
 
                     <div class="p-2 p-sm-3 bg-light border-bottom flex-shrink-0" x-data="{ showFilters: false }">
@@ -1160,8 +1106,7 @@
                                            step="1"
                                            wire:model.live.debounce.150ms="calcJmlKemasan"
                                            class="form-control form-control-lg text-center fw-bold"
-                                           placeholder="0"
-                                           autofocus>
+                                           placeholder="0">
                                     @if($isRollModal)
                                         <div class="small text-muted text-center mt-1">
                                             {{ $jmlKms }} Roll = <strong>{{ number_format($jmlKms * $isiPck, 2, ',', '.') }} m</strong>

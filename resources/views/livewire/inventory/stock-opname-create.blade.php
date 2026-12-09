@@ -224,297 +224,339 @@
 
     <!-- Screen-Only Application UI -->
     <div class="no-print">
-        <div class="d-flex justify-content-between align-items-start align-items-md-center mb-3 mb-md-4 flex-column flex-md-row gap-2">
+        @php
+            $dockGudang = $gudangs->firstWhere('id', $gudang_id);
+        @endphp
+
+        <!-- Page Header -->
+        <div class="d-flex justify-content-between align-items-start align-items-sm-center mb-3 flex-wrap gap-2">
             <div>
-                <div class="d-flex align-items-center gap-2 mb-1">
-                    <a href="{{ route('inventory.stock-opname.index') }}" class="btn btn-outline-secondary btn-sm py-0 px-2">
+                <div class="d-flex align-items-center gap-2 mb-0">
+                    <a href="{{ route('inventory.stock-opname.index') }}" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Kembali ke Daftar Stok Opname">
                         <i class="bi bi-arrow-left"></i>
                     </a>
-                    <h4 class="mb-0 font-weight-bold text-dark">Mulai Stok Opname</h4>
+                    <h4 class="mb-0 fw-bold text-dark">Mulai Stok Opname</h4>
                 </div>
-                <p class="text-muted mb-0 small">Hitung fisik inventaris gudang dan lakukan penyesuaian otomatis ke mutasi sistem.</p>
+                <p class="text-muted mb-0 small mt-1">Hitung fisik inventaris gudang dan lakukan penyesuaian otomatis ke mutasi sistem.</p>
             </div>
-            <div class="d-flex gap-2 flex-wrap">
+
+            <div class="d-flex gap-2 align-items-center flex-wrap">
                 @if(count($items) > 0)
                     <button type="button" wire:click="openPrintCountSheetModal" class="btn btn-outline-secondary btn-sm shadow-sm">
                         <i class="bi bi-printer me-1"></i> Cetak Lembar Hitung
                     </button>
-                    <button type="button" wire:click="exportTemplate" class="btn btn-outline-success btn-sm shadow-sm" title="Download template Excel terisi barang">
-                        <i class="bi bi-file-earmark-excel me-1"></i> Download Excel
-                    </button>
-                    <button type="button" wire:click="openImportExcelModal" class="btn btn-success btn-sm shadow-sm" title="Unggah file Excel hasil hitung fisik">
-                        <i class="bi bi-cloud-arrow-up me-1"></i> Import Excel
-                    </button>
+                    <div class="dropdown">
+                        <button type="button" class="btn btn-outline-success btn-sm shadow-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-file-earmark-excel me-1"></i> Excel
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
+                            <li>
+                                <button type="button" wire:click="exportTemplate" class="dropdown-item small">
+                                    <i class="bi bi-download text-success me-2"></i>Download Template Excel
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button" wire:click="openImportExcelModal" class="dropdown-item small">
+                                    <i class="bi bi-cloud-arrow-up text-primary me-2"></i>Import Hasil Excel (.xlsx)
+                                </button>
+                            </li>
+                        </ul>
+                    </div>
                 @endif
             </div>
         </div>
 
         @if(session()->has('info'))
-            <div class="alert alert-info alert-dismissible fade show" role="alert">
+            <div class="alert alert-info alert-dismissible fade show py-2 small" role="alert">
                 <i class="bi bi-info-circle me-2"></i>{{ session('info') }}
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
         @endif
 
         @if(session()->has('success'))
-            <div class="alert alert-success alert-dismissible fade show" role="alert">
+            <div class="alert alert-success alert-dismissible fade show py-2 small" role="alert">
                 <i class="bi bi-check-circle me-2"></i>{{ session('success') }}
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
         @endif
 
         @if(session()->has('warning'))
-            <div class="alert alert-warning alert-dismissible fade show" role="alert">
+            <div class="alert alert-warning alert-dismissible fade show py-2 small" role="alert">
                 <i class="bi bi-exclamation-triangle me-2"></i>{{ session('warning') }}
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
         @endif
 
         @if(session()->has('error'))
-            <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">
                 <i class="bi bi-exclamation-triangle me-2"></i>{{ session('error') }}
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
         @endif
 
-        <div class="row g-4">
-            <!-- Left: Form Info & Summary -->
-            <div class="col-lg-4">
-                <div class="card border-0 shadow-sm mb-4">
-                    <div class="card-header bg-white py-3 border-0">
-                        <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-info-circle me-1 text-primary"></i> Informasi Dokumen</h6>
+        <!-- Kartu 1: Informasi Dokumen & Strip Ringkasan Mini (1 Kolom Ringkas) -->
+        <div class="card border-0 shadow-sm rounded-3 mb-3">
+            <div class="card-body p-3">
+                <div class="row g-2 align-items-end">
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small fw-semibold mb-1">
+                            <i class="bi bi-building text-primary me-1"></i>Lokasi Gudang <span class="text-danger">*</span>
+                        </label>
+                        <select wire:model.live="gudang_id" class="form-select form-select-sm @error('gudang_id') is-invalid @enderror">
+                            <option value="">-- Pilih Gudang --</option>
+                            @foreach($gudangs as $g)
+                                <option value="{{ $g->id }}">{{ $g->nama_gudang }}</option>
+                            @endforeach
+                        </select>
+                        @error('gudang_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
                     </div>
-                    <div class="card-body pt-0">
-                        <div class="row g-2 mb-2">
-                            <div class="col-6 col-lg-12">
-                                <label class="form-label small fw-semibold mb-1">Tanggal Pelaksanaan <span class="text-danger">*</span></label>
-                                <input type="date" wire:model="tanggal" class="form-control form-control-sm @error('tanggal') is-invalid @enderror">
-                                @error('tanggal') <div class="invalid-feedback">{{ $message }}</div> @enderror
-                            </div>
 
-                            <div class="col-6 col-lg-12">
-                                <label class="form-label small fw-semibold mb-1">Lokasi Gudang <span class="text-danger">*</span></label>
-                                <select wire:model.live="gudang_id" class="form-select form-select-sm @error('gudang_id') is-invalid @enderror">
-                                    <option value="">-- Pilih Gudang --</option>
-                                    @foreach($gudangs as $g)
-                                        <option value="{{ $g->id }}">{{ $g->nama_gudang }}</option>
-                                    @endforeach
-                                </select>
-                                @error('gudang_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
-                            </div>
-                        </div>
+                    <div class="col-12 col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Tanggal Pelaksanaan <span class="text-danger">*</span></label>
+                        <input type="date" wire:model="tanggal" class="form-control form-control-sm @error('tanggal') is-invalid @enderror">
+                        @error('tanggal') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                    </div>
 
-                        <div class="mb-3">
-                            <label class="form-label small fw-semibold mb-1">Catatan / Keterangan</label>
-                            <textarea wire:model="catatan" rows="2" class="form-control form-control-sm" placeholder="Contoh: Audit fisik berkala kuartal..."></textarea>
-                        </div>
-
-                        @if($gudang_id)
-                            <div class="d-flex flex-column gap-2 mt-3 pt-2 border-top">
-                                <button type="button" wire:click="openBulkLoadModal" class="btn btn-primary btn-sm shadow-sm text-start">
-                                    <i class="bi bi-funnel-fill me-1"></i> Muat Cepat (Filter Kategori / Stok > 0)
-                                </button>
-                                <button type="button" wire:click="openCatalogModal" class="btn btn-outline-primary btn-sm text-start">
-                                    <i class="bi bi-grid-3x3-gap me-1"></i> Buka Katalog & Pilih Manual
-                                </button>
-                                <button type="button" wire:click="loadAllProductsFromWarehouse" class="btn btn-outline-secondary btn-sm text-start" wire:loading.attr="disabled">
-                                    <i class="bi bi-box-arrow-in-down me-1"></i> Muat Semua {{ number_format($totalCatalogCount, 0, ',', '.') }} Katalog Produk
-                                </button>
-                            </div>
-                        @endif
+                    <div class="col-12 col-md-5">
+                        <label class="form-label small fw-semibold mb-1">Catatan / Keterangan Opname</label>
+                        <input type="text" wire:model="catatan" class="form-control form-control-sm" placeholder="Contoh: Audit fisik berkala bulanan / kuartal (opsional)...">
                     </div>
                 </div>
 
-                <!-- Summary Card -->
-                <div class="card border-0 shadow-sm bg-white mb-4">
-                    <div class="card-body p-3">
-                        <h6 class="fw-bold text-dark mb-3"><i class="bi bi-calculator me-1 text-primary"></i> Ringkasan Selisih Fisik</h6>
-                        <div class="d-flex justify-content-between mb-2 small">
-                            <span class="text-muted">Total Item Terdaftar:</span>
-                            <span class="fw-bold">{{ count($items) }} Produk</span>
+                <!-- Compact Live Summary Strip -->
+                <div class="row g-2 mt-2 pt-2 border-top">
+                    <div class="col-6 col-sm-3">
+                        <div class="bg-light rounded-2 px-3 py-2 border d-flex justify-content-between align-items-center">
+                            <span class="text-muted small">Total Item</span>
+                            <strong class="text-dark font-monospace">{{ count($items) }}</strong>
                         </div>
-                        <div class="d-flex justify-content-between mb-2 small">
-                            <span class="text-success"><i class="bi bi-arrow-up-circle me-1"></i>Selisih Lebih (+):</span>
-                            <span class="fw-bold text-success">+{{ number_format($this->totalSelisihPlus, 0, ',', '.') }}</span>
+                    </div>
+                    <div class="col-6 col-sm-3">
+                        <div class="bg-light rounded-2 px-3 py-2 border d-flex justify-content-between align-items-center">
+                            <span class="text-muted small">Cocok</span>
+                            <strong class="text-success font-monospace">{{ $this->countMatchedItems }}</strong>
                         </div>
-                        <div class="d-flex justify-content-between mb-2 small">
-                            <span class="text-danger"><i class="bi bi-arrow-down-circle me-1"></i>Selisih Kurang (-):</span>
-                            <span class="fw-bold text-danger">{{ number_format($this->totalSelisihMinus, 0, ',', '.') }}</span>
+                    </div>
+                    <div class="col-6 col-sm-3">
+                        <div class="bg-light rounded-2 px-3 py-2 border d-flex justify-content-between align-items-center">
+                            <span class="text-muted small">Lebih (+)</span>
+                            <strong class="text-primary font-monospace">+{{ number_format($this->totalSelisihPlus, 0, ',', '.') }}</strong>
                         </div>
-                        <hr class="my-2">
-                        <div class="d-flex justify-content-between fw-bold">
-                            <span>Net Selisih:</span>
-                            <span class="{{ $this->totalSelisihNet > 0 ? 'text-primary' : ($this->totalSelisihNet < 0 ? 'text-danger' : 'text-dark') }}">
-                                {{ ($this->totalSelisihNet > 0 ? '+' : '') . number_format($this->totalSelisihNet, 0, ',', '.') }}
-                            </span>
+                    </div>
+                    <div class="col-6 col-sm-3">
+                        <div class="bg-light rounded-2 px-3 py-2 border d-flex justify-content-between align-items-center">
+                            <span class="text-muted small">Kurang (-)</span>
+                            <strong class="text-danger font-monospace">{{ number_format($this->totalSelisihMinus, 0, ',', '.') }}</strong>
                         </div>
                     </div>
                 </div>
             </div>
+        </div>
 
-            <!-- Right: Items Table & Quick Entry -->
-            <div class="col-lg-8">
-                <div class="card border-0 shadow-sm mb-4">
-                    <div class="card-header bg-white py-3 border-0">
-                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                            <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-boxes me-1 text-primary"></i> Rincian Hitung Fisik</h6>
+        <!-- Kartu 2: Rincian Hitung Fisik (Full-Width 100% Lega) -->
+        <div class="card border-0 shadow-sm rounded-3 mb-3">
+            <div class="card-header bg-white py-3 border-bottom">
+                <!-- Baris 1: Judul & Muat Semua -->
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <h6 class="mb-0 fw-bold text-dark">
+                            <i class="bi bi-boxes text-primary me-1"></i>Rincian Hitung Fisik
+                        </h6>
+                        <span class="badge bg-primary-subtle text-primary rounded-pill">{{ count($items) }} Produk</span>
+                    </div>
 
-                            @if($gudang_id)
-                                <div class="d-flex gap-2">
-                                    <button type="button" wire:click="openBulkLoadModal" class="btn btn-outline-primary btn-sm">
-                                        <i class="bi bi-funnel me-1"></i> Muat Filter
-                                    </button>
-                                    <button type="button" wire:click="openCatalogModal" class="btn btn-outline-secondary btn-sm">
-                                        <i class="bi bi-plus-circle me-1"></i> Tambah dari Katalog
-                                    </button>
-                                </div>
+                    @if($gudang_id)
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <button
+                                type="button"
+                                wire:click="loadAllProductsFromWarehouse"
+                                wire:loading.attr="disabled"
+                                class="btn btn-outline-secondary btn-sm py-1"
+                                title="Muat seluruh produk aktif dari katalog ke tabel opname"
+                            >
+                                <i class="bi bi-box-arrow-in-down me-1"></i>Muat Semua ({{ number_format($totalCatalogCount, 0, ',', '.') }})
+                            </button>
+                        </div>
+                    @endif
+                </div>
+
+                <!-- Baris 2: 1 Quick Search Bar + Tombol Muat Cepat & Buka Katalog -->
+                <div class="d-flex gap-2 flex-wrap flex-md-nowrap">
+                    <div class="position-relative flex-grow-1">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-light text-primary border-end-0">
+                                <i class="bi bi-search"></i>
+                            </span>
+                            <input type="text"
+                                   wire:model.live.debounce.250ms="quickSearchQuery"
+                                   class="form-control border-start-0"
+                                   placeholder="{{ $gudang_id ? 'Cari nama atau kode SKU produk untuk tambah cepat ke opname...' : 'Pilih Lokasi Gudang terlebih dahulu...' }}"
+                                   @disabled(!$gudang_id)>
+                            @if(filled($quickSearchQuery))
+                                <button type="button" wire:click="$set('quickSearchQuery', '')" class="btn btn-outline-secondary">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
                             @endif
                         </div>
 
-                        @if($gudang_id)
-                            <!-- Quick Search Bar with Instant Results Dropdown -->
-                            <div class="position-relative mb-2">
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-light text-muted border-end-0">
-                                        <i class="bi bi-search"></i>
-                                    </span>
-                                    <input type="text"
-                                           wire:model.live.debounce.250ms="quickSearchQuery"
-                                           class="form-control border-start-0"
-                                           placeholder="Ketik nama atau kode katalog produk untuk menambah cepat ke opname...">
-                                    @if(filled($quickSearchQuery))
-                                        <button type="button" wire:click="$set('quickSearchQuery', '')" class="btn btn-outline-secondary">
-                                            <i class="bi bi-x"></i>
-                                        </button>
-                                    @endif
-                                </div>
-
-                                @if(filled($quickSearchQuery))
-                                    <div class="position-absolute w-100 bg-white border rounded-3 shadow-lg mt-1 p-1" style="z-index: 1040; max-height: 280px; overflow-y: auto;">
-                                        @forelse($this->quickSearchResults as $p)
-                                            <div wire:click="addQuickProduct({{ $p->id }})"
-                                                 class="d-flex justify-content-between align-items-center p-2 rounded hover-bg-light cursor-pointer border-bottom-last-0"
-                                                 style="cursor: pointer;">
-                                                <div class="d-flex align-items-center gap-2 min-w-0">
-                                                    @if ($p->foto_url)
-                                                        <img src="{{ $p->foto_url }}" alt="{{ $p->nama }}" class="rounded border object-fit-cover flex-shrink-0" style="width: 34px; height: 34px;" loading="lazy">
-                                                    @else
-                                                        <div class="bg-light rounded border d-flex align-items-center justify-content-center text-muted flex-shrink-0" style="width: 34px; height: 34px;">
-                                                            <i class="bi bi-image" style="font-size: 0.85rem;"></i>
-                                                        </div>
-                                                    @endif
-                                                    <div class="min-w-0">
-                                                        <div class="fw-semibold text-dark text-truncate">{{ $p->nama }}</div>
-                                                        <small class="text-muted font-monospace">{{ $p->kode_katalog ?? '-' }} &bull; {{ $p->kategori->nama_kategori ?? '-' }} &bull; Kemasan: {{ $p->kemasan ?? '-' }}</small>
-                                                    </div>
+                        @if(filled($quickSearchQuery))
+                            <div class="position-absolute w-100 bg-white border border-primary rounded-3 shadow-lg mt-1 p-1" style="z-index: 1040; max-height: 290px; overflow-y: auto;">
+                                @forelse($this->quickSearchResults as $p)
+                                    <div wire:click="addQuickProduct({{ $p->id }})"
+                                         class="d-flex justify-content-between align-items-center p-2 rounded-2"
+                                         style="cursor: pointer;"
+                                         onmouseover="this.style.backgroundColor='#f1f5f9'"
+                                         onmouseout="this.style.backgroundColor='transparent'">
+                                        <div class="d-flex align-items-center gap-2 min-w-0">
+                                            @if ($p->foto_url)
+                                                <img src="{{ $p->foto_url }}" alt="{{ $p->nama }}" class="rounded border object-fit-cover flex-shrink-0" style="width: 34px; height: 34px;" loading="lazy">
+                                            @else
+                                                <div class="bg-light rounded border d-flex align-items-center justify-content-center text-muted flex-shrink-0" style="width: 34px; height: 34px;">
+                                                    <i class="bi bi-image" style="font-size: 0.85rem;"></i>
                                                 </div>
-                                                <div class="flex-shrink-0 ms-2">
-                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
-                                                        <i class="bi bi-plus-lg me-1"></i> Tambah
-                                                    </span>
-                                                </div>
+                                            @endif
+                                            <div class="min-w-0">
+                                                <div class="fw-semibold text-dark text-truncate" style="font-size: 0.88rem;">{{ $p->nama }}</div>
+                                                <small class="text-muted font-monospace">{{ $p->kode_katalog ?? '-' }} &bull; {{ $p->kategori->nama_kategori ?? '-' }}@if($p->kemasan) &bull; {{ $p->kemasan }}@endif</small>
                                             </div>
-                                        @empty
-                                            <div class="p-3 text-center text-muted small">
-                                                Tidak ada produk yang cocok dengan "<strong>{{ $quickSearchQuery }}</strong>".
-                                            </div>
-                                        @endforelse
+                                        </div>
+                                        <div class="flex-shrink-0 ms-2">
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                                                <i class="bi bi-plus-lg me-1"></i>Tambah
+                                            </span>
+                                        </div>
                                     </div>
-                                @endif
-                            </div>
-                        @endif
-
-                        <!-- Batch Helpers Toolbar & Filter Tabs -->
-                        @if(count($items) > 0)
-                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-3 border-top mt-2">
-                                <!-- Filter Tabs -->
-                                <div class="btn-group btn-group-sm" role="group">
-                                    <button type="button"
-                                            wire:click="$set('tableFilter', 'all')"
-                                            class="btn {{ $tableFilter === 'all' ? 'btn-primary' : 'btn-outline-secondary' }}">
-                                        Semua ({{ count($items) }})
-                                    </button>
-                                    <button type="button"
-                                            wire:click="$set('tableFilter', 'diff')"
-                                            class="btn {{ $tableFilter === 'diff' ? 'btn-danger' : 'btn-outline-danger' }}">
-                                        Selisih ({{ $this->countDiffItems }})
-                                    </button>
-                                    <button type="button"
-                                            wire:click="$set('tableFilter', 'match')"
-                                            class="btn {{ $tableFilter === 'match' ? 'btn-success' : 'btn-outline-success' }}">
-                                        Cocok ({{ $this->countMatchedItems }})
-                                    </button>
-                                </div>
-
-                                <!-- Batch Actions -->
-                                <div class="d-flex gap-1 flex-wrap">
-                                    <button type="button" wire:click="setAllMatched" class="btn btn-outline-success btn-sm" title="Salin semua angka stok sistem ke stok fisik">
-                                        <i class="bi bi-check2-all me-1"></i> Samakan Fisik
-                                    </button>
-                                    <button type="button" wire:click="clearAllPhysicalStock" class="btn btn-outline-warning btn-sm" title="Nolkan semua input fisik">
-                                        <i class="bi bi-eraser me-1"></i> Nolkan
-                                    </button>
-                                    <button type="button" wire:click="clearAllItems" class="btn btn-outline-secondary btn-sm" onclick="return confirm('Kosongkan semua produk dari daftar opname?') || event.stopImmediatePropagation()">
-                                        <i class="bi bi-trash me-1"></i> Kosongkan
-                                    </button>
-                                </div>
+                                @empty
+                                    <div class="p-3 text-center text-muted small">
+                                        Tidak ada produk yang cocok dengan "<strong>{{ $quickSearchQuery }}</strong>".
+                                    </div>
+                                @endforelse
                             </div>
                         @endif
                     </div>
 
-                    <div class="card-body p-0">
-                        @error('items') <div class="alert alert-danger m-3 py-2 small">{{ $message }}</div> @enderror
+                    <div class="d-flex gap-2 flex-shrink-0">
+                        <button type="button" wire:click="openBulkLoadModal" class="btn btn-outline-primary btn-sm px-3 fw-semibold" @disabled(!$gudang_id)>
+                            <i class="bi bi-funnel-fill me-1"></i>Muat Cepat
+                        </button>
+                        <button type="button" wire:click="openCatalogModal" class="btn btn-primary btn-sm px-3 fw-semibold" @disabled(!$gudang_id)>
+                            <i class="bi bi-grid-3x3-gap-fill me-1"></i>Buka Katalog
+                        </button>
+                    </div>
+                </div>
 
-                        <div class="table-responsive">
-                            <table class="table table-hover table-mobile-cards align-middle mb-0">
-                                <thead class="table-light text-secondary small text-uppercase">
-                                    <tr>
-                                        <th class="ps-3 py-3" style="width: 35%;">Produk & Kemasan</th>
-                                        <th class="py-3 text-center" style="width: 15%;">Stok Sistem</th>
-                                        <th class="py-3 text-center" style="width: 25%;">Stok Fisik & Hitung</th>
-                                        <th class="py-3 text-center" style="width: 15%;">Selisih</th>
-                                        <th class="pe-3 py-3 text-end" style="width: 10%;">Aksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="border-top-0">
-                                    @forelse($this->filteredItems as $entry)
-                                        @php
-                                            $index = $entry['index'];
-                                            $item = $entry['item'];
-                                            $selisih = (float)($item['stok_fisik'] ?? 0) - (float)$item['stok_sistem'];
-                                        @endphp
-                                        <tr wire:key="so-item-{{ $item['produk_id'] }}">
-                                            <td class="ps-3">
-                                                <div class="d-flex align-items-center gap-2">
-                                                    <div class="position-relative d-inline-block flex-shrink-0" x-data="{ showPreview: false }">
-                                                        @if (!empty($item['foto_url']))
-                                                            <img src="{{ $item['foto_url'] }}" alt="{{ $item['nama_produk'] }}"
-                                                                 class="rounded border object-fit-cover"
-                                                                 style="width: 38px; height: 38px; cursor: zoom-in;"
-                                                                 loading="lazy"
-                                                                 @mouseenter="showPreview = true"
-                                                                 @mouseleave="showPreview = false"
-                                                                 @click.stop="$dispatch('open-image-lightbox', { url: {{ \Illuminate\Support\Js::from($item['foto_url']) }}, nama: {{ \Illuminate\Support\Js::from($item['nama_produk']) }}, kode: {{ \Illuminate\Support\Js::from($item['kode_produk'] ?? '-') }}, kategori: {{ \Illuminate\Support\Js::from($item['kategori'] ?? '-') }}, satuan: {{ \Illuminate\Support\Js::from($item['satuan'] ?? '') }} })"
-                                                                 title="Klik untuk perbesar foto">
-                                                            <div x-show="showPreview"
-                                                                 class="position-absolute shadow-lg rounded-3 border bg-white p-1 text-center"
-                                                                 style="bottom: 100%; left: 0; z-index: 1085; min-width: 180px; max-width: 240px; pointer-events: none; margin-bottom: 6px;"
-                                                                 x-cloak>
-                                                                <img src="{{ $item['foto_url'] }}" alt="{{ $item['nama_produk'] }}" class="img-fluid rounded" style="max-height: 180px; object-fit: contain;">
-                                                                <div class="small fw-bold text-dark text-truncate mt-1 px-1" style="font-size: 0.72rem;">{{ $item['nama_produk'] }}</div>
-                                                            </div>
-                                                        @else
-                                                            <div class="bg-light rounded border d-flex align-items-center justify-content-center text-muted" style="width: 38px; height: 38px;" title="Belum ada foto">
-                                                                <i class="bi bi-image" style="font-size: 1rem;"></i>
-                                                            </div>
-                                                        @endif
-                                                    </div>
-                                                    <div class="min-w-0">
-                                                        <div class="fw-semibold text-dark">{{ $item['nama_produk'] }}</div>
-                                                        <div class="small text-muted font-monospace">
-                                                            {{ $item['kode_produk'] }} &bull; Satuan: {{ $item['satuan'] }}
-                                                        </div>
-                                                    </div>
+                <!-- Baris 3: Filter Tabs + Cari Dalam Tabel + Dropdown Aksi Massal -->
+                @if(count($items) > 0)
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-3 border-top mt-3">
+                        <div class="d-flex align-items-center gap-2 flex-wrap flex-grow-1">
+                            <!-- Filter Tabs -->
+                            <div class="btn-group btn-group-sm flex-shrink-0" role="group">
+                                <button type="button"
+                                        wire:click="$set('tableFilter', 'all')"
+                                        class="btn {{ $tableFilter === 'all' ? 'btn-primary' : 'btn-outline-secondary' }}">
+                                    Semua ({{ count($items) }})
+                                </button>
+                                <button type="button"
+                                        wire:click="$set('tableFilter', 'diff')"
+                                        class="btn {{ $tableFilter === 'diff' ? 'btn-danger' : 'btn-outline-danger' }}">
+                                    Selisih ({{ $this->countDiffItems }})
+                                </button>
+                                <button type="button"
+                                        wire:click="$set('tableFilter', 'match')"
+                                        class="btn {{ $tableFilter === 'match' ? 'btn-success' : 'btn-outline-success' }}">
+                                    Cocok ({{ $this->countMatchedItems }})
+                                </button>
+                            </div>
+
+                            <!-- Cari di Dalam Tabel Opname -->
+                            <div class="input-group input-group-sm flex-grow-1" style="max-width: 300px;">
+                                <span class="input-group-text bg-light text-muted border-end-0"><i class="bi bi-funnel"></i></span>
+                                <input type="text"
+                                       wire:model.live.debounce.200ms="tableSearch"
+                                       class="form-control border-start-0"
+                                       placeholder="Filter barang di daftar ini...">
+                                @if(filled($tableSearch))
+                                    <button type="button" wire:click="$set('tableSearch', '')" class="btn btn-outline-secondary" title="Bersihkan filter">
+                                        <i class="bi bi-x"></i>
+                                    </button>
+                                @endif
+                            </div>
+                        </div>
+
+                        <!-- Safe Dropdown Aksi Massal -->
+                        <div class="dropdown flex-shrink-0">
+                            <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                                <i class="bi bi-lightning-charge me-1"></i>Aksi Massal
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
+                                <li>
+                                    <button type="button" wire:click="setAllMatched" class="dropdown-item small">
+                                        <i class="bi bi-check2-all text-success me-2"></i>Samakan Semua Fisik = Sistem
+                                    </button>
+                                </li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li>
+                                    <button type="button" wire:click="clearAllPhysicalStock" class="dropdown-item small text-warning-emphasis">
+                                        <i class="bi bi-eraser text-warning me-2"></i>Nolkan Semua Stok Fisik
+                                    </button>
+                                </li>
+                                <li>
+                                    <button type="button" wire:click="clearAllItems" class="dropdown-item small text-danger" onclick="return confirm('Kosongkan semua produk dari daftar opname?') || event.stopImmediatePropagation()">
+                                        <i class="bi bi-trash me-2"></i>Kosongkan Daftar Opname
+                                    </button>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                @endif
+            </div>
+
+            <div class="card-body p-0">
+                @error('items') <div class="alert alert-danger m-3 py-2 small">{{ $message }}</div> @enderror
+
+                <div class="table-responsive">
+                    <table class="table table-hover table-mobile-cards align-middle mb-0">
+                        <thead class="table-light text-secondary small text-uppercase">
+                            <tr>
+                                <th class="ps-3 py-3 text-center" style="width: 44px;">#</th>
+                                <th class="py-3" style="min-width: 260px;">Produk &amp; Kemasan</th>
+                                <th class="py-3 text-center" style="width: 135px;">Stok Sistem</th>
+                                <th class="py-3 text-center" style="min-width: 220px;">Stok Fisik</th>
+                                <th class="py-3 text-center" style="width: 120px;">Selisih</th>
+                                <th class="py-3" style="min-width: 185px;">Catatan Item</th>
+                                <th class="pe-3 py-3 text-center" style="width: 60px;">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="border-top-0">
+                            @forelse($this->filteredItems as $entryNo => $entry)
+                                @php
+                                    $index = $entry['index'];
+                                    $item = $entry['item'];
+                                    $selisih = (float) ($item['stok_fisik'] ?? 0) - (float) $item['stok_sistem'];
+                                @endphp
+                                <tr wire:key="so-item-{{ $item['produk_id'] }}" class="{{ $selisih != 0 ? 'table-warning bg-opacity-10' : '' }}">
+                                    <td class="ps-3 text-center text-muted fw-semibold d-none d-md-table-cell">{{ $entryNo + 1 }}</td>
+
+                                    <!-- Produk & Kemasan -->
+                                    <td data-label="Produk & Kemasan">
+                                        <div class="d-flex align-items-center gap-2">
+                                            @if (!empty($item['foto_url']))
+                                                <img src="{{ $item['foto_url'] }}" alt="{{ $item['nama_produk'] }}"
+                                                     class="rounded-2 border object-fit-cover flex-shrink-0"
+                                                     style="width: 40px; height: 40px; cursor: zoom-in;"
+                                                     loading="lazy"
+                                                     @click.stop="$dispatch('open-image-lightbox', { url: {{ \Illuminate\Support\Js::from($item['foto_url']) }}, nama: {{ \Illuminate\Support\Js::from($item['nama_produk']) }}, kode: {{ \Illuminate\Support\Js::from($item['kode_produk'] ?? '-') }}, kategori: {{ \Illuminate\Support\Js::from($item['kategori'] ?? '-') }}, satuan: {{ \Illuminate\Support\Js::from($item['satuan'] ?? '') }} })"
+                                                     title="Klik untuk perbesar foto">
+                                            @else
+                                                <div class="bg-light rounded-2 border d-flex align-items-center justify-content-center text-muted flex-shrink-0" style="width: 40px; height: 40px;">
+                                                    <i class="bi bi-image"></i>
+                                                </div>
+                                            @endif
+                                            <div class="min-w-0">
+                                                <div class="fw-bold text-dark lh-sm">{{ $item['nama_produk'] }}</div>
+                                                <div class="small text-muted mt-1" style="font-size: 0.74rem;">
+                                                    <span class="font-monospace text-dark">{{ $item['kode_produk'] }}</span>
+                                                    &bull; <span class="text-primary fw-medium">{{ $item['satuan'] }}</span>
                                                 </div>
                                                 @if(!empty($item['kemasan']) || !empty($item['isi_per_kemasan']))
                                                     @php
@@ -525,15 +567,15 @@
                                                             $firstWordSat === $firstWordKem
                                                             || (str_contains(strtolower($item['satuan'] ?? ''), 'dus') && str_contains(strtolower($item['kemasan'] ?? ''), 'dus'))
                                                         ));
-                                                        $isiVal = (float)($item['isi_per_kemasan'] ?? 0);
-                                                        $pjgVal = (float)($item['panjang_meter'] ?? 0);
+                                                        $isiVal = (float) ($item['isi_per_kemasan'] ?? 0);
+                                                        $pjgVal = (float) ($item['panjang_meter'] ?? 0);
                                                     @endphp
-                                                    <div class="badge bg-light text-primary border border-primary-subtle mt-1" style="font-size: 0.72rem;">
+                                                    <div class="badge bg-light text-primary border border-primary-subtle mt-1" style="font-size: 0.69rem;">
                                                         <i class="bi bi-box-seam me-1"></i>{{ $item['kemasan'] ?? 'Kemasan' }}
                                                         @if($isPvcBadge)
-                                                            ({{ $isiVal }} Lembar @ {{ $pjgVal }}m = {{ $isiVal * $pjgVal }}m/{{ strtolower($item['kemasan'] ?? 'dus') }})
+                                                            ({{ $isiVal }} Lbr @ {{ $pjgVal }}m = {{ $isiVal * $pjgVal }}m)
                                                         @elseif($isSameUnitKem)
-                                                            (isi {{ number_format($isiVal, 0, ',', '.') }} pcs/{{ strtolower($item['kemasan'] ?? 'dus') }})
+                                                            (isi {{ number_format($isiVal, 0, ',', '.') }} pcs)
                                                         @elseif(!empty($item['isi_per_kemasan']))
                                                             (isi {{ number_format($isiVal, 0, ',', '.') }} {{ $item['satuan'] }})
                                                         @endif
@@ -542,98 +584,134 @@
                                                         @endif
                                                     </div>
                                                 @endif
-                                                <input type="text"
-                                                       wire:model="items.{{ $index }}.catatan"
-                                                       class="form-control form-control-sm mt-1 py-0 fs-7"
-                                                       placeholder="Catatan item (opsional)">
-                                            </td>
-                                            <td class="text-center" data-label="Stok Sistem">
-                                                <span class="badge bg-light text-dark border fs-7 px-2 py-1">
-                                                    {{ number_format((float) $item['stok_sistem'], 0, ',', '.') }} {{ $item['satuan'] }}
-                                                </span>
-                                            </td>
-                                            <td class="text-center" data-label="Stok Fisik & Hitung">
-                                                <div class="input-group input-group-sm">
-                                                    <input type="number"
-                                                           min="0"
-                                                           step="0.01"
-                                                           wire:model.live.debounce.300ms="items.{{ $index }}.stok_fisik"
-                                                           class="form-control form-control-sm text-center fw-bold @error('items.'.$index.'.stok_fisik') is-invalid @enderror">
-                                                    <button type="button"
-                                                            wire:click="openPackagingCalculator({{ $index }})"
-                                                            class="btn btn-outline-primary"
-                                                            title="Kalkulator Kemasan (Dus/Ikat/Lembar)">
-                                                        <i class="bi bi-calculator"></i>
-                                                    </button>
-                                                    <button type="button"
-                                                            wire:click="$set('items.{{ $index }}.stok_fisik', {{ (float) $item['stok_sistem'] }})"
-                                                            class="btn btn-outline-secondary"
-                                                            title="Samakan dengan stok sistem">
-                                                        =
-                                                    </button>
-                                                </div>
-                                                @error('items.'.$index.'.stok_fisik') <div class="invalid-feedback small">{{ $message }}</div> @enderror
-                                            </td>
-                                            <td class="text-center" data-label="Selisih">
-                                                @if($selisih > 0)
-                                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
-                                                        +{{ number_format($selisih, 0, ',', '.') }}
-                                                    </span>
-                                                @elseif($selisih < 0)
-                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
-                                                        {{ number_format($selisih, 0, ',', '.') }}
-                                                    </span>
-                                                @else
-                                                    <span class="badge bg-light text-muted border px-2 py-1">
-                                                        0 (Cocok)
-                                                    </span>
-                                                @endif
-                                            </td>
-                                            <td class="pe-3 text-end">
-                                                <button type="button"
-                                                        wire:click="removeProduct({{ $index }})"
-                                                        class="btn btn-outline-danger btn-sm py-1 px-2"
-                                                        title="Hapus dari daftar">
-                                                    <i class="bi bi-trash"></i> <span class="d-md-none ms-1">Hapus Item</span>
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    @empty
-                                        <tr>
-                                            <td colspan="5" class="text-center py-5 text-muted">
-                                                <i class="bi bi-inbox display-6 d-block mb-2 text-secondary"></i>
-                                                @if(!$gudang_id)
-                                                    Pilih Gudang terlebih dahulu untuk mulai memasukkan item produk.
-                                                @elseif(count($items) === 0)
-                                                    Belum ada produk yang ditambahkan. Gunakan <strong>Muat Cepat (Filter)</strong> atau <strong>Pilih dari Katalog</strong>.
-                                                @else
-                                                    Tidak ada produk dalam tab filter ini.
-                                                @endif
-                                            </td>
-                                        </tr>
-                                    @endforelse
-                                </tbody>
-                            </table>
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    <!-- Stok Sistem -->
+                                    <td class="text-center" data-label="Stok Sistem">
+                                        <span class="badge bg-light text-dark border font-monospace px-2 py-1">
+                                            {{ number_format((float) $item['stok_sistem'], 0, ',', '.') }} {{ $item['satuan'] }}
+                                        </span>
+                                    </td>
+
+                                    <!-- Stok Fisik -->
+                                    <td class="text-center" data-label="Stok Fisik">
+                                        <div class="input-group input-group-sm">
+                                            <input type="number"
+                                                   min="0"
+                                                   step="0.01"
+                                                   wire:model.live.debounce.300ms="items.{{ $index }}.stok_fisik"
+                                                   class="form-control text-center fw-bold @error('items.'.$index.'.stok_fisik') is-invalid @enderror">
+                                            <button type="button"
+                                                    wire:click="openPackagingCalculator({{ $index }})"
+                                                    class="btn btn-outline-primary"
+                                                    title="Kalkulator Kemasan (Dus / Roll / Lembar)">
+                                                <i class="bi bi-calculator"></i>
+                                            </button>
+                                            <button type="button"
+                                                    wire:click="$set('items.{{ $index }}.stok_fisik', {{ (float) $item['stok_sistem'] }})"
+                                                    class="btn btn-outline-secondary"
+                                                    title="Samakan dengan stok sistem">
+                                                =
+                                            </button>
+                                        </div>
+                                        @error('items.'.$index.'.stok_fisik') <div class="invalid-feedback d-block small">{{ $message }}</div> @enderror
+                                    </td>
+
+                                    <!-- Selisih -->
+                                    <td class="text-center" data-label="Selisih">
+                                        @if($selisih > 0)
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 font-monospace">
+                                                +{{ number_format($selisih, 0, ',', '.') }}
+                                            </span>
+                                        @elseif($selisih < 0)
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 font-monospace">
+                                                {{ number_format($selisih, 0, ',', '.') }}
+                                            </span>
+                                        @else
+                                            <span class="badge bg-light text-muted border px-2 py-1">
+                                                0 (Cocok)
+                                            </span>
+                                        @endif
+                                    </td>
+
+                                    <!-- Catatan Item (Kolom Tersendiri) -->
+                                    <td data-label="Catatan Item">
+                                        <input type="text"
+                                               wire:model="items.{{ $index }}.catatan"
+                                               class="form-control form-control-sm"
+                                               placeholder="Catatan (opsional)...">
+                                    </td>
+
+                                    <!-- Aksi -->
+                                    <td class="pe-3 text-center">
+                                        <button type="button"
+                                                wire:click="removeProduct({{ $index }})"
+                                                class="btn btn-outline-danger btn-sm py-1 px-2"
+                                                title="Hapus dari daftar">
+                                            <i class="bi bi-trash"></i> <span class="d-md-none ms-1">Hapus</span>
+                                        </button>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="7" class="text-center py-5 text-muted">
+                                        <i class="bi bi-clipboard-check display-6 d-block mb-2 text-secondary opacity-50"></i>
+                                        @if(!$gudang_id)
+                                            <div class="fw-semibold text-dark">Pilih Lokasi Gudang terlebih dahulu</div>
+                                            <small class="d-block mt-1">Tentukan gudang audit di atas untuk mulai memasukkan produk.</small>
+                                        @elseif(count($items) === 0)
+                                            <div class="fw-semibold text-dark">Belum ada produk yang ditambahkan</div>
+                                            <small class="d-block mt-1">Gunakan pencarian cepat di atas, klik <strong>Muat Cepat</strong>, atau pilih dari <strong>Buka Katalog</strong>.</small>
+                                        @else
+                                            <div class="fw-semibold text-dark">Tidak ada produk yang cocok dengan filter</div>
+                                            <small class="d-block mt-1">Coba ubah tab status atau bersihkan kata kunci pencarian tabel.</small>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Bottom Submit & Summary Bar -->
+            <div id="so-submit-section" class="card-footer bg-light p-3 border-top">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+                    <div class="d-flex align-items-center gap-3 gap-md-4 flex-wrap">
+                        <div>
+                            <span class="text-muted small d-block">Total Diaudit</span>
+                            <strong class="text-dark">{{ count($items) }} Produk</strong>
+                        </div>
+                        <div class="vr d-none d-sm-block"></div>
+                        <div>
+                            <span class="text-muted small d-block">Item Berselisih</span>
+                            <strong class="{{ $this->countDiffItems > 0 ? 'text-danger' : 'text-success' }}">{{ $this->countDiffItems }} Produk</strong>
+                        </div>
+                        <div class="vr d-none d-sm-block"></div>
+                        <div>
+                            <span class="text-muted small d-block">Net Selisih</span>
+                            <strong class="font-monospace {{ $this->totalSelisihNet > 0 ? 'text-primary' : ($this->totalSelisihNet < 0 ? 'text-danger' : 'text-dark') }}">
+                                {{ ($this->totalSelisihNet > 0 ? '+' : '') . number_format($this->totalSelisihNet, 0, ',', '.') }}
+                            </strong>
                         </div>
                     </div>
-                </div>
 
-                <!-- Action Buttons Toolbar -->
-                <div class="d-flex justify-content-between align-items-center mb-5 flex-wrap gap-2">
-                    <a href="{{ route('inventory.stock-opname.index') }}" class="btn btn-outline-secondary flex-fill flex-sm-grow-0">
-                        <i class="bi bi-arrow-left me-1"></i> Batal
-                    </a>
-                    <div class="d-flex gap-2 flex-wrap flex-fill flex-sm-grow-0 justify-content-end">
+                    <div class="d-flex gap-2 flex-wrap ms-auto">
+                        <a href="{{ route('inventory.stock-opname.index') }}" class="btn btn-outline-secondary btn-sm px-3">
+                            Batal
+                        </a>
                         <button type="button"
                                 wire:click="saveDraft"
-                                class="btn btn-outline-primary flex-fill flex-sm-grow-0"
+                                class="btn btn-outline-primary btn-sm px-3 fw-semibold"
                                 wire:loading.attr="disabled"
                                 @if(empty($items)) disabled @endif>
                             <i class="bi bi-save me-1"></i> Simpan Draft
                         </button>
                         <button type="button"
                                 wire:click="promptConfirmation"
-                                class="btn btn-success flex-fill flex-sm-grow-0"
+                                class="btn btn-success btn-sm px-4 py-2 fw-semibold shadow-sm"
                                 wire:loading.attr="disabled"
                                 @if(empty($items)) disabled @endif>
                             <i class="bi bi-check2-circle me-1"></i> Selesaikan Stok Opname
@@ -642,6 +720,84 @@
                 </div>
             </div>
         </div>
+
+        <!-- Floating Stock Opname Summary Dock (Auto-hides when scrolled into Bottom Submit Bar) -->
+        @if (count($items) > 0)
+            <div
+                x-data="{
+                    atBottom: false,
+                    init() {
+                        try {
+                            const target = document.getElementById('so-submit-section');
+                            if (!target || !('IntersectionObserver' in window)) return;
+                            const obs = new IntersectionObserver((entries) => {
+                                this.atBottom = entries[0].isIntersecting;
+                            }, { threshold: 0.15 });
+                            obs.observe(target);
+                        } catch (e) {}
+                    }
+                }"
+                x-show="!atBottom"
+                x-transition.opacity.duration.150ms
+                class="position-sticky mt-3"
+                style="bottom: 10px; z-index: 980;"
+            >
+                <div
+                    class="rounded-3 shadow-lg px-3 py-2 text-white border border-secondary border-opacity-25 d-flex align-items-center justify-content-between gap-3 flex-wrap flex-sm-nowrap"
+                    style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);"
+                >
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                        <div class="rounded-2 bg-primary text-white d-none d-sm-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
+                            <i class="bi bi-clipboard-check-fill"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <span class="fw-bold small text-nowrap">{{ count($items) }} Produk</span>
+                                @if ($this->countDiffItems > 0)
+                                    <span class="badge bg-warning text-dark" style="font-size: 0.68rem;">
+                                        {{ $this->countDiffItems }} Selisih (Net: {{ ($this->totalSelisihNet > 0 ? '+' : '') . number_format($this->totalSelisihNet, 0, ',', '.') }})
+                                    </span>
+                                @else
+                                    <span class="badge bg-success text-white" style="font-size: 0.68rem;">Semua Cocok</span>
+                                @endif
+                            </div>
+                            <div class="text-white-50 text-truncate d-none d-md-block" style="max-width: 240px; font-size: 0.74rem;">
+                                {{ $dockGudang?->nama_gudang ?? 'Belum pilih gudang' }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2 ms-auto flex-shrink-0">
+                        <button
+                            type="button"
+                            wire:click="openCatalogModal"
+                            class="btn btn-outline-light btn-sm fw-semibold px-3 text-nowrap d-none d-md-inline-flex align-items-center"
+                            style="height: 38px; font-size: 0.84rem;"
+                        >
+                            <i class="bi bi-grid-3x3-gap-fill me-2"></i>Katalog
+                        </button>
+                        <button
+                            type="button"
+                            wire:click="saveDraft"
+                            wire:loading.attr="disabled"
+                            class="btn btn-outline-info btn-sm fw-semibold px-3 text-nowrap d-none d-sm-inline-flex align-items-center"
+                            style="height: 38px; font-size: 0.84rem;"
+                        >
+                            <i class="bi bi-save me-1"></i>Draft
+                        </button>
+                        <button
+                            type="button"
+                            wire:click="promptConfirmation"
+                            wire:loading.attr="disabled"
+                            class="btn btn-success btn-sm fw-bold px-3 shadow-sm text-nowrap d-inline-flex align-items-center"
+                            style="height: 38px; font-size: 0.86rem;"
+                        >
+                            <i class="bi bi-check2-circle me-2"></i>Selesaikan Opname
+                        </button>
+                    </div>
+                </div>
+            </div>
+        @endif
     </div>
 
     <!-- Poin 1: Modal Kalkulator Kemasan Cerdas (Smart Packaging Helper) -->
@@ -1111,17 +1267,17 @@
             <div class="modal-dialog modal-xl modal-dialog-centered modal-fullscreen-sm-down modal-dialog-scrollable">
                 <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
                     <div class="modal-header bg-primary text-white py-2 py-sm-3 px-3 px-sm-4 border-0 flex-shrink-0">
-                        <div class="d-flex align-items-center gap-2 min-w-0">
+                        <div class="d-flex align-items-center gap-2 min-w-0 pe-2">
                             <i class="bi bi-grid-3x3-gap-fill fs-5 flex-shrink-0"></i>
                             <div class="min-w-0">
-                                <h5 class="modal-title fw-bold mb-0 text-truncate">Pilih Produk dari Katalog</h5>
+                                <div class="d-flex align-items-center gap-2">
+                                    <h5 class="modal-title fw-bold mb-0 text-truncate">Pilih Produk dari Katalog</h5>
+                                    <span wire:loading wire:target="catalogSearch, catalogKategoriId, catalogMerekId, setCatalogMerek, selectAllFoundCatalogProducts, addSelectedCatalogProducts" class="spinner-border spinner-border-sm text-white flex-shrink-0" role="status" aria-hidden="true"></span>
+                                </div>
                                 <small class="text-white-50 d-none d-sm-inline">Centang produk yang ingin dimasukkan ke dalam daftar pemeriksaan fisik gudang.</small>
                             </div>
                         </div>
-                        <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                            <div wire:loading wire:target="catalogSearch, catalogKategoriId, catalogMerekId, setCatalogMerek, selectAllFoundCatalogProducts, addSelectedCatalogProducts" class="spinner-border spinner-border-sm text-white" role="status" aria-hidden="true"></div>
-                            <button type="button" wire:click="closeCatalogModal" class="btn-close btn-close-white flex-shrink-0" aria-label="Close"></button>
-                        </div>
+                        <button type="button" wire:click="closeCatalogModal" class="btn-close btn-close-white flex-shrink-0" aria-label="Tutup"></button>
                     </div>
 
                     <div class="p-2 p-sm-3 bg-light border-bottom flex-shrink-0" x-data="{ showFilters: false }">

@@ -105,6 +105,15 @@ class TransferCreate extends Component
         }
     }
 
+    public function swapWarehouses(): void
+    {
+        if (! $this->gudang_asal_id && ! $this->gudang_tujuan_id) {
+            return;
+        }
+
+        [$this->gudang_asal_id, $this->gudang_tujuan_id] = [$this->gudang_tujuan_id, $this->gudang_asal_id];
+    }
+
     public function getAvailableStock(int|string|null $produkId): float
     {
         $pId = (int) $produkId;
@@ -704,42 +713,13 @@ class TransferCreate extends Component
         Gate::authorize('create', TransferGudang::class);
 
         $gudangAsalId = $this->gudang_asal_id;
-        if ($this->isCatalogModalOpen) {
-            $selectedItemIds = array_values(array_unique(array_filter(array_map(
-                fn ($item) => (int) ($item['produk_id'] ?? 0),
-                $this->items
-            ))));
-            $allProduks = empty($selectedItemIds)
-                ? collect()
-                : Produk::with(['kategori', 'merek'])->whereIn('id', $selectedItemIds)->get();
-            $select2Products = [];
-        } else {
-            $produkQuery = Produk::with(['kategori', 'merek', 'stok' => function ($q) use ($gudangAsalId) {
-                if ($gudangAsalId) {
-                    $q->where('gudang_id', $gudangAsalId);
-                }
-            }])->orderBy('nama');
-
-            if ($this->onlyAvailableStock && $gudangAsalId) {
-                $produkQuery->whereHas('stok', function ($q) use ($gudangAsalId) {
-                    $q->where('gudang_id', $gudangAsalId)->where('jumlah', '>', 0);
-                });
-            }
-
-            $allProduks = $produkQuery->get();
-            $select2Products = $allProduks->map(function ($p) use ($gudangAsalId) {
-                return [
-                    'id' => $p->id,
-                    'nama' => $p->nama,
-                    'kode' => $p->kode_katalog ?? '-',
-                    'kategori' => $p->kategori?->nama_kategori ?? '-',
-                    'merek' => $p->merek?->nama_merek ?? '-',
-                    'satuan' => $p->satuan?->label() ?? 'Unit',
-                    'stok' => $gudangAsalId ? (float) ($p->stok->first()?->jumlah ?? 0) : 0.0,
-                    'foto_url' => $p->foto_url,
-                ];
-            })->toArray();
-        }
+        $selectedItemIds = array_values(array_unique(array_filter(array_map(
+            fn ($item) => (int) ($item['produk_id'] ?? 0),
+            $this->items
+        ))));
+        $allProduks = empty($selectedItemIds)
+            ? collect()
+            : Produk::with(['kategori', 'merek'])->whereIn('id', $selectedItemIds)->get();
 
         $catalogProducts = [];
         $catalogTotalCount = 0;
@@ -794,7 +774,6 @@ class TransferCreate extends Component
         return view('livewire.inventory.transfer-create', [
             'gudangs' => Gudang::orderBy('nama_gudang')->get(),
             'produks' => $allProduks,
-            'select2Products' => $select2Products,
             'rootKategoris' => $this->isCatalogModalOpen
                 ? Kategori::root()->with('children')->orderBy('nama_kategori')->get()
                 : collect(),
