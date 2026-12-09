@@ -1250,7 +1250,9 @@
                                     printingMode: null,
                                     rawBtNotice: '',
                                     async printRawBt(mode, url, fallbackPreviewUrl) {
-                                        const isAndroid = /Android/i.test(navigator.userAgent || '');
+                                        const isAndroid = typeof window.isAndroidDevice === 'function'
+                                            ? window.isAndroidDevice()
+                                            : /Android/i.test(navigator.userAgent || '');
                                         if (!isAndroid) {
                                             this.rawBtNotice = 'Cetak langsung RawBT khusus Tablet/HP Android. Membuka tampilan cetak browser...';
                                             window.open(fallbackPreviewUrl, '_blank');
@@ -1266,7 +1268,11 @@
                                             });
                                             if (!res.ok) throw new Error('Gagal menyiapkan perintah ESC/POS');
                                             const data = await res.json();
-                                            window.location.href = data.intent_url;
+                                            if (typeof window.triggerRawBtPrint === 'function') {
+                                                window.triggerRawBtPrint(data);
+                                            } else {
+                                                window.location.href = data.intent_url || data.direct_url;
+                                            }
                                         } catch (e) {
                                             this.rawBtNotice = 'Gagal mengirim ke RawBT. Gunakan tombol Preview Struk di bawah.';
                                         } finally {

@@ -383,9 +383,47 @@
             applyWidthUI(mode);
         }
 
+        function isAndroidDevice() {
+            const ua = navigator.userAgent || '';
+            if (/Android/i.test(ua)) {
+                return true;
+            }
+            if (navigator.userAgentData && /Android/i.test(navigator.userAgentData.platform || '')) {
+                return true;
+            }
+            if (/Linux/i.test(ua) && !/Windows|Macintosh|iPhone|iPad/i.test(ua) && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window)) {
+                return true;
+            }
+            return false;
+        }
+
+        function triggerRawBtPrint(payload) {
+            if (!payload) {
+                return;
+            }
+            const isStandalone =
+                (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+                window.navigator.standalone === true;
+
+            const targetUrl = isStandalone && payload.direct_url
+                ? payload.direct_url
+                : (payload.intent_url || payload.direct_url);
+
+            if (!targetUrl) {
+                return;
+            }
+
+            const link = document.createElement('a');
+            link.href = targetUrl;
+            link.style.display = 'none';
+            document.body.appendChild(link);
+            link.click();
+            setTimeout(() => link.remove(), 500);
+        }
+
         async function printDirectRawBt() {
             const notice = document.getElementById('rawbtNotice');
-            const isAndroid = /Android/i.test(navigator.userAgent || '');
+            const isAndroid = isAndroidDevice();
 
             if (!isAndroid) {
                 notice.style.display = 'block';
@@ -410,7 +448,7 @@
                 payload = await res.json();
             }
 
-            window.location.href = payload.intent_url;
+            triggerRawBtPrint(payload);
         }
 
         document.addEventListener('DOMContentLoaded', () => applyWidthUI(activeThermalWidth));

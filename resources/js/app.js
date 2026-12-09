@@ -11,6 +11,51 @@ window.isTouchDevice = function () {
 };
 
 /**
+ * Reliable Android detection that STILL returns true when Android Chrome
+ * (e.g. Samsung Galaxy Tab A9) has "Desktop Site" enabled or runs as a PWA.
+ */
+window.isAndroidDevice = function () {
+    const ua = navigator.userAgent || '';
+    if (/Android/i.test(ua)) {
+        return true;
+    }
+    if (navigator.userAgentData && /Android/i.test(navigator.userAgentData.platform || '')) {
+        return true;
+    }
+    if (/Linux/i.test(ua) && !/Windows|Macintosh|iPhone|iPad/i.test(ua) && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window)) {
+        return true;
+    }
+    return false;
+};
+
+/**
+ * Trigger RawBT print reliably across Chrome Tab, Desktop Site mode, and Standalone PWA.
+ */
+window.triggerRawBtPrint = function (payload) {
+    if (!payload) {
+        return;
+    }
+    const isStandalone =
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        window.navigator.standalone === true;
+
+    const targetUrl = isStandalone && payload.direct_url
+        ? payload.direct_url
+        : (payload.intent_url || payload.direct_url);
+
+    if (!targetUrl) {
+        return;
+    }
+
+    const link = document.createElement('a');
+    link.href = targetUrl;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    setTimeout(() => link.remove(), 500);
+};
+
+/**
  * Lightweight, zero-glitch Indonesian Rupiah money input for Livewire 3 + Alpine.js.
  * - Formats whole Rupiah with dot thousands separator (e.g. 3500 -> 3.500) at 0ms.
  * - Syncs client-side Livewire state synchronously (live=false) on every keystroke so

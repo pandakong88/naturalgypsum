@@ -241,7 +241,9 @@
                             this.statusMsg = 'Ukuran kertas perangkat ini disimpan ke ' + this.width + '.';
                         },
                         async testPrint() {
-                            const isAndroid = /Android/i.test(navigator.userAgent || '');
+                            const isAndroid = typeof window.isAndroidDevice === 'function'
+                                ? window.isAndroidDevice()
+                                : /Android/i.test(navigator.userAgent || '');
                             if (!isAndroid) {
                                 this.statusType = 'warning';
                                 this.statusMsg = 'Tes cetak langsung RawBT hanya berjalan di Tablet/HP Android (misal Samsung Tab A9 5G). Buka halaman ini dari Chrome tablet untuk tes koneksi printer USB/Bluetooth.';
@@ -259,7 +261,11 @@
                                 const data = await res.json();
                                 this.statusType = 'success';
                                 this.statusMsg = 'Perintah tes cetak (' + data.width_mm + 'mm / ' + data.columns + ' kolom) dikirim ke RawBT!';
-                                window.location.href = data.intent_url;
+                                if (typeof window.triggerRawBtPrint === 'function') {
+                                    window.triggerRawBtPrint(data);
+                                } else {
+                                    window.location.href = data.intent_url || data.direct_url;
+                                }
                             } catch (e) {
                                 this.statusType = 'danger';
                                 this.statusMsg = 'Gagal menyiapkan data tes cetak. Pastikan koneksi aktif dan coba lagi.';

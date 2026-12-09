@@ -70,7 +70,10 @@
                         busy: false,
                         async printRawBt(url, fallbackUrl) {
                             this.open = false;
-                            if (!/Android/i.test(navigator.userAgent || '')) {
+                            const isAndroid = typeof window.isAndroidDevice === 'function'
+                                ? window.isAndroidDevice()
+                                : /Android/i.test(navigator.userAgent || '');
+                            if (!isAndroid) {
                                 window.open(fallbackUrl, '_blank');
                                 return;
                             }
@@ -83,7 +86,11 @@
                                 });
                                 if (!res.ok) throw new Error('HTTP ' + res.status);
                                 const data = await res.json();
-                                window.location.href = data.intent_url;
+                                if (typeof window.triggerRawBtPrint === 'function') {
+                                    window.triggerRawBtPrint(data);
+                                } else {
+                                    window.location.href = data.intent_url || data.direct_url;
+                                }
                             } catch (e) {
                                 window.open(fallbackUrl, '_blank');
                             } finally {
