@@ -501,15 +501,15 @@
                                         <tr>
                                             <td class="ps-3 text-muted">{{ $idx + 1 }}</td>
                                             <td>
-                                                <div class="fw-semibold text-dark">{{ $d->produk->nama ?? '-' }}</div>
-                                                <small class="text-muted font-monospace">{{ $d->produk->kode_katalog ?? '-' }}</small>
+                                                <div class="fw-semibold text-dark">{{ $d->produk?->nama ?? 'Produk Terhapus' }}</div>
+                                                <small class="text-muted font-monospace">{{ $d->produk?->kode_katalog ?? '-' }}</small>
                                             </td>
                                             <td>
-                                                <small class="text-secondary">{{ $d->produk->kategori->nama_kategori ?? '-' }} / {{ $d->produk->merek->nama_merek ?? '-' }}</small>
+                                                <small class="text-secondary">{{ $d->produk?->kategori?->nama_kategori ?? '-' }} / {{ $d->produk?->merek?->nama_merek ?? '-' }}</small>
                                             </td>
                                             <td class="text-end pe-3 fw-bold text-dark font-monospace text-nowrap">
                                                 {{ number_format((float) $d->jumlah, 2, ',', '.') }}
-                                                <span class="text-muted fw-normal small">{{ $d->produk->satuan->label() ?? '' }}</span>
+                                                <span class="text-muted fw-normal small">{{ $d->produk?->satuan?->label() ?? '' }}</span>
                                             </td>
                                         </tr>
                                     @endforeach

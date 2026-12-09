@@ -521,7 +521,7 @@
                                                             class="rounded border object-fit-cover flex-shrink-0"
                                                             style="width: 34px; height: 34px; cursor: zoom-in;"
                                                             loading="lazy"
-                                                            @click="$dispatch('open-image-lightbox', { src: {{ \Illuminate\Support\Js::from($d->produk->foto_url) }}, title: {{ \Illuminate\Support\Js::from($d->produk->nama) }}, subtitle: {{ \Illuminate\Support\Js::from(($d->produk->kode_katalog ?? '-') . ' • ' . ($d->produk->kategori->nama_kategori ?? '-') . ' • ' . ($d->produk->merek->nama_merek ?? '-')) }} })"
+                                                            @click="$dispatch('open-image-lightbox', { url: {{ \Illuminate\Support\Js::from($d->produk->foto_url) }}, nama: {{ \Illuminate\Support\Js::from($d->produk->nama) }}, kode: {{ \Illuminate\Support\Js::from($d->produk->kode_katalog) }}, kategori: {{ \Illuminate\Support\Js::from($d->produk->kategori?->nama_kategori) }}, satuan: {{ \Illuminate\Support\Js::from($d->produk->satuan?->label()) }}, detailUrl: {{ \Illuminate\Support\Js::from(route('master.produk.show', $d->produk->id)) }} })"
                                                             title="Klik untuk perbesar foto"
                                                         >
                                                     @else
@@ -530,8 +530,8 @@
                                                         </div>
                                                     @endif
                                                     <div class="min-w-0">
-                                                        <div class="fw-semibold text-dark text-truncate">{{ $d->produk->nama ?? '-' }}</div>
-                                                        <small class="text-muted font-monospace">{{ $d->produk->kode_katalog ?? '-' }}</small>
+                                                        <div class="fw-semibold text-dark text-truncate">{{ $d->produk?->nama ?? 'Produk Terhapus' }}</div>
+                                                        <small class="text-muted font-monospace">{{ $d->produk?->kode_katalog ?? '-' }}</small>
                                                     </div>
                                                 </div>
                                             </td>

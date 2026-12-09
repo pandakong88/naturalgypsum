@@ -183,20 +183,20 @@
                                             >
                                         @endif
                                         <div class="min-w-0">
-                                            <div class="fw-bold text-dark">{{ $detail->produk->nama ?? '-' }}</div>
-                                            <small class="text-muted font-monospace">{{ $detail->produk->kode_katalog ?? 'Tanpa SKU' }}</small>
+                                            <div class="fw-bold text-dark">{{ $detail->produk?->nama ?? 'Produk Terhapus' }}</div>
+                                            <small class="text-muted font-monospace">{{ $detail->produk?->kode_katalog ?? 'Tanpa SKU' }}</small>
                                         </div>
                                     </div>
                                 </td>
                                 <td>
                                     <span class="badge bg-light text-dark border me-1">
-                                        {{ $detail->produk->kategori->nama_kategori ?? '-' }}
+                                        {{ $detail->produk?->kategori?->nama_kategori ?? '-' }}
                                     </span>
-                                    <small class="text-muted">{{ $detail->produk->merek->nama_merek ?? '-' }}</small>
+                                    <small class="text-muted">{{ $detail->produk?->merek?->nama_merek ?? '-' }}</small>
                                 </td>
                                 <td class="text-end pe-4 fw-bold">
                                     {{ number_format((float) $detail->jumlah, 2, ',', '.') }}
-                                    <span class="text-muted fw-normal small">{{ $detail->produk->satuan->label() ?? '' }}</span>
+                                    <span class="text-muted fw-normal small">{{ $detail->produk?->satuan?->label() ?? '' }}</span>
                                     @php
                                         $konv = $detail->produk?->getKonversiFisik((float) $detail->jumlah);
                                     @endphp

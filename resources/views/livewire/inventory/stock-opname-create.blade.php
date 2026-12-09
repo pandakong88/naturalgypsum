@@ -494,7 +494,7 @@
                                                                  loading="lazy"
                                                                  @mouseenter="showPreview = true"
                                                                  @mouseleave="showPreview = false"
-                                                                 @click.stop="$dispatch('open-image-lightbox', { src: {{ \Illuminate\Support\Js::from($item['foto_url']) }}, title: {{ \Illuminate\Support\Js::from($item['nama_produk']) }}, subtitle: {{ \Illuminate\Support\Js::from(($item['kode_produk'] ?? '-') . ' • ' . ($item['kategori'] ?? '-') . ' • ' . ($item['merek'] ?? '-')) }} })"
+                                                                 @click.stop="$dispatch('open-image-lightbox', { url: {{ \Illuminate\Support\Js::from($item['foto_url']) }}, nama: {{ \Illuminate\Support\Js::from($item['nama_produk']) }}, kode: {{ \Illuminate\Support\Js::from($item['kode_produk'] ?? '-') }}, kategori: {{ \Illuminate\Support\Js::from($item['kategori'] ?? '-') }}, satuan: {{ \Illuminate\Support\Js::from($item['satuan'] ?? '') }} })"
                                                                  title="Klik untuk perbesar foto">
                                                             <div x-show="showPreview"
                                                                  class="position-absolute shadow-lg rounded-3 border bg-white p-1 text-center"
@@ -1275,7 +1275,7 @@
                                                      style="width: 44px; height: 44px; cursor: zoom-in;"
                                                      loading="lazy"
                                                      decoding="async"
-                                                     @click="$dispatch('open-image-lightbox', { src: {{ \Illuminate\Support\Js::from($prod->foto_url) }}, title: {{ \Illuminate\Support\Js::from($prod->nama) }}, subtitle: {{ \Illuminate\Support\Js::from($prodSubtitle) }} })"
+                                                     @click="$dispatch('open-image-lightbox', { url: {{ \Illuminate\Support\Js::from($prod->foto_url) }}, nama: {{ \Illuminate\Support\Js::from($prod->nama) }}, kode: {{ \Illuminate\Support\Js::from($prod->kode_katalog) }}, kategori: {{ \Illuminate\Support\Js::from($prod->kategori?->nama_kategori) }}, satuan: {{ \Illuminate\Support\Js::from($prod->satuan?->label()) }}, detailUrl: {{ \Illuminate\Support\Js::from(route('master.produk.show', $prod->id)) }} })"
                                                      title="Klik untuk perbesar foto">
                                             @else
                                                 <div class="bg-light rounded-3 border d-flex align-items-center justify-content-center text-muted" style="width: 44px; height: 44px;">
@@ -1356,7 +1356,7 @@
                                                              decoding="async">
                                                         <button
                                                             type="button"
-                                                            @click.stop="$dispatch('open-image-lightbox', { src: {{ \Illuminate\Support\Js::from($prod->foto_url) }}, title: {{ \Illuminate\Support\Js::from($prod->nama) }}, subtitle: {{ \Illuminate\Support\Js::from($prodSubtitle) }} })"
+                                                            @click.stop="$dispatch('open-image-lightbox', { url: {{ \Illuminate\Support\Js::from($prod->foto_url) }}, nama: {{ \Illuminate\Support\Js::from($prod->nama) }}, kode: {{ \Illuminate\Support\Js::from($prod->kode_katalog) }}, kategori: {{ \Illuminate\Support\Js::from($prod->kategori?->nama_kategori) }}, satuan: {{ \Illuminate\Support\Js::from($prod->satuan?->label()) }}, detailUrl: {{ \Illuminate\Support\Js::from(route('master.produk.show', $prod->id)) }} })"
                                                             class="btn btn-dark btn-sm bg-opacity-75 border-0 position-absolute bottom-0 end-0 m-1 py-0 px-2 rounded-2"
                                                             style="font-size: 0.72rem;"
                                                             title="Perbesar foto"

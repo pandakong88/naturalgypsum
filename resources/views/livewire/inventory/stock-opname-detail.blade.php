@@ -294,24 +294,24 @@
                 <tbody>
                     @foreach($stockOpname->details as $dIdx => $d)
                         @php
-                            $satLabel = $d->produk->satuan ? (is_object($d->produk->satuan) ? $d->produk->satuan->label() : (string) $d->produk->satuan) : 'Pcs';
+                            $satLabel = $d->produk?->satuan ? (is_object($d->produk->satuan) ? $d->produk->satuan->label() : (string) $d->produk->satuan) : 'Pcs';
                             $sel = (float)$d->selisih;
                             $sis = (float)$d->stok_sistem;
                             $fis = (float)$d->stok_fisik;
-                            $isPvcD = str_contains(strtolower($satLabel), 'meter') && !empty($d->produk->panjang_meter) && !empty($d->produk->isi_per_kemasan);
-                            $isiD = (float)($d->produk->isi_per_kemasan ?? 0);
-                            $pjgD = (float)($d->produk->panjang_meter ?? 0);
+                            $isPvcD = str_contains(strtolower($satLabel), 'meter') && !empty($d->produk?->panjang_meter) && !empty($d->produk?->isi_per_kemasan);
+                            $isiD = (float)($d->produk?->isi_per_kemasan ?? 0);
+                            $pjgD = (float)($d->produk?->panjang_meter ?? 0);
                         @endphp
                         <tr>
                             <td style="text-align: center; font-weight: bold;">{{ $dIdx + 1 }}</td>
-                            <td style="font-family: monospace; font-weight: 700;">{{ $d->produk->kode_katalog ?? '-' }}</td>
+                            <td style="font-family: monospace; font-weight: 700;">{{ $d->produk?->kode_katalog ?? '-' }}</td>
                             <td>
-                                <div style="font-weight: 600;">{{ $d->produk->nama ?? '-' }}</div>
+                                <div style="font-weight: 600;">{{ $d->produk?->nama ?? 'Produk Terhapus' }}</div>
                                 <div style="font-size: 7pt; color: #475569;">
-                                    {{ $d->produk->kategori->nama_kategori ?? '' }} &bull; {{ $d->produk->merek->nama_merek ?? '' }}
+                                    {{ $d->produk?->kategori?->nama_kategori ?? '' }} &bull; {{ $d->produk?->merek?->nama_merek ?? '' }}
                                     @if($isPvcD)
-                                        &bull; <span style="color: #1e3a8a;">{{ $d->produk->kemasan ?? 'Dus' }} ({{ $isiD }} Lbr @ {{ $pjgD }}m = {{ $isiD * $pjgD }}m)</span>
-                                    @elseif(!empty($d->produk->kemasan))
+                                        &bull; <span style="color: #1e3a8a;">{{ $d->produk?->kemasan ?? 'Dus' }} ({{ $isiD }} Lbr @ {{ $pjgD }}m = {{ $isiD * $pjgD }}m)</span>
+                                    @elseif(!empty($d->produk?->kemasan))
                                         &bull; <span style="color: #1e3a8a;">{{ $d->produk->kemasan }}@if($isiD > 0) (isi {{ number_format($isiD, 0, ',', '.') }})@endif</span>
                                     @endif
                                 </div>
@@ -564,7 +564,7 @@
                                                     class="rounded border object-fit-cover flex-shrink-0"
                                                     style="width: 38px; height: 38px; cursor: zoom-in;"
                                                     loading="lazy"
-                                                    @click="$dispatch('open-image-lightbox', { src: {{ \Illuminate\Support\Js::from($item['foto_url']) }}, title: {{ \Illuminate\Support\Js::from($item['nama_produk']) }}, subtitle: {{ \Illuminate\Support\Js::from(($item['kode_produk'] ?? '-') . ' • ' . ($item['kategori'] ?? '-') . ' • ' . ($item['merek'] ?? '-')) }} })"
+                                                    @click="$dispatch('open-image-lightbox', { url: {{ \Illuminate\Support\Js::from($item['foto_url']) }}, nama: {{ \Illuminate\Support\Js::from($item['nama_produk']) }}, kode: {{ \Illuminate\Support\Js::from($item['kode_produk'] ?? '-') }}, kategori: {{ \Illuminate\Support\Js::from($item['kategori'] ?? '-') }}, satuan: {{ \Illuminate\Support\Js::from($item['satuan'] ?? '') }} })"
                                                     title="Klik untuk perbesar foto"
                                                 >
                                             @else
@@ -651,7 +651,7 @@
                         @else
                             @foreach($stockOpname->details as $d)
                                 @php
-                                    $satuanLabel = $d->produk->satuan ? (is_object($d->produk->satuan) ? $d->produk->satuan->label() : (string) $d->produk->satuan) : 'Pcs';
+                                    $satuanLabel = $d->produk?->satuan ? (is_object($d->produk->satuan) ? $d->produk->satuan->label() : (string) $d->produk->satuan) : 'Pcs';
                                 @endphp
                                 <tr>
                                     <td class="ps-3">
@@ -663,7 +663,7 @@
                                                     class="rounded border object-fit-cover flex-shrink-0"
                                                     style="width: 38px; height: 38px; cursor: zoom-in;"
                                                     loading="lazy"
-                                                    @click="$dispatch('open-image-lightbox', { src: {{ \Illuminate\Support\Js::from($d->produk->foto_url) }}, title: {{ \Illuminate\Support\Js::from($d->produk->nama) }}, subtitle: {{ \Illuminate\Support\Js::from(($d->produk->kode_katalog ?? '-') . ' • ' . ($d->produk->kategori->nama_kategori ?? '-') . ' • ' . ($d->produk->merek->nama_merek ?? '-')) }} })"
+                                                    @click="$dispatch('open-image-lightbox', { url: {{ \Illuminate\Support\Js::from($d->produk->foto_url) }}, nama: {{ \Illuminate\Support\Js::from($d->produk->nama) }}, kode: {{ \Illuminate\Support\Js::from($d->produk->kode_katalog) }}, kategori: {{ \Illuminate\Support\Js::from($d->produk->kategori?->nama_kategori) }}, satuan: {{ \Illuminate\Support\Js::from($d->produk->satuan?->label()) }}, detailUrl: {{ \Illuminate\Support\Js::from(route('master.produk.show', $d->produk->id)) }} })"
                                                     title="Klik untuk perbesar foto"
                                                 >
                                             @else
@@ -672,32 +672,32 @@
                                                 </div>
                                             @endif
                                             <div class="min-w-0">
-                                                <div class="fw-semibold text-dark">{{ $d->produk->nama ?? '-' }}</div>
-                                                <div class="small text-muted font-monospace">{{ $d->produk->kode_katalog ?? '-' }} &bull; Satuan: {{ $satuanLabel }}</div>
+                                                <div class="fw-semibold text-dark">{{ $d->produk?->nama ?? 'Produk Terhapus' }}</div>
+                                                <div class="small text-muted font-monospace">{{ $d->produk?->kode_katalog ?? '-' }} &bull; Satuan: {{ $satuanLabel }}</div>
                                             </div>
                                         </div>
-                                        @if(!empty($d->produk->kemasan) || !empty($d->produk->isi_per_kemasan))
+                                        @if(!empty($d->produk?->kemasan) || !empty($d->produk?->isi_per_kemasan))
                                             @php
-                                                $isPvcDetailBadge = str_contains(strtolower($satuanLabel), 'meter') && !empty($d->produk->panjang_meter) && !empty($d->produk->isi_per_kemasan);
+                                                $isPvcDetailBadge = str_contains(strtolower($satuanLabel), 'meter') && !empty($d->produk?->panjang_meter) && !empty($d->produk?->isi_per_kemasan);
                                                 $firstWordSatD = strtolower(strtok($satuanLabel, " (/"));
-                                                $firstWordKemD = strtolower(strtok($d->produk->kemasan ?? '', " (/"));
+                                                $firstWordKemD = strtolower(strtok($d->produk?->kemasan ?? '', " (/"));
                                                 $isSameUnitKemD = ($firstWordKemD !== '' && (
                                                     $firstWordSatD === $firstWordKemD
-                                                    || (str_contains(strtolower($satuanLabel), 'dus') && str_contains(strtolower($d->produk->kemasan ?? ''), 'dus'))
+                                                    || (str_contains(strtolower($satuanLabel), 'dus') && str_contains(strtolower($d->produk?->kemasan ?? ''), 'dus'))
                                                 ));
-                                                $isiDVal = (float)($d->produk->isi_per_kemasan ?? 0);
-                                                $pjgDVal = (float)($d->produk->panjang_meter ?? 0);
+                                                $isiDVal = (float)($d->produk?->isi_per_kemasan ?? 0);
+                                                $pjgDVal = (float)($d->produk?->panjang_meter ?? 0);
                                             @endphp
                                             <div class="badge bg-light text-primary border border-primary-subtle mt-1" style="font-size: 0.72rem;">
-                                                <i class="bi bi-box-seam me-1"></i>{{ $d->produk->kemasan ?? 'Kemasan' }}
+                                                <i class="bi bi-box-seam me-1"></i>{{ $d->produk?->kemasan ?? 'Kemasan' }}
                                                 @if($isPvcDetailBadge)
-                                                    ({{ $isiDVal }} Lembar @ {{ $pjgDVal }}m = {{ $isiDVal * $pjgDVal }}m/{{ strtolower($d->produk->kemasan ?? 'dus') }})
+                                                    ({{ $isiDVal }} Lembar @ {{ $pjgDVal }}m = {{ $isiDVal * $pjgDVal }}m/{{ strtolower($d->produk?->kemasan ?? 'dus') }})
                                                 @elseif($isSameUnitKemD)
-                                                    (isi {{ number_format($isiDVal, 0, ',', '.') }} pcs/{{ strtolower($d->produk->kemasan ?? 'dus') }})
-                                                @elseif(!empty($d->produk->isi_per_kemasan))
+                                                    (isi {{ number_format($isiDVal, 0, ',', '.') }} pcs/{{ strtolower($d->produk?->kemasan ?? 'dus') }})
+                                                @elseif(!empty($d->produk?->isi_per_kemasan))
                                                     (isi {{ number_format($isiDVal, 0, ',', '.') }} {{ $satuanLabel }})
                                                 @endif
-                                                @if(!$isPvcDetailBadge && !empty($d->produk->panjang_meter))
+                                                @if(!$isPvcDetailBadge && !empty($d->produk?->panjang_meter))
                                                     @ {{ $pjgDVal }}m
                                                 @endif
                                             </div>

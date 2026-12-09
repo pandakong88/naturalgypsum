@@ -45,6 +45,6 @@ class DetailStockOpname extends Model
 
     public function produk(): BelongsTo
     {
-        return $this->belongsTo(Produk::class, 'produk_id');
+        return $this->belongsTo(Produk::class, 'produk_id')->withTrashed();
     }
 }
