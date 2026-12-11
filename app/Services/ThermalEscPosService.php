@@ -214,7 +214,7 @@ class ThermalEscPosService
     /**
      * Hasilkan binary ESC/POS untuk Surat Jalan / Slip Muat Gudang (TANPA HARGA).
      */
-    public function buildSuratJalanReceipt(Penjualan $penjualan, int $paperWidthMm = 80): string
+    public function buildSuratJalanReceipt(Penjualan $penjualan, int $paperWidthMm = 80, ?string $copyLabel = null): string
     {
         $toko = ProfilPerusahaan::getSettings();
         $width = $this->getLineWidth($paperWidthMm);
@@ -227,6 +227,9 @@ class ThermalEscPosService
         $buf .= $this->sizeDoubleHeight();
         $buf .= $this->line('SURAT JALAN / SLIP MUAT');
         $buf .= $this->sizeNormal();
+        if (filled($copyLabel)) {
+            $buf .= $this->wrapCentered('[ '.$copyLabel.' ]', $width);
+        }
         $buf .= $this->wrapCentered($toko->nama_toko ?: 'NATURAL GYPSUM & PVC', $width);
         $buf .= $this->boldOff();
 
@@ -349,14 +352,32 @@ class ThermalEscPosService
     }
 
     /**
-     * Paket 1-Klik 2 Lembar Auto-Cut:
+     * Paket 1-Klik 3 Lembar Auto-Cut (default 1 Struk + 2 Surat Jalan):
      * Lembar 1 = Struk Kasir (harga) -> Potong Otomatis
-     * Lembar 2 = Surat Jalan / Slip Muat (tanpa harga) -> Potong Otomatis
+     * Lembar 2 = Surat Jalan Rangkap 1 (Arsip Gudang / Sopir, tanpa harga) -> Potong Otomatis
+     * Lembar 3 = Surat Jalan Rangkap 2 (Untuk Penerima / Pelanggan, tanpa harga) -> Potong Otomatis
      */
-    public function buildPenjualanWithSuratJalanReceipt(Penjualan $penjualan, int $paperWidthMm = 80, bool $openDrawer = false): string
-    {
-        return $this->buildPenjualanReceipt($penjualan, $paperWidthMm, $openDrawer)
-            .$this->buildSuratJalanReceipt($penjualan, $paperWidthMm);
+    public function buildPenjualanWithSuratJalanReceipt(
+        Penjualan $penjualan,
+        int $paperWidthMm = 80,
+        bool $openDrawer = false,
+        int $suratJalanCopies = 2
+    ): string {
+        $copies = max(1, min(5, $suratJalanCopies));
+        $buf = $this->buildPenjualanReceipt($penjualan, $paperWidthMm, $openDrawer);
+
+        for ($i = 1; $i <= $copies; $i++) {
+            $copyLabel = match (true) {
+                $copies === 1 => null,
+                $copies === 2 && $i === 1 => 'RANGKAP 1 - ARSIP GUDANG',
+                $copies === 2 && $i === 2 => 'RANGKAP 2 - PENERIMA',
+                default => "RANGKAP {$i} / {$copies}",
+            };
+
+            $buf .= $this->buildSuratJalanReceipt($penjualan, $paperWidthMm, $copyLabel);
+        }
+
+        return $buf;
     }
 
     /**

@@ -146,7 +146,7 @@ class PenjualanPrintController extends Controller
     }
 
     /**
-     * Endpoint JSON ESC/POS RawBT Paket 1-Klik 2 Lembar Auto-Cut (Struk Kasir + Surat Jalan Tanpa Harga).
+     * Endpoint JSON ESC/POS RawBT Paket 1-Klik 3 Lembar Auto-Cut (1 Struk Kasir + 2 Surat Jalan Tanpa Harga).
      */
     public function thermalPaketRawBt(Request $request, Penjualan $penjualan, ThermalEscPosService $escPos): JsonResponse
     {
@@ -163,7 +163,8 @@ class PenjualanPrintController extends Controller
 
         $width = (int) $request->integer('width', 80) <= 58 ? 58 : 80;
         $openDrawer = $request->boolean('drawer', false);
-        $binary = $escPos->buildPenjualanWithSuratJalanReceipt($penjualan, $width, $openDrawer);
+        $sjCopies = max(1, min(5, $request->integer('sj_copies', 2)));
+        $binary = $escPos->buildPenjualanWithSuratJalanReceipt($penjualan, $width, $openDrawer, $sjCopies);
 
         return response()->json($escPos->toRawBtPayload($binary, $width));
     }

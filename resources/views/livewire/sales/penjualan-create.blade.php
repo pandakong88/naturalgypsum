@@ -1330,14 +1330,14 @@
                                                     <span class="rounded-2 d-inline-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: rgba(255,255,255,0.2);">
                                                         <i class="bi bi-files fs-5 text-white"></i>
                                                     </span>
-                                                    <span class="badge rounded-pill px-2 py-1" style="background-color: rgba(255,255,255,0.22); color: #ffffff; font-size: 0.68rem;">2x Cut</span>
+                                                    <span class="badge rounded-pill px-2 py-1" style="background-color: rgba(255,255,255,0.22); color: #ffffff; font-size: 0.68rem;">3x Cut</span>
                                                 </div>
                                                 <div>
                                                     <div class="fw-bold" style="font-size: 0.88rem; line-height: 1.3;">
-                                                        <span x-show="printingMode !== 'paket'">Cetak Struk + Surat Jalan (2 Lembar)</span>
-                                                        <span x-show="printingMode === 'paket'" x-cloak>Mencetak 2 Lembar...</span>
+                                                        <span x-show="printingMode !== 'paket'">Cetak Struk + 2x Surat Jalan (3 Lembar)</span>
+                                                        <span x-show="printingMode === 'paket'" x-cloak>Mencetak 3 Lembar...</span>
                                                     </div>
-                                                    <div class="mt-1" style="font-size: 0.74rem; color: #ecfdf5;">Struk + Slip Gudang</div>
+                                                    <div class="mt-1" style="font-size: 0.74rem; color: #ecfdf5;">1 Struk + 2 SJ (Gudang &amp; Penerima)</div>
                                                 </div>
                                             </button>
                                         </div>

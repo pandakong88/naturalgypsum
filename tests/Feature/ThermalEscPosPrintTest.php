@@ -164,15 +164,26 @@ test('endpoint thermal RawBT penjualan menghasilkan struk ESC/POS lengkap dan me
         ->and($decodedSj)->not->toContain('Rp 235.000')
         ->and($decodedSj)->toContain("\x1DV\x42\x00");
 
-    // Paket 1-Klik 2 Lembar Auto-Cut: memuat Struk + Surat Jalan + 2x perintah potong
+    // Paket 1-Klik 3 Lembar Auto-Cut (default): 1 Struk Kasir + 2 Surat Jalan + 3x perintah potong
     $resPaket = $this->actingAs($this->owner)
         ->getJson(route('penjualan.print.thermal-paket.rawbt', ['penjualan' => $penjualan, 'width' => 80]))
         ->assertOk();
 
     $decodedPaket = base64_decode($resPaket->json('base64'), true);
     expect($decodedPaket)->toContain('INV-RAWBT-001')
-        ->and($decodedPaket)->toContain('SURAT JALAN / SLIP MUAT')
-        ->and(substr_count($decodedPaket, "\x1DV\x42\x00"))->toBe(2);
+        ->and(substr_count($decodedPaket, 'SURAT JALAN / SLIP MUAT'))->toBe(2)
+        ->and($decodedPaket)->toContain('RANGKAP 1 - ARSIP GUDANG')
+        ->and($decodedPaket)->toContain('RANGKAP 2 - PENERIMA')
+        ->and(substr_count($decodedPaket, "\x1DV\x42\x00"))->toBe(3);
+
+    // Opsi sj_copies=1 tetap didukung jika dibutuhkan (1 Struk + 1 SJ = 2x potong)
+    $resPaket1Sj = $this->actingAs($this->owner)
+        ->getJson(route('penjualan.print.thermal-paket.rawbt', ['penjualan' => $penjualan, 'width' => 80, 'sj_copies' => 1]))
+        ->assertOk();
+
+    $decodedPaket1Sj = base64_decode($resPaket1Sj->json('base64'), true);
+    expect(substr_count($decodedPaket1Sj, 'SURAT JALAN / SLIP MUAT'))->toBe(1)
+        ->and(substr_count($decodedPaket1Sj, "\x1DV\x42\x00"))->toBe(2);
 });
 
 test('endpoint thermal RawBT pembayaran menghasilkan kuitansi ESC/POS lengkap', function () {

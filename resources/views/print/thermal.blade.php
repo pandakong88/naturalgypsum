@@ -325,7 +325,7 @@
         <div class="btn-row">
             <button type="button" onclick="printDirectRawBt('paket')" class="btn btn-outline btn-sm">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/><path d="M8 22h11a2 2 0 0 0 2-2v-5"/></svg>
-                <span>Struk + SJ (2x Cut)</span>
+                <span>Struk + 2 SJ (3x Cut)</span>
             </button>
             <button type="button" onclick="window.print()" class="btn btn-outline btn-sm">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>

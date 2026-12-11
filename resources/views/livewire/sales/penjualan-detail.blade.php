@@ -129,7 +129,7 @@
                         <li>
                             <button type="button" class="dropdown-item d-flex align-items-center gap-2 py-2" @click="printRawBt('{{ route('penjualan.print.thermal-paket.rawbt', $penjualan) }}', '{{ route('penjualan.print.thermal', $penjualan) }}')">
                                 <i class="bi bi-files text-success"></i>
-                                <span>Struk + Surat Jalan (2 Lembar)</span>
+                                <span>Struk + 2x Surat Jalan (3 Lembar)</span>
                             </button>
                         </li>
                         <li>
