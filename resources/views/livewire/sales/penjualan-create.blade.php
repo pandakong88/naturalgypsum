@@ -1249,35 +1249,131 @@
                                 x-data="{
                                     printingMode: null,
                                     rawBtNotice: '',
-                                    async printRawBt(mode, url, fallbackPreviewUrl) {
+                                    printSummary: {
+                                        nota: { locked: false, print_count: 0, has_approved_request: false },
+                                        surat_jalan: { locked: false, print_count: 0, has_approved_request: false },
+                                        paket: { locked: false, can_print_now: true }
+                                    },
+                                    lockPanelOpen: false,
+                                    lockTab: 'request',
+                                    lockMode: 'nota',
+                                    lockUrl: '',
+                                    lockFallbackUrl: '',
+                                    lockMessage: '',
+                                    lockError: '',
+                                    lockSuccess: '',
+                                    lockWaUrl: '',
+                                    lockReason: '',
+                                    lockToken: '',
+                                    bypassReason: '',
+                                    submittingLock: false,
+                                    csrf() {
+                                        return document.querySelector('meta[name=&quot;csrf-token&quot;]')?.content || '';
+                                    },
+                                    async printRawBt(mode, group, url, fallbackPreviewUrl, extra = {}) {
                                         const isAndroid = typeof window.isAndroidDevice === 'function'
                                             ? window.isAndroidDevice()
                                             : /Android/i.test(navigator.userAgent || '');
-                                        if (!isAndroid) {
+                                        if (!isAndroid && !extra.approval_token && !extra.bypass_reason) {
                                             this.rawBtNotice = 'Cetak langsung RawBT khusus Tablet/HP Android. Membuka tampilan cetak browser...';
                                             window.open(fallbackPreviewUrl, '_blank');
                                             return;
                                         }
                                         this.printingMode = mode;
                                         this.rawBtNotice = '';
+                                        this.lockError = '';
                                         try {
                                             const width = localStorage.getItem('ngp_thermal_width') === '58mm' ? 58 : 80;
-                                            const res = await fetch(`${url}?width=${width}`, {
-                                                headers: { 'Accept': 'application/json' },
-                                                credentials: 'same-origin'
+                                            const res = await fetch(url, {
+                                                method: 'POST',
+                                                headers: {
+                                                    'Content-Type': 'application/json',
+                                                    'Accept': 'application/json',
+                                                    'X-CSRF-TOKEN': this.csrf()
+                                                },
+                                                credentials: 'same-origin',
+                                                body: JSON.stringify({ width: width, ...extra })
                                             });
-                                            if (!res.ok) throw new Error('Gagal menyiapkan perintah ESC/POS');
                                             const data = await res.json();
-                                            if (typeof window.triggerRawBtPrint === 'function') {
-                                                window.triggerRawBtPrint(data);
-                                            } else {
-                                                window.location.href = data.intent_url || data.direct_url;
+                                            if (data.summary) {
+                                                this.printSummary = data.summary;
+                                            }
+                                            if (res.status === 423 || data.locked) {
+                                                this.lockMode = data.document_group || group;
+                                                this.lockUrl = url;
+                                                this.lockFallbackUrl = fallbackPreviewUrl;
+                                                this.lockMessage = data.message || 'Dokumen sudah dicetak 1x. Memerlukan izin Owner.';
+                                                this.lockError = extra.approval_token ? (data.message || 'Kode token tidak valid.') : '';
+                                                this.lockSuccess = '';
+                                                this.lockWaUrl = '';
+                                                this.lockPanelOpen = true;
+                                                return;
+                                            }
+                                            if (!res.ok) throw new Error(data.message || 'Gagal menyiapkan perintah ESC/POS');
+                                            this.lockPanelOpen = false;
+                                            this.lockToken = '';
+                                            this.bypassReason = '';
+                                            if (isAndroid) {
+                                                if (typeof window.triggerRawBtPrint === 'function') {
+                                                    window.triggerRawBtPrint(data);
+                                                } else {
+                                                    window.location.href = data.intent_url || data.direct_url;
+                                                }
                                             }
                                         } catch (e) {
-                                            this.rawBtNotice = 'Gagal mengirim ke RawBT. Gunakan tombol Preview Struk di bawah.';
+                                            this.rawBtNotice = e.message || 'Gagal mengirim ke RawBT. Gunakan tombol Preview Struk di bawah.';
                                         } finally {
                                             this.printingMode = null;
                                         }
+                                    },
+                                    async submitLockRequest() {
+                                        const reason = (this.lockReason || '').trim();
+                                        if (reason.length < 3) {
+                                            this.lockError = 'Alasan cetak ulang minimal 3 karakter.';
+                                            return;
+                                        }
+                                        this.submittingLock = true;
+                                        this.lockError = '';
+                                        try {
+                                            const res = await fetch('{{ route('penjualan.print.request-reprint', $lastSavedPenjualanId) }}', {
+                                                method: 'POST',
+                                                headers: {
+                                                    'Content-Type': 'application/json',
+                                                    'Accept': 'application/json',
+                                                    'X-CSRF-TOKEN': this.csrf()
+                                                },
+                                                credentials: 'same-origin',
+                                                body: JSON.stringify({
+                                                    document_group: this.lockMode,
+                                                    reason: reason
+                                                })
+                                            });
+                                            const data = await res.json();
+                                            if (!res.ok) throw new Error(data.message || 'Gagal mengajukan izin.');
+                                            if (data.summary) this.printSummary = data.summary;
+                                            this.lockSuccess = data.message || 'Permintaan izin dikirim ke Owner.';
+                                            this.lockWaUrl = data.wa_url || '';
+                                        } catch (e) {
+                                            this.lockError = e.message || 'Gagal mengirim permintaan.';
+                                        } finally {
+                                            this.submittingLock = false;
+                                        }
+                                    },
+                                    async submitLockToken() {
+                                        const token = (this.lockToken || '').replace(/\D+/g, '');
+                                        if (token.length < 6) {
+                                            this.lockError = 'Masukkan kode token 6 digit dari Owner.';
+                                            return;
+                                        }
+                                        await this.printRawBt(this.lockMode, this.lockMode, this.lockUrl, this.lockFallbackUrl, { approval_token: token });
+                                    },
+                                    async submitLockBypass() {
+                                        const reason = (this.bypassReason || '').trim();
+                                        if (reason.length < 3) {
+                                            this.lockError = 'Alasan cetak ulang wajib diisi minimal 3 karakter.';
+                                            return;
+                                        }
+                                        await this.printRawBt(this.lockMode, this.lockMode, this.lockUrl, this.lockFallbackUrl, { bypass_reason: reason });
                                     }
                                 }"
                             >
@@ -1297,16 +1393,20 @@
                                         <div class="col-6">
                                             <button
                                                 type="button"
-                                                @click="printRawBt('struk', '{{ route('penjualan.print.thermal.rawbt', $lastSavedPenjualanId) }}', '{{ route('penjualan.print.thermal', $lastSavedPenjualanId) }}')"
+                                                @click="printRawBt('struk', 'nota', '{{ route('penjualan.print.thermal.rawbt', $lastSavedPenjualanId) }}', '{{ route('penjualan.print.thermal', $lastSavedPenjualanId) }}')"
                                                 :disabled="printingMode !== null"
                                                 class="btn w-100 h-100 text-start p-3 rounded-3 border-0 shadow-sm d-flex flex-column justify-content-between"
                                                 style="background-color: #0f172a; color: #ffffff; min-height: 118px;"
                                             >
                                                 <div class="d-flex justify-content-between align-items-start w-100 mb-2">
                                                     <span class="rounded-2 d-inline-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: rgba(255,255,255,0.14);">
-                                                        <i class="bi bi-receipt-cutoff fs-5 text-white"></i>
+                                                        <i class="bi fs-5" :class="printSummary.nota.locked && !printSummary.nota.has_approved_request ? 'bi-lock-fill text-warning' : 'bi-receipt-cutoff text-white'"></i>
                                                     </span>
-                                                    <span class="badge rounded-pill px-2 py-1" style="background-color: rgba(255,255,255,0.16); color: #f1f5f9; font-size: 0.68rem;">1 Lembar</span>
+                                                    <span
+                                                        class="badge rounded-pill px-2 py-1"
+                                                        :style="printSummary.nota.locked ? 'background-color: #fef3c7; color: #92400e; font-size: 0.68rem;' : 'background-color: rgba(255,255,255,0.16); color: #f1f5f9; font-size: 0.68rem;'"
+                                                        x-text="printSummary.nota.locked ? (printSummary.nota.has_approved_request ? 'Izin Aktif' : 'Terkunci ' + printSummary.nota.print_count + 'x') : '1 Lembar'"
+                                                    >1 Lembar</span>
                                                 </div>
                                                 <div>
                                                     <div class="fw-bold" style="font-size: 0.88rem; line-height: 1.3;">
@@ -1321,16 +1421,20 @@
                                         <div class="col-6">
                                             <button
                                                 type="button"
-                                                @click="printRawBt('paket', '{{ route('penjualan.print.thermal-paket.rawbt', $lastSavedPenjualanId) }}', '{{ route('penjualan.print.thermal', $lastSavedPenjualanId) }}')"
+                                                @click="printRawBt('paket', 'paket', '{{ route('penjualan.print.thermal-paket.rawbt', $lastSavedPenjualanId) }}', '{{ route('penjualan.print.thermal', $lastSavedPenjualanId) }}')"
                                                 :disabled="printingMode !== null"
                                                 class="btn w-100 h-100 text-start p-3 rounded-3 border-0 shadow-sm d-flex flex-column justify-content-between"
                                                 style="background-color: #059669; color: #ffffff; min-height: 118px;"
                                             >
                                                 <div class="d-flex justify-content-between align-items-start w-100 mb-2">
                                                     <span class="rounded-2 d-inline-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: rgba(255,255,255,0.2);">
-                                                        <i class="bi bi-files fs-5 text-white"></i>
+                                                        <i class="bi fs-5" :class="printSummary.paket.locked && !printSummary.paket.can_print_now ? 'bi-lock-fill text-warning' : 'bi-files text-white'"></i>
                                                     </span>
-                                                    <span class="badge rounded-pill px-2 py-1" style="background-color: rgba(255,255,255,0.22); color: #ffffff; font-size: 0.68rem;">3x Cut</span>
+                                                    <span
+                                                        class="badge rounded-pill px-2 py-1"
+                                                        :style="printSummary.paket.locked ? 'background-color: #fef3c7; color: #92400e; font-size: 0.68rem;' : 'background-color: rgba(255,255,255,0.22); color: #ffffff; font-size: 0.68rem;'"
+                                                        x-text="printSummary.paket.locked ? (printSummary.paket.can_print_now ? 'Izin Aktif' : 'Terkunci') : '3x Cut'"
+                                                    >3x Cut</span>
                                                 </div>
                                                 <div>
                                                     <div class="fw-bold" style="font-size: 0.88rem; line-height: 1.3;">
@@ -1346,25 +1450,97 @@
                                     <!-- Secondary Slim Thermal Button: Surat Jalan Only -->
                                     <button
                                         type="button"
-                                        @click="printRawBt('sj', '{{ route('penjualan.print.surat-jalan.rawbt', $lastSavedPenjualanId) }}', '{{ route('penjualan.print.surat-jalan-thermal', $lastSavedPenjualanId) }}')"
+                                        @click="printRawBt('sj', 'surat_jalan', '{{ route('penjualan.print.surat-jalan.rawbt', $lastSavedPenjualanId) }}', '{{ route('penjualan.print.surat-jalan-thermal', $lastSavedPenjualanId) }}')"
                                         :disabled="printingMode !== null"
                                         class="btn w-100 py-2 px-3 rounded-3 d-flex justify-content-between align-items-center text-start"
                                         style="background-color: #f8fafc; border: 1px solid #cbd5e1; color: #1e293b;"
                                     >
                                         <div class="d-flex align-items-center gap-2">
-                                            <i class="bi bi-truck text-secondary"></i>
+                                            <i class="bi" :class="printSummary.surat_jalan.locked && !printSummary.surat_jalan.has_approved_request ? 'bi-lock-fill text-warning' : 'bi-truck text-secondary'"></i>
                                             <span class="fw-semibold" style="font-size: 0.82rem;">
                                                 <span x-show="printingMode !== 'sj'">Surat Jalan Thermal Saja (Tanpa Harga)</span>
                                                 <span x-show="printingMode === 'sj'" x-cloak>Mengirim Surat Jalan...</span>
                                             </span>
                                         </div>
-                                        <i class="bi bi-chevron-right text-muted small"></i>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <template x-if="printSummary.surat_jalan.locked">
+                                                <span class="badge bg-warning-subtle text-warning-emphasis" x-text="printSummary.surat_jalan.has_approved_request ? 'Izin Aktif' : 'Terkunci ' + printSummary.surat_jalan.print_count + 'x'"></span>
+                                            </template>
+                                            <i class="bi bi-chevron-right text-muted small"></i>
+                                        </div>
                                     </button>
 
                                     <template x-if="rawBtNotice">
                                         <div class="alert alert-info py-2 px-3 small mt-2 mb-0 rounded-3 d-flex align-items-center gap-2">
                                             <i class="bi bi-info-circle-fill flex-shrink-0"></i>
                                             <span x-text="rawBtNotice"></span>
+                                        </div>
+                                    </template>
+
+                                    <!-- Inline Panel Izin Cetak Ulang (Muncul Jika Dokumen Sudah Dicetak 1x) -->
+                                    <template x-if="lockPanelOpen">
+                                        <div class="mt-3 p-3 rounded-3 border bg-light">
+                                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                                <div class="small fw-bold text-dark">
+                                                    <i class="bi bi-lock-fill text-warning me-1"></i>Butuh Izin Cetak Ulang Owner
+                                                </div>
+                                                <button type="button" class="btn-close btn-sm" @click="lockPanelOpen = false"></button>
+                                            </div>
+                                            <div class="small text-muted mb-2" x-text="lockMessage"></div>
+
+                                            <template x-if="lockError">
+                                                <div class="alert alert-danger py-1 px-2 small mb-2" x-text="lockError"></div>
+                                            </template>
+                                            <template x-if="lockSuccess">
+                                                <div class="alert alert-success py-2 px-2 small mb-2">
+                                                    <div class="fw-semibold mb-1" x-text="lockSuccess"></div>
+                                                    <div class="d-flex gap-2">
+                                                        <a :href="lockWaUrl" target="_blank" class="btn btn-sm btn-success flex-fill py-1">
+                                                            <i class="bi bi-whatsapp me-1"></i>WA Owner
+                                                        </a>
+                                                        <button type="button" class="btn btn-sm btn-outline-success py-1" @click="printRawBt(lockMode, lockMode, lockUrl, lockFallbackUrl)">
+                                                            Cek &amp; Cetak
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </template>
+
+                                            <div class="btn-group btn-group-sm w-100 mb-2">
+                                                <button type="button" class="btn" :class="lockTab === 'request' ? 'btn-primary' : 'btn-outline-secondary'" @click="lockTab = 'request'; lockError = ''">Ajukan Online</button>
+                                                <button type="button" class="btn" :class="lockTab === 'token' ? 'btn-dark' : 'btn-outline-secondary'" @click="lockTab = 'token'; lockError = ''">Kode Token 6 Digit</button>
+                                            </div>
+
+                                            <template x-if="lockTab === 'request'">
+                                                <div>
+                                                    <div class="d-flex flex-wrap gap-1 mb-2">
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 rounded-pill" style="font-size: 0.7rem;" @click="lockReason = 'Kertas thermal habis / macet'">Kertas macet</button>
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 rounded-pill" style="font-size: 0.7rem;" @click="lockReason = 'Nota pelanggan rusak / hilang'">Nota rusak</button>
+                                                    </div>
+                                                    <div class="input-group input-group-sm">
+                                                        <input type="text" x-model="lockReason" class="form-control" placeholder="Alasan cetak ulang...">
+                                                        <button type="button" class="btn btn-primary fw-semibold" :disabled="submittingLock" @click="submitLockRequest()">Ajukan</button>
+                                                    </div>
+                                                </div>
+                                            </template>
+
+                                            <template x-if="lockTab === 'token'">
+                                                <div class="input-group input-group-sm">
+                                                    <input type="text" x-model="lockToken" inputmode="numeric" maxlength="7" class="form-control font-monospace fw-bold text-center" style="letter-spacing: 0.2em;" placeholder="000-000">
+                                                    <button type="button" class="btn btn-dark fw-semibold" :disabled="printingMode !== null" @click="submitLockToken()">Cetak COPY</button>
+                                                </div>
+                                            </template>
+
+                                            @can('bypass_print_limit')
+                                                <div class="border-top mt-2 pt-2">
+                                                    <div class="small fw-semibold text-primary mb-1" style="font-size: 0.74rem;">
+                                                        <i class="bi bi-shield-fill-check me-1"></i>Bypass Owner (Langsung Cetak COPY)
+                                                    </div>
+                                                    <div class="input-group input-group-sm">
+                                                        <input type="text" x-model="bypassReason" class="form-control" placeholder="Alasan cetak ulang (wajib)...">
+                                                        <button type="button" class="btn btn-dark fw-semibold" :disabled="printingMode !== null" @click="submitLockBypass()">Cetak</button>
+                                                    </div>
+                                                </div>
+                                            @endcan
                                         </div>
                                     </template>
                                 </div>

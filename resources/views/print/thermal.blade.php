@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Struk Kasir - {{ $penjualan->no_penjualan }}</title>
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     <link rel="alternate icon" href="{{ asset('favicon.ico') }}">
@@ -277,6 +278,21 @@
             font-size: 8.5px;
         }
 
+        .copy-banner {
+            border-top: 1.5px dashed #000000;
+            border-bottom: 1.5px dashed #000000;
+            padding: 5px 4px;
+            margin: 6px 0 8px 0;
+            text-align: center;
+            font-weight: 800;
+            font-size: 11px;
+        }
+        .copy-banner small {
+            display: block;
+            font-weight: 600;
+            font-size: 9.5px;
+            margin-top: 2px;
+        }
         @media print {
             body {
                 background-color: #ffffff;
@@ -284,6 +300,9 @@
                 margin: 0;
             }
             .action-bar {
+                display: none !important;
+            }
+            .receipt-ticket:not(.print-authorized) {
                 display: none !important;
             }
             .receipt-ticket {
@@ -327,7 +346,7 @@
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/><path d="M8 22h11a2 2 0 0 0 2-2v-5"/></svg>
                 <span>Struk + 2 SJ (3x Cut)</span>
             </button>
-            <button type="button" onclick="window.print()" class="btn btn-outline btn-sm">
+            <button type="button" onclick="printViaBrowser()" class="btn btn-outline btn-sm" id="btnPrintBrowser">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
                 <span>Print Browser (PC)</span>
             </button>
@@ -378,6 +397,13 @@
             @if ($toko->telepon)
                 <div class="store-sub">Telp/WA: {{ $toko->telepon }}</div>
             @endif
+        </div>
+
+        <div id="copyBanner" class="copy-banner" style="{{ !empty($copyMeta['is_copy']) ? '' : 'display: none;' }}">
+            *** COPY / CETAK ULANG #{{ $copyMeta['print_number'] ?? 2 }} ***
+            <small id="copyBannerSub">
+                ACC: {{ $copyMeta['approved_by'] ?? 'Owner' }}@if(!empty($copyMeta['printed_at'])) ({{ $copyMeta['printed_at'] }})@endif
+            </small>
         </div>
 
         <div class="divider"></div>
@@ -542,17 +568,18 @@
     </div>
 
     <script>
-        const RAWBT_PAYLOADS = {
-            '80mm': @json($rawBt80 ?? null),
-            '58mm': @json($rawBt58 ?? null),
-        };
         const RAWBT_API_URLS = {
             struk: @json(route('penjualan.print.thermal.rawbt', $penjualan)),
             paket: @json(route('penjualan.print.thermal-paket.rawbt', $penjualan)),
             sj: @json(route('penjualan.print.surat-jalan.rawbt', $penjualan)),
         };
+        const CONSUME_BROWSER_URL = @json(route('penjualan.print.consume-browser', $penjualan));
         const SJ_THERMAL_PREVIEW_URL = @json(route('penjualan.print.surat-jalan-thermal', $penjualan));
+        const APPROVAL_TOKEN = @json($approvalToken ?? null);
+        const BYPASS_REASON = @json($bypassReason ?? null);
+        const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]')?.content || '';
         let activeThermalWidth = localStorage.getItem('ngp_thermal_width') === '58mm' ? '58mm' : '80mm';
+        let quotaUsedInTab = false;
 
         function applyWidthUI(mode) {
             activeThermalWidth = mode === '58mm' ? '58mm' : '80mm';
@@ -569,6 +596,16 @@
 
         function setWidth(mode) {
             applyWidthUI(mode);
+        }
+
+        function updateCopyBanner(copyMeta) {
+            if (!copyMeta || !copyMeta.is_copy) return;
+            const banner = document.getElementById('copyBanner');
+            if (!banner) return;
+            banner.style.display = 'block';
+            const acc = copyMeta.approved_by || 'Owner';
+            const at = copyMeta.printed_at ? ` (${copyMeta.printed_at})` : '';
+            banner.innerHTML = `*** COPY / CETAK ULANG #${copyMeta.print_number || 2} ***<small>ACC: ${acc}${at}</small>`;
         }
 
         function isAndroidDevice() {
@@ -619,30 +656,99 @@
                     return;
                 }
                 notice.style.display = 'block';
-                notice.innerHTML = '<strong>Info:</strong> Tombol <b>RawBT</b> khusus untuk Tablet/HP Android (seperti Samsung Tab A9). Di PC/Laptop, silakan pakai tombol <b>Cetak via Browser</b> di bawah.';
+                notice.innerHTML = '<strong>Info:</strong> Tombol <b>RawBT</b> khusus untuk Tablet/HP Android (seperti Samsung Tab A9). Di PC/Laptop, silakan pakai tombol <b>Print Browser (PC)</b> di atas.';
                 return;
             }
 
             notice.style.display = 'none';
-            let payload = mode === 'struk' ? RAWBT_PAYLOADS[activeThermalWidth] : null;
+            const widthNum = activeThermalWidth === '58mm' ? 58 : 80;
+            const endpoint = RAWBT_API_URLS[mode] || RAWBT_API_URLS.struk;
+            const body = { width: widthNum };
+            if (APPROVAL_TOKEN) body.approval_token = APPROVAL_TOKEN;
+            if (BYPASS_REASON) body.bypass_reason = BYPASS_REASON;
 
-            if (!payload || !payload.intent_url) {
-                const widthNum = activeThermalWidth === '58mm' ? 58 : 80;
-                const endpoint = RAWBT_API_URLS[mode] || RAWBT_API_URLS.struk;
-                const res = await fetch(`${endpoint}?width=${widthNum}`, {
-                    headers: { 'Accept': 'application/json' },
-                    credentials: 'same-origin'
-                });
-                if (!res.ok) {
-                    notice.style.display = 'block';
-                    notice.textContent = 'Gagal menyiapkan data struk thermal. Coba muat ulang halaman.';
-                    return;
-                }
-                payload = await res.json();
+            const res = await fetch(endpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': CSRF_TOKEN
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify(body)
+            });
+
+            const payload = await res.json();
+            if (res.status === 423 || payload.locked) {
+                notice.style.display = 'block';
+                notice.innerHTML = `<strong>Dokumen Terkunci:</strong> ${payload.message || 'Butuh izin cetak ulang Owner.'} <a href="${window.location.pathname}" style="font-weight:700;color:#1e40af;margin-left:4px;">Ajukan Izin / Input Token</a>`;
+                return;
+            }
+            if (!res.ok) {
+                notice.style.display = 'block';
+                notice.textContent = payload.message || 'Gagal menyiapkan data struk thermal. Coba muat ulang halaman.';
+                return;
             }
 
+            quotaUsedInTab = true;
+            if (payload.copy_meta) updateCopyBanner(payload.copy_meta);
             triggerRawBtPrint(payload);
         }
+
+        async function printViaBrowser() {
+            const notice = document.getElementById('rawbtNotice');
+            if (quotaUsedInTab) {
+                window.location.href = window.location.pathname;
+                return;
+            }
+
+            notice.style.display = 'none';
+            const body = {
+                document_group: 'nota',
+                document_format: 'struk_thermal'
+            };
+            if (APPROVAL_TOKEN) body.approval_token = APPROVAL_TOKEN;
+            if (BYPASS_REASON) body.bypass_reason = BYPASS_REASON;
+
+            const res = await fetch(CONSUME_BROWSER_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': CSRF_TOKEN
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify(body)
+            });
+
+            const data = await res.json();
+            if (res.status === 423 || data.locked) {
+                window.location.href = window.location.pathname;
+                return;
+            }
+            if (!res.ok) {
+                notice.style.display = 'block';
+                notice.textContent = data.message || 'Gagal mengonfirmasi kuota cetak.';
+                return;
+            }
+
+            quotaUsedInTab = true;
+            updateCopyBanner(data.copy_meta);
+            const ticket = document.getElementById('thermalTicket');
+            ticket.classList.add('print-authorized');
+            window.print();
+        }
+
+        window.addEventListener('afterprint', () => {
+            const ticket = document.getElementById('thermalTicket');
+            if (ticket) ticket.classList.remove('print-authorized');
+            const btn = document.getElementById('btnPrintBrowser');
+            if (btn && quotaUsedInTab) {
+                btn.disabled = true;
+                btn.style.opacity = '0.55';
+                btn.innerHTML = '<span>Sudah Dicetak (Terkunci)</span>';
+            }
+        });
 
         document.addEventListener('DOMContentLoaded', () => applyWidthUI(activeThermalWidth));
     </script>

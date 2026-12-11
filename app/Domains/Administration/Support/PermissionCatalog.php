@@ -137,6 +137,20 @@ class PermissionCatalog
                 'sensitive' => true,
                 'badge' => 'Ubah Harga',
             ],
+            'approve_reprint_requests' => [
+                'label' => 'Setujui & Buat Token Izin Cetak Ulang',
+                'description' => 'Menyetujui atau menolak pengajuan cetak ulang Faktur/Struk dan Surat Jalan, serta membuat kode token 6 digit sekali pakai.',
+                'group' => 'Penjualan & Kasir',
+                'sensitive' => true,
+                'badge' => 'Izin Cetak',
+            ],
+            'bypass_print_limit' => [
+                'label' => 'Cetak Ulang Langsung Tanpa Antre Izin',
+                'description' => 'Mencetak ulang Faktur/Struk dan Surat Jalan secara langsung menggunakan akun sendiri (tetap tercatat di log dan berstempel COPY).',
+                'group' => 'Penjualan & Kasir',
+                'sensitive' => true,
+                'badge' => 'Bypass Cetak',
+            ],
 
             // Pembayaran & Piutang
             'view_payments' => [

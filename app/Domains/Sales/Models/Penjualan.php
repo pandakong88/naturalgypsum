@@ -2,6 +2,8 @@
 
 namespace App\Domains\Sales\Models;
 
+use App\Domains\Audit\Models\DocumentPrintLog;
+use App\Domains\Audit\Models\PrintApprovalRequest;
 use App\Domains\Catalog\Enums\SatuanProduk;
 use App\Domains\Catalog\Models\Gudang;
 use App\Domains\Catalog\Models\Pelanggan;
@@ -15,6 +17,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Collection;
 
@@ -116,6 +119,22 @@ class Penjualan extends Model
     public function alokasiPembayarans(): HasMany
     {
         return $this->hasMany(AlokasiPembayaran::class, 'penjualan_id');
+    }
+
+    /**
+     * Get all print audit logs for this invoice and its delivery slips.
+     */
+    public function printLogs(): MorphMany
+    {
+        return $this->morphMany(DocumentPrintLog::class, 'printable')->orderByDesc('printed_at')->orderByDesc('id');
+    }
+
+    /**
+     * Get all reprint approval requests for this sale.
+     */
+    public function printApprovalRequests(): MorphMany
+    {
+        return $this->morphMany(PrintApprovalRequest::class, 'printable')->latest();
     }
 
     /**

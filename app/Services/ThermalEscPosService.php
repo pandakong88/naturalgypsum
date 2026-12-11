@@ -26,9 +26,15 @@ class ThermalEscPosService
 
     /**
      * Hasilkan binary ESC/POS untuk Struk Penjualan Kasir.
+     *
+     * @param  array{is_copy?: bool, print_number?: int, approved_by?: ?string, printed_at?: ?string, reason?: ?string}|null  $copyMeta
      */
-    public function buildPenjualanReceipt(Penjualan $penjualan, int $paperWidthMm = 80, bool $openDrawer = false): string
-    {
+    public function buildPenjualanReceipt(
+        Penjualan $penjualan,
+        int $paperWidthMm = 80,
+        bool $openDrawer = false,
+        ?array $copyMeta = null
+    ): string {
         $toko = ProfilPerusahaan::getSettings();
         $width = $this->getLineWidth($paperWidthMm);
         $buf = $this->initPrinter();
@@ -52,8 +58,25 @@ class ThermalEscPosService
             $buf .= $this->wrapCentered('Telp/WA: '.$toko->telepon, $width);
         }
 
-        $buf .= $this->alignLeft();
-        $buf .= $this->divider($width);
+        if (! empty($copyMeta['is_copy'])) {
+            $copyNum = max(2, (int) ($copyMeta['print_number'] ?? 2));
+            $buf .= $this->alignLeft();
+            $buf .= $this->divider($width, '*');
+            $buf .= $this->alignCenter();
+            $buf .= $this->boldOn();
+            $buf .= $this->wrapCentered("*** COPY / CETAK ULANG #{$copyNum} ***", $width);
+            $buf .= $this->boldOff();
+            $accInfo = 'ACC: '.($copyMeta['approved_by'] ?: 'Owner');
+            if (filled($copyMeta['printed_at'] ?? null)) {
+                $accInfo .= ' ('.$copyMeta['printed_at'].')';
+            }
+            $buf .= $this->wrapCentered($accInfo, $width);
+            $buf .= $this->alignLeft();
+            $buf .= $this->divider($width, '*');
+        } else {
+            $buf .= $this->alignLeft();
+            $buf .= $this->divider($width);
+        }
 
         // Informasi Transaksi
         $waktu = $penjualan->tanggal->format('d/m/y').($penjualan->created_at ? ' '.$penjualan->created_at->format('H:i') : '');
@@ -213,9 +236,15 @@ class ThermalEscPosService
 
     /**
      * Hasilkan binary ESC/POS untuk Surat Jalan / Slip Muat Gudang (TANPA HARGA).
+     *
+     * @param  array{is_copy?: bool, print_number?: int, approved_by?: ?string, printed_at?: ?string, reason?: ?string}|null  $copyMeta
      */
-    public function buildSuratJalanReceipt(Penjualan $penjualan, int $paperWidthMm = 80, ?string $copyLabel = null): string
-    {
+    public function buildSuratJalanReceipt(
+        Penjualan $penjualan,
+        int $paperWidthMm = 80,
+        ?string $copyLabel = null,
+        ?array $copyMeta = null
+    ): string {
         $toko = ProfilPerusahaan::getSettings();
         $width = $this->getLineWidth($paperWidthMm);
         $buf = $this->initPrinter();
@@ -237,8 +266,25 @@ class ThermalEscPosService
             $buf .= $this->wrapCentered('Telp/WA: '.$toko->telepon, $width);
         }
 
-        $buf .= $this->alignLeft();
-        $buf .= $this->divider($width, '=');
+        if (! empty($copyMeta['is_copy'])) {
+            $copyNum = max(2, (int) ($copyMeta['print_number'] ?? 2));
+            $buf .= $this->alignLeft();
+            $buf .= $this->divider($width, '*');
+            $buf .= $this->alignCenter();
+            $buf .= $this->boldOn();
+            $buf .= $this->wrapCentered("*** COPY / CETAK ULANG #{$copyNum} ***", $width);
+            $buf .= $this->boldOff();
+            $accInfo = 'ACC: '.($copyMeta['approved_by'] ?: 'Owner');
+            if (filled($copyMeta['printed_at'] ?? null)) {
+                $accInfo .= ' ('.$copyMeta['printed_at'].')';
+            }
+            $buf .= $this->wrapCentered($accInfo, $width);
+            $buf .= $this->alignLeft();
+            $buf .= $this->divider($width, '=');
+        } else {
+            $buf .= $this->alignLeft();
+            $buf .= $this->divider($width, '=');
+        }
 
         // Info Pengiriman & Pelanggan (Tanpa Nominal Uang)
         $waktu = $penjualan->tanggal->format('d/m/y').($penjualan->created_at ? ' '.$penjualan->created_at->format('H:i') : '');
@@ -356,15 +402,20 @@ class ThermalEscPosService
      * Lembar 1 = Struk Kasir (harga) -> Potong Otomatis
      * Lembar 2 = Surat Jalan Rangkap 1 (Arsip Gudang / Sopir, tanpa harga) -> Potong Otomatis
      * Lembar 3 = Surat Jalan Rangkap 2 (Untuk Penerima / Pelanggan, tanpa harga) -> Potong Otomatis
+     *
+     * @param  array{is_copy?: bool, print_number?: int, approved_by?: ?string, printed_at?: ?string, reason?: ?string}|null  $notaCopyMeta
+     * @param  array{is_copy?: bool, print_number?: int, approved_by?: ?string, printed_at?: ?string, reason?: ?string}|null  $sjCopyMeta
      */
     public function buildPenjualanWithSuratJalanReceipt(
         Penjualan $penjualan,
         int $paperWidthMm = 80,
         bool $openDrawer = false,
-        int $suratJalanCopies = 2
+        int $suratJalanCopies = 2,
+        ?array $notaCopyMeta = null,
+        ?array $sjCopyMeta = null
     ): string {
         $copies = max(1, min(5, $suratJalanCopies));
-        $buf = $this->buildPenjualanReceipt($penjualan, $paperWidthMm, $openDrawer);
+        $buf = $this->buildPenjualanReceipt($penjualan, $paperWidthMm, $openDrawer, $notaCopyMeta);
 
         for ($i = 1; $i <= $copies; $i++) {
             $copyLabel = match (true) {
@@ -374,7 +425,7 @@ class ThermalEscPosService
                 default => "RANGKAP {$i} / {$copies}",
             };
 
-            $buf .= $this->buildSuratJalanReceipt($penjualan, $paperWidthMm, $copyLabel);
+            $buf .= $this->buildSuratJalanReceipt($penjualan, $paperWidthMm, $copyLabel, $sjCopyMeta);
         }
 
         return $buf;

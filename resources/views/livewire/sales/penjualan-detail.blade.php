@@ -68,46 +68,151 @@
                     x-data="{
                         open: false,
                         busy: false,
-                        async printRawBt(url, fallbackUrl) {
+                        summary: @js($printSummary),
+                        reprintModalOpen: false,
+                        reprintTab: 'request',
+                        reprintMode: 'nota',
+                        reprintUrl: '',
+                        reprintFallbackUrl: '',
+                        reprintMessage: '',
+                        reprintError: '',
+                        reprintSuccess: '',
+                        reprintWaUrl: '',
+                        reprintReason: '',
+                        reprintToken: '',
+                        bypassReason: '',
+                        submittingReprint: false,
+                        csrf() {
+                            return document.querySelector('meta[name=&quot;csrf-token&quot;]')?.content || '';
+                        },
+                        async printRawBt(group, url, fallbackUrl, extra = {}) {
                             this.open = false;
                             const isAndroid = typeof window.isAndroidDevice === 'function'
                                 ? window.isAndroidDevice()
                                 : /Android/i.test(navigator.userAgent || '');
-                            if (!isAndroid) {
+                            if (!isAndroid && !extra.approval_token && !extra.bypass_reason) {
                                 window.open(fallbackUrl, '_blank');
                                 return;
                             }
                             this.busy = true;
+                            this.reprintError = '';
                             try {
                                 const w = localStorage.getItem('ngp_thermal_width') === '58mm' ? 58 : 80;
-                                const res = await fetch(`${url}?width=${w}`, {
-                                    headers: { 'Accept': 'application/json' },
-                                    credentials: 'same-origin'
+                                const res = await fetch(url, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'Accept': 'application/json',
+                                        'X-CSRF-TOKEN': this.csrf()
+                                    },
+                                    credentials: 'same-origin',
+                                    body: JSON.stringify({ width: w, ...extra })
                                 });
-                                if (!res.ok) throw new Error('HTTP ' + res.status);
                                 const data = await res.json();
-                                if (typeof window.triggerRawBtPrint === 'function') {
-                                    window.triggerRawBtPrint(data);
-                                } else {
-                                    window.location.href = data.intent_url || data.direct_url;
+                                if (data.summary) {
+                                    this.summary = data.summary;
                                 }
+                                if (res.status === 423 || data.locked) {
+                                    this.reprintMode = data.document_group || group;
+                                    this.reprintUrl = url;
+                                    this.reprintFallbackUrl = fallbackUrl;
+                                    this.reprintMessage = data.message || 'Dokumen sudah pernah dicetak dan memerlukan izin Owner.';
+                                    this.reprintError = extra.approval_token ? (data.message || 'Kode token tidak valid.') : '';
+                                    this.reprintSuccess = '';
+                                    this.reprintWaUrl = '';
+                                    this.reprintModalOpen = true;
+                                    return;
+                                }
+                                if (!res.ok) throw new Error(data.message || 'HTTP ' + res.status);
+                                this.reprintModalOpen = false;
+                                this.reprintToken = '';
+                                this.bypassReason = '';
+                                if (isAndroid) {
+                                    if (typeof window.triggerRawBtPrint === 'function') {
+                                        window.triggerRawBtPrint(data);
+                                    } else {
+                                        window.location.href = data.intent_url || data.direct_url;
+                                    }
+                                }
+                                $wire.$refresh();
                             } catch (e) {
-                                window.open(fallbackUrl, '_blank');
+                                if (!isAndroid) {
+                                    window.open(fallbackUrl, '_blank');
+                                } else {
+                                    this.reprintError = e.message || 'Gagal menghubungi layanan cetak thermal.';
+                                }
                             } finally {
                                 this.busy = false;
                             }
+                        },
+                        async submitOnlineRequest() {
+                            const reason = (this.reprintReason || '').trim();
+                            if (reason.length < 3) {
+                                this.reprintError = 'Alasan cetak ulang wajib diisi minimal 3 karakter.';
+                                return;
+                            }
+                            this.submittingReprint = true;
+                            this.reprintError = '';
+                            try {
+                                const res = await fetch('{{ route('penjualan.print.request-reprint', $penjualan) }}', {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'Accept': 'application/json',
+                                        'X-CSRF-TOKEN': this.csrf()
+                                    },
+                                    credentials: 'same-origin',
+                                    body: JSON.stringify({
+                                        document_group: this.reprintMode,
+                                        reason: reason
+                                    })
+                                });
+                                const data = await res.json();
+                                if (!res.ok) throw new Error(data.message || 'Gagal mengajukan izin.');
+                                if (data.summary) this.summary = data.summary;
+                                this.reprintSuccess = data.message || 'Permintaan izin telah dikirim ke Owner.';
+                                this.reprintWaUrl = data.wa_url || '';
+                                $wire.$refresh();
+                            } catch (e) {
+                                this.reprintError = e.message || 'Gagal mengirim permintaan.';
+                            } finally {
+                                this.submittingReprint = false;
+                            }
+                        },
+                        async submitTokenPrint() {
+                            const token = (this.reprintToken || '').replace(/\D+/g, '');
+                            if (token.length < 6) {
+                                this.reprintError = 'Masukkan kode token 6 digit dari Owner.';
+                                return;
+                            }
+                            await this.printRawBt(this.reprintMode, this.reprintUrl, this.reprintFallbackUrl, { approval_token: token });
+                        },
+                        async submitBypassPrint() {
+                            const reason = (this.bypassReason || '').trim();
+                            if (reason.length < 3) {
+                                this.reprintError = 'Alasan cetak ulang wajib diisi minimal 3 karakter.';
+                                return;
+                            }
+                            await this.printRawBt(this.reprintMode, this.reprintUrl, this.reprintFallbackUrl, { bypass_reason: reason });
                         }
                     }"
                     @click.outside="open = false"
                 >
                     <button
                         type="button"
-                        @click="printRawBt('{{ route('penjualan.print.thermal.rawbt', $penjualan) }}', '{{ route('penjualan.print.thermal', $penjualan) }}')"
+                        @click="printRawBt('nota', '{{ route('penjualan.print.thermal.rawbt', $penjualan) }}', '{{ route('penjualan.print.thermal', $penjualan) }}')"
                         :disabled="busy"
                         class="btn btn-dark shadow-sm"
                         title="Cetak Langsung Struk Thermal 80mm"
                     >
-                        <i class="bi bi-printer-fill me-1"></i>Struk Kasir
+                        <i class="bi me-1" :class="summary.nota.locked && !summary.nota.has_approved_request ? 'bi-lock-fill text-warning' : 'bi-printer-fill'"></i>
+                        <span>Struk Kasir</span>
+                        <template x-if="summary.nota.has_approved_request">
+                            <span class="badge bg-success ms-1">ACC</span>
+                        </template>
+                        <template x-if="summary.nota.locked && !summary.nota.has_approved_request">
+                            <span class="badge bg-warning text-dark ms-1" x-text="summary.nota.print_count + 'x'"></span>
+                        </template>
                     </button>
                     <button
                         type="button"
@@ -118,24 +223,39 @@
                     >
                         <span class="visually-hidden">Opsi Cetak</span>
                     </button>
-                    <ul class="dropdown-menu dropdown-menu-end shadow-sm" :class="open ? 'show' : ''" style="min-width: 245px;">
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm" :class="open ? 'show' : ''" style="min-width: 265px;">
                         <li class="dropdown-header small text-uppercase fw-bold text-muted">Thermal 80mm (RawBT)</li>
                         <li>
-                            <button type="button" class="dropdown-item d-flex align-items-center gap-2 py-2" @click="printRawBt('{{ route('penjualan.print.thermal.rawbt', $penjualan) }}', '{{ route('penjualan.print.thermal', $penjualan) }}')">
-                                <i class="bi bi-receipt-cutoff text-dark"></i>
-                                <span>Cetak Struk Kasir</span>
+                            <button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-2 py-2" @click="printRawBt('nota', '{{ route('penjualan.print.thermal.rawbt', $penjualan) }}', '{{ route('penjualan.print.thermal', $penjualan) }}')">
+                                <span class="d-flex align-items-center gap-2">
+                                    <i class="bi bi-receipt-cutoff text-dark"></i>
+                                    <span>Cetak Struk Kasir</span>
+                                </span>
+                                <template x-if="summary.nota.locked">
+                                    <span class="badge" :class="summary.nota.has_approved_request ? 'bg-success' : 'bg-warning-subtle text-warning-emphasis'" x-text="summary.nota.has_approved_request ? 'Izin Aktif' : 'Terkunci'"></span>
+                                </template>
                             </button>
                         </li>
                         <li>
-                            <button type="button" class="dropdown-item d-flex align-items-center gap-2 py-2" @click="printRawBt('{{ route('penjualan.print.thermal-paket.rawbt', $penjualan) }}', '{{ route('penjualan.print.thermal', $penjualan) }}')">
-                                <i class="bi bi-files text-success"></i>
-                                <span>Struk + 2x Surat Jalan (3 Lembar)</span>
+                            <button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-2 py-2" @click="printRawBt('paket', '{{ route('penjualan.print.thermal-paket.rawbt', $penjualan) }}', '{{ route('penjualan.print.thermal', $penjualan) }}')">
+                                <span class="d-flex align-items-center gap-2">
+                                    <i class="bi bi-files text-success"></i>
+                                    <span>Struk + 2x SJ (3 Lembar)</span>
+                                </span>
+                                <template x-if="summary.paket.locked">
+                                    <span class="badge" :class="summary.paket.can_print_now ? 'bg-success' : 'bg-warning-subtle text-warning-emphasis'" x-text="summary.paket.can_print_now ? 'Izin Aktif' : 'Terkunci'"></span>
+                                </template>
                             </button>
                         </li>
                         <li>
-                            <button type="button" class="dropdown-item d-flex align-items-center gap-2 py-2" @click="printRawBt('{{ route('penjualan.print.surat-jalan.rawbt', $penjualan) }}', '{{ route('penjualan.print.surat-jalan-thermal', $penjualan) }}')">
-                                <i class="bi bi-truck text-secondary"></i>
-                                <span>Surat Jalan Thermal (Tanpa Harga)</span>
+                            <button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-2 py-2" @click="printRawBt('surat_jalan', '{{ route('penjualan.print.surat-jalan.rawbt', $penjualan) }}', '{{ route('penjualan.print.surat-jalan-thermal', $penjualan) }}')">
+                                <span class="d-flex align-items-center gap-2">
+                                    <i class="bi bi-truck text-secondary"></i>
+                                    <span>Surat Jalan Thermal</span>
+                                </span>
+                                <template x-if="summary.surat_jalan.locked">
+                                    <span class="badge" :class="summary.surat_jalan.has_approved_request ? 'bg-success' : 'bg-warning-subtle text-warning-emphasis'" x-text="summary.surat_jalan.has_approved_request ? 'Izin Aktif' : 'Terkunci'"></span>
+                                </template>
                             </button>
                         </li>
                         <li><hr class="dropdown-divider"></li>
@@ -152,12 +272,127 @@
                             </a>
                         </li>
                     </ul>
+
+                    <!-- Modal Izin Cetak Ulang (RawBT Locked) -->
+                    <template x-if="reprintModalOpen">
+                        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(15,23,42,0.58); z-index: 1080;" role="dialog">
+                            <div class="modal-dialog modal-dialog-centered">
+                                <div class="modal-content border-0 shadow-lg rounded-4 text-start">
+                                    <div class="modal-header bg-dark text-white rounded-top-4">
+                                        <div>
+                                            <h6 class="modal-title fw-bold mb-0">
+                                                <i class="bi bi-lock-fill text-warning me-2"></i>Dokumen Terkunci (Batas 1x Cetak)
+                                            </h6>
+                                            <div class="small text-white-50">{{ $penjualan->no_penjualan }}</div>
+                                        </div>
+                                        <button type="button" class="btn-close btn-close-white" @click="reprintModalOpen = false"></button>
+                                    </div>
+                                    <div class="modal-body p-4">
+                                        <div class="alert alert-warning py-2 px-3 small mb-3" x-text="reprintMessage"></div>
+
+                                        <template x-if="reprintError">
+                                            <div class="alert alert-danger py-2 px-3 small mb-3" x-text="reprintError"></div>
+                                        </template>
+
+                                        <template x-if="reprintSuccess">
+                                            <div class="alert alert-success py-2 px-3 small mb-3">
+                                                <div class="fw-bold mb-2" x-text="reprintSuccess"></div>
+                                                <div class="d-flex gap-2">
+                                                    <a :href="reprintWaUrl" target="_blank" class="btn btn-sm btn-success flex-fill">
+                                                        <i class="bi bi-whatsapp me-1"></i>Kirim Info ke WA Owner
+                                                    </a>
+                                                    <button type="button" class="btn btn-sm btn-outline-success" @click="printRawBt(reprintMode, reprintUrl, reprintFallbackUrl)">
+                                                        Cek &amp; Cetak
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </template>
+
+                                        <ul class="nav nav-pills nav-fill bg-light p-1 rounded-3 mb-3">
+                                            <li class="nav-item">
+                                                <button type="button" class="nav-link py-1 small fw-semibold" :class="reprintTab === 'request' ? 'active' : 'text-dark'" @click="reprintTab = 'request'; reprintError = ''">
+                                                    Ajukan Izin Owner
+                                                </button>
+                                            </li>
+                                            <li class="nav-item">
+                                                <button type="button" class="nav-link py-1 small fw-semibold" :class="reprintTab === 'token' ? 'active' : 'text-dark'" @click="reprintTab = 'token'; reprintError = ''">
+                                                    Kode Token 6 Digit
+                                                </button>
+                                            </li>
+                                        </ul>
+
+                                        <template x-if="reprintTab === 'request'">
+                                            <div>
+                                                <label class="form-label small fw-bold">Alasan Cetak Ulang <span class="text-danger">*</span></label>
+                                                <div class="d-flex flex-wrap gap-1 mb-2">
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 rounded-pill" style="font-size: 0.72rem;" @click="reprintReason = 'Kertas thermal habis / macet di tengah cetak'">Kertas macet</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 rounded-pill" style="font-size: 0.72rem;" @click="reprintReason = 'Nota pelanggan rusak / hilang'">Nota hilang</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 rounded-pill" style="font-size: 0.72rem;" @click="reprintReason = 'Salah pilih format kertas (A4 / Thermal)'">Salah format</button>
+                                                </div>
+                                                <textarea x-model="reprintReason" rows="2" class="form-control form-control-sm mb-3" placeholder="Tuliskan alasan singkat..."></textarea>
+                                                <button type="button" class="btn btn-primary btn-sm w-100 fw-semibold" :disabled="submittingReprint" @click="submitOnlineRequest()">
+                                                    <i class="bi bi-send me-1"></i>Kirim Permintaan Izin ke Owner
+                                                </button>
+                                            </div>
+                                        </template>
+
+                                        <template x-if="reprintTab === 'token'">
+                                            <div>
+                                                <label class="form-label small fw-bold">Kode Token 6 Digit Sekali Pakai dari Owner</label>
+                                                <input
+                                                    type="text"
+                                                    x-model="reprintToken"
+                                                    inputmode="numeric"
+                                                    maxlength="7"
+                                                    class="form-control text-center fw-bold font-monospace fs-4 mb-3"
+                                                    style="letter-spacing: 0.3em;"
+                                                    placeholder="000-000"
+                                                >
+                                                <button type="button" class="btn btn-dark btn-sm w-100 fw-semibold" :disabled="busy" @click="submitTokenPrint()">
+                                                    <i class="bi bi-printer-fill me-1"></i>Verifikasi Kode &amp; Cetak COPY
+                                                </button>
+                                            </div>
+                                        </template>
+
+                                        @can('bypass_print_limit')
+                                            <div class="border-top mt-3 pt-3">
+                                                <div class="small fw-bold text-dark mb-1">
+                                                    <i class="bi bi-shield-fill-check text-primary me-1"></i>Akses Khusus (Bypass) — Cetak Ulang Langsung
+                                                </div>
+                                                <div class="d-flex flex-wrap gap-1 mb-2">
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 rounded-pill" style="font-size: 0.72rem;" @click="bypassReason = 'Kertas thermal habis / macet'">Kertas macet</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 rounded-pill" style="font-size: 0.72rem;" @click="bypassReason = 'Nota pelanggan hilang / rusak'">Nota hilang</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 rounded-pill" style="font-size: 0.72rem;" @click="bypassReason = 'Cetak ulang resmi atas persetujuan Owner'">Arsip Owner</button>
+                                                </div>
+                                                <div class="input-group input-group-sm">
+                                                    <input type="text" x-model="bypassReason" class="form-control" placeholder="Wajib isi alasan cetak ulang...">
+                                                    <button type="button" class="btn btn-dark fw-semibold" :disabled="busy" @click="submitBypassPrint()">
+                                                        Cetak COPY
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        @endcan
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
                 </div>
-                <a href="{{ route('penjualan.print.faktur', $penjualan) }}" target="_blank" class="btn btn-sm btn-primary shadow-sm flex-fill flex-md-grow-0">
-                    <i class="bi bi-file-earmark-text me-1"></i>Faktur A4
+                <a href="{{ route('penjualan.print.faktur', $penjualan) }}" target="_blank" class="btn btn-sm {{ $printSummary['nota']['locked'] && ! $printSummary['nota']['has_approved_request'] ? 'btn-outline-primary' : 'btn-primary' }} shadow-sm flex-fill flex-md-grow-0">
+                    <i class="bi {{ $printSummary['nota']['locked'] && ! $printSummary['nota']['has_approved_request'] ? 'bi-lock-fill text-warning' : 'bi-file-earmark-text' }} me-1"></i>Faktur A4
+                    @if ($printSummary['nota']['has_approved_request'])
+                        <span class="badge bg-success ms-1">ACC</span>
+                    @elseif ($printSummary['nota']['locked'])
+                        <span class="badge bg-warning text-dark ms-1">{{ $printSummary['nota']['print_count'] }}x</span>
+                    @endif
                 </a>
-                <a href="{{ route('penjualan.print.surat-jalan', $penjualan) }}" target="_blank" class="btn btn-sm btn-success shadow-sm flex-fill flex-md-grow-0">
-                    <i class="bi bi-clipboard2-check me-1"></i>Surat Jalan A4
+                <a href="{{ route('penjualan.print.surat-jalan', $penjualan) }}" target="_blank" class="btn btn-sm {{ $printSummary['surat_jalan']['locked'] && ! $printSummary['surat_jalan']['has_approved_request'] ? 'btn-outline-success' : 'btn-success' }} shadow-sm flex-fill flex-md-grow-0">
+                    <i class="bi {{ $printSummary['surat_jalan']['locked'] && ! $printSummary['surat_jalan']['has_approved_request'] ? 'bi-lock-fill text-warning' : 'bi-clipboard2-check' }} me-1"></i>Surat Jalan A4
+                    @if ($printSummary['surat_jalan']['has_approved_request'])
+                        <span class="badge bg-success ms-1">ACC</span>
+                    @elseif ($printSummary['surat_jalan']['locked'])
+                        <span class="badge bg-warning text-dark ms-1">{{ $printSummary['surat_jalan']['print_count'] }}x</span>
+                    @endif
                 </a>
                 @can('cancel_sales')
                     <button type="button" wire:click="openCancelModal" class="btn btn-sm btn-outline-danger shadow-sm flex-fill flex-md-grow-0">
@@ -481,6 +716,203 @@
             </div>
         </div>
     </div>
+
+    <!-- Card Status & Riwayat Cetak Dokumen -->
+    @if (! $isBatal)
+        <div class="card border-0 shadow-sm mt-4">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-shield-lock text-primary"></i>
+                    <h6 class="fw-bold mb-0">Status Kunci &amp; Riwayat Cetak Dokumen</h6>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span class="badge {{ $printSummary['nota']['locked'] ? ($printSummary['nota']['has_approved_request'] ? 'bg-success' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle') : 'bg-light text-secondary border' }}">
+                        Faktur/Struk:
+                        @if (! $printSummary['nota']['locked'])
+                            Belum Dicetak (0/1)
+                        @elseif ($printSummary['nota']['has_approved_request'])
+                            Izin Aktif (Sudah {{ $printSummary['nota']['print_count'] }}x)
+                        @elseif ($printSummary['nota']['has_pending_request'])
+                            Menunggu ACC ({{ $printSummary['nota']['print_count'] }}x)
+                        @else
+                            Terkunci ({{ $printSummary['nota']['print_count'] }}x)
+                        @endif
+                    </span>
+                    <span class="badge {{ $printSummary['surat_jalan']['locked'] ? ($printSummary['surat_jalan']['has_approved_request'] ? 'bg-success' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle') : 'bg-light text-secondary border' }}">
+                        Surat Jalan:
+                        @if (! $printSummary['surat_jalan']['locked'])
+                            Belum Dicetak (0/1)
+                        @elseif ($printSummary['surat_jalan']['has_approved_request'])
+                            Izin Aktif (Sudah {{ $printSummary['surat_jalan']['print_count'] }}x)
+                        @elseif ($printSummary['surat_jalan']['has_pending_request'])
+                            Menunggu ACC ({{ $printSummary['surat_jalan']['print_count'] }}x)
+                        @else
+                            Terkunci ({{ $printSummary['surat_jalan']['print_count'] }}x)
+                        @endif
+                    </span>
+                    @can('approve_reprint_requests')
+                        <button type="button" wire:click="openTokenModal('nota')" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-key-fill me-1"></i>Buat Token 6 Digit
+                        </button>
+                    @endcan
+                </div>
+            </div>
+            <div class="card-body p-0">
+                @if ($activeTokens->isNotEmpty())
+                    <div class="p-3 bg-success-subtle border-bottom">
+                        <div class="small fw-bold text-success mb-2">
+                            <i class="bi bi-key-fill me-1"></i>Kode Token Cetak Ulang Aktif (Sekali Pakai):
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            @foreach ($activeTokens as $tok)
+                                <div class="bg-white rounded-3 border border-success-subtle px-3 py-2 d-flex align-items-center gap-2 shadow-sm" x-data="{ copied: false }">
+                                    <span class="badge {{ $tok->document_group->badgeClass() }}">{{ $tok->document_group->shortLabel() }}</span>
+                                    <span class="fw-bold font-monospace fs-6 text-dark" style="letter-spacing: 0.14em;">{{ $tok->formattedToken() }}</span>
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm btn-outline-secondary py-0 px-2"
+                                        title="Salin kode"
+                                        @click="navigator.clipboard?.writeText('{{ $tok->approval_token }}'); copied = true; setTimeout(() => copied = false, 1500);"
+                                    >
+                                        <i class="bi" :class="copied ? 'bi-check-lg text-success' : 'bi-clipboard'"></i>
+                                    </button>
+                                    <a
+                                        href="https://wa.me/?text={{ rawurlencode("*KODE TOKEN CETAK ULANG*\nNo. Nota: {$penjualan->no_penjualan}\nDokumen: {$tok->document_group->label()}\nKode (1x Pakai): {$tok->formattedToken()}\nBerlaku s/d: ".($tok->expires_at?->format('d/m/Y H:i') ?? '-')) }}"
+                                        target="_blank"
+                                        class="btn btn-sm btn-success py-0 px-2"
+                                        title="Kirim kode ke kasir via WA"
+                                    >
+                                        <i class="bi bi-whatsapp"></i>
+                                    </a>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+
+                @if ($printLogs->isNotEmpty())
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead class="table-light small text-muted">
+                                <tr>
+                                    <th class="ps-3">Cetakan</th>
+                                    <th>Dokumen &amp; Format</th>
+                                    <th>Dicetak Oleh</th>
+                                    <th>Otorisasi &amp; Alasan</th>
+                                    <th class="text-end pe-3">Waktu</th>
+                                </tr>
+                            </thead>
+                            <tbody class="small">
+                                @foreach ($printLogs as $log)
+                                    <tr>
+                                        <td class="ps-3">
+                                            @if ($log->isCopy())
+                                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle">COPY #{{ $log->print_number }}</span>
+                                            @else
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle">ASLI #1</span>
+                                            @endif
+                                        </td>
+                                        <td>
+                                            <span class="fw-semibold text-dark">{{ $log->formatLabel() }}</span>
+                                        </td>
+                                        <td>{{ $log->printer?->name ?? 'Sistem' }}</td>
+                                        <td>
+                                            <span class="text-dark">{{ $log->authorizationLabel() }}</span>
+                                            @if ($log->approver)
+                                                <span class="text-muted">({{ $log->approver->name }})</span>
+                                            @endif
+                                            @if ($log->reason)
+                                                <div class="text-muted" style="font-size: 0.76rem;">Alasan: {{ $log->reason }}</div>
+                                            @endif
+                                        </td>
+                                        <td class="text-end pe-3 font-monospace text-muted">
+                                            {{ $log->printed_at?->format('d/m/Y H:i') }}
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @else
+                    <div class="p-3 text-center text-muted small">
+                        Belum ada dokumen yang dicetak untuk transaksi ini. Cetakan ke-1 untuk Faktur/Struk dan Surat Jalan dapat langsung dilakukan.
+                    </div>
+                @endif
+            </div>
+        </div>
+    @endif
+
+    <!-- Modal Buat Token Cepat (Khusus Owner / Approver) -->
+    @if ($isTokenModalOpen)
+        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(15,23,42,0.55);" role="dialog">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content border-0 shadow-lg rounded-4">
+                    <div class="modal-header border-bottom">
+                        <h6 class="modal-title fw-bold">
+                            <i class="bi bi-key-fill text-primary me-2"></i>Terbitkan Kode Token Cetak Ulang
+                        </h6>
+                        <button type="button" wire:click="closeTokenModal" class="btn-close"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        @if ($generatedTokenCode)
+                            <div class="alert alert-success text-center mb-3">
+                                <div class="small fw-semibold mb-1">Kode Token 1x Pakai ({{ $generatedTokenDocLabel }})</div>
+                                <div class="display-6 fw-bold font-monospace text-dark my-2" style="letter-spacing: 0.2em;">
+                                    {{ $generatedTokenCode }}
+                                </div>
+                                <div class="small text-muted mb-3">Berikan kode ini ke kasir. Hangus otomatis setelah 1x cetak.</div>
+                                <a
+                                    href="https://wa.me/?text={{ rawurlencode("*KODE TOKEN CETAK ULANG*\nNo. Nota: {$penjualan->no_penjualan}\nDokumen: {$generatedTokenDocLabel}\nKode (1x Pakai): {$generatedTokenCode}\nBerlaku {$tokenValidHours} jam.") }}"
+                                    target="_blank"
+                                    class="btn btn-sm btn-success"
+                                >
+                                    <i class="bi bi-whatsapp me-1"></i>Kirim Kode ke Kasir via WA
+                                </a>
+                            </div>
+                        @endif
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-8">
+                                <label class="form-label small fw-bold">Dokumen</label>
+                                <select wire:model="tokenDocumentGroup" class="form-select form-select-sm">
+                                    <option value="nota">Faktur A4 / Struk Thermal</option>
+                                    <option value="surat_jalan">Surat Jalan A4 / Thermal</option>
+                                    <option value="paket">Paket (Struk + Surat Jalan)</option>
+                                </select>
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small fw-bold">Berlaku</label>
+                                <select wire:model="tokenValidHours" class="form-select form-select-sm">
+                                    <option value="2">2 Jam</option>
+                                    <option value="6">6 Jam</option>
+                                    <option value="24">24 Jam</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="form-label small fw-bold">Alasan Cetak Ulang <span class="text-danger">*</span></label>
+                            <input
+                                type="text"
+                                wire:model="tokenReason"
+                                class="form-control form-control-sm @error('tokenReason') is-invalid @enderror"
+                                placeholder="Contoh: Kertas thermal habis di tengah cetak"
+                            >
+                            @error('tokenReason')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+                    </div>
+                    <div class="modal-footer border-top">
+                        <button type="button" wire:click="closeTokenModal" class="btn btn-sm btn-outline-secondary">Tutup</button>
+                        <button type="button" wire:click="generateQuickToken" class="btn btn-sm btn-primary" wire:loading.attr="disabled">
+                            <i class="bi bi-key-fill me-1"></i>Terbitkan Kode 6 Digit
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
 
     <!-- Modal Konfirmasi Pembatalan Nota (Void) -->
     @if ($isCancelModalOpen)

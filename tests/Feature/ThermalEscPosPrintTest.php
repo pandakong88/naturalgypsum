@@ -164,9 +164,12 @@ test('endpoint thermal RawBT penjualan menghasilkan struk ESC/POS lengkap dan me
         ->and($decodedSj)->not->toContain('Rp 235.000')
         ->and($decodedSj)->toContain("\x1DV\x42\x00");
 
-    // Paket 1-Klik 3 Lembar Auto-Cut (default): 1 Struk Kasir + 2 Surat Jalan + 3x perintah potong
+    // Paket 1-Klik 3 Lembar Auto-Cut (default): 1 Struk Kasir + 2 Surat Jalan + 3x perintah potong (pakai bypass Owner karena sudah dicetak sebelumnya)
     $resPaket = $this->actingAs($this->owner)
-        ->getJson(route('penjualan.print.thermal-paket.rawbt', ['penjualan' => $penjualan, 'width' => 80]))
+        ->postJson(route('penjualan.print.thermal-paket.rawbt', $penjualan), [
+            'width' => 80,
+            'bypass_reason' => 'Verifikasi cetak paket 3 lembar',
+        ])
         ->assertOk();
 
     $decodedPaket = base64_decode($resPaket->json('base64'), true);
@@ -178,7 +181,11 @@ test('endpoint thermal RawBT penjualan menghasilkan struk ESC/POS lengkap dan me
 
     // Opsi sj_copies=1 tetap didukung jika dibutuhkan (1 Struk + 1 SJ = 2x potong)
     $resPaket1Sj = $this->actingAs($this->owner)
-        ->getJson(route('penjualan.print.thermal-paket.rawbt', ['penjualan' => $penjualan, 'width' => 80, 'sj_copies' => 1]))
+        ->postJson(route('penjualan.print.thermal-paket.rawbt', $penjualan), [
+            'width' => 80,
+            'sj_copies' => 1,
+            'bypass_reason' => 'Verifikasi cetak paket 1 SJ',
+        ])
         ->assertOk();
 
     $decodedPaket1Sj = base64_decode($resPaket1Sj->json('base64'), true);
@@ -329,7 +336,7 @@ test('surat jalan menghitung total muatan fisik per satuan dengan akurat untuk p
         ->and($decoded)->not->toContain('lbr eceran');
 
     $this->actingAs($this->owner)
-        ->get(route('penjualan.print.surat-jalan-thermal', $penjualan))
+        ->post(route('penjualan.print.surat-jalan-thermal', $penjualan), ['bypass_reason' => 'Preview kalibrasi SJ'])
         ->assertOk()
         ->assertSee('QTY: 1 lbr (6 m)')
         ->assertSee('3 lbr (15 m)')
@@ -343,7 +350,7 @@ test('surat jalan menghitung total muatan fisik per satuan dengan akurat untuk p
         ->and($ringkasanCampur['summary_text'])->toBe('3 lbr (15 m), 5 btg');
 
     $this->actingAs($this->owner)
-        ->get(route('penjualan.print.surat-jalan', $penjualan))
+        ->post(route('penjualan.print.surat-jalan', $penjualan), ['bypass_reason' => 'Verifikasi cetak SJ A4'])
         ->assertOk()
         ->assertSee('3 lbr (15 m), 5 btg');
 });

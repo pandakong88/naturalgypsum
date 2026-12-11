@@ -96,6 +96,8 @@ class RoleAndPermissionSeeder extends Seeder
             'cancel_sales',
             'apply_sales_discount',
             'override_sales_price',
+            'approve_reprint_requests',
+            'bypass_print_limit',
 
             // Payments (Phase 3+ readiness)
             'view_payments',

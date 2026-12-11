@@ -7,6 +7,7 @@ use App\Http\Controllers\Purchasing\HutangSupplierPrintController;
 use App\Http\Controllers\Purchasing\PembelianPrintController;
 use App\Http\Controllers\Sales\PenjualanPrintController;
 use App\Livewire\Admin\ActivityLogIndex;
+use App\Livewire\Admin\PrintApprovalIndex;
 use App\Livewire\Admin\ProfilPerusahaanIndex;
 use App\Livewire\Admin\RoleIndex;
 use App\Livewire\Admin\UserIndex;
@@ -126,13 +127,16 @@ Route::middleware('auth')->group(function () {
         Route::get('/', PenjualanIndex::class)->name('index');
         Route::get('/create', PenjualanCreate::class)->name('create');
         Route::get('/{id}', PenjualanDetail::class)->name('show');
-        Route::get('/{penjualan}/cetak/faktur', [PenjualanPrintController::class, 'faktur'])->name('print.faktur');
-        Route::get('/{penjualan}/cetak/surat-jalan', [PenjualanPrintController::class, 'suratJalan'])->name('print.surat-jalan');
-        Route::get('/{penjualan}/cetak/surat-jalan-thermal', [PenjualanPrintController::class, 'suratJalanThermal'])->name('print.surat-jalan-thermal');
-        Route::get('/{penjualan}/cetak/surat-jalan/rawbt', [PenjualanPrintController::class, 'suratJalanRawBt'])->name('print.surat-jalan.rawbt');
-        Route::get('/{penjualan}/cetak/thermal', [PenjualanPrintController::class, 'thermal'])->name('print.thermal');
-        Route::get('/{penjualan}/cetak/thermal/rawbt', [PenjualanPrintController::class, 'thermalRawBt'])->name('print.thermal.rawbt');
-        Route::get('/{penjualan}/cetak/thermal-paket/rawbt', [PenjualanPrintController::class, 'thermalPaketRawBt'])->name('print.thermal-paket.rawbt');
+        Route::get('/{penjualan}/cetak/status', [PenjualanPrintController::class, 'printStatus'])->name('print.status');
+        Route::post('/{penjualan}/cetak/request-reprint', [PenjualanPrintController::class, 'requestReprint'])->name('print.request-reprint');
+        Route::post('/{penjualan}/cetak/consume-browser', [PenjualanPrintController::class, 'consumeBrowserPrint'])->name('print.consume-browser');
+        Route::match(['get', 'post'], '/{penjualan}/cetak/faktur', [PenjualanPrintController::class, 'faktur'])->name('print.faktur');
+        Route::match(['get', 'post'], '/{penjualan}/cetak/surat-jalan', [PenjualanPrintController::class, 'suratJalan'])->name('print.surat-jalan');
+        Route::match(['get', 'post'], '/{penjualan}/cetak/surat-jalan-thermal', [PenjualanPrintController::class, 'suratJalanThermal'])->name('print.surat-jalan-thermal');
+        Route::match(['get', 'post'], '/{penjualan}/cetak/surat-jalan/rawbt', [PenjualanPrintController::class, 'suratJalanRawBt'])->name('print.surat-jalan.rawbt');
+        Route::match(['get', 'post'], '/{penjualan}/cetak/thermal', [PenjualanPrintController::class, 'thermal'])->name('print.thermal');
+        Route::match(['get', 'post'], '/{penjualan}/cetak/thermal/rawbt', [PenjualanPrintController::class, 'thermalRawBt'])->name('print.thermal.rawbt');
+        Route::match(['get', 'post'], '/{penjualan}/cetak/thermal-paket/rawbt', [PenjualanPrintController::class, 'thermalPaketRawBt'])->name('print.thermal-paket.rawbt');
     });
 
     // Payments & Receivables (Phase 5)
@@ -185,6 +189,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/profil-perusahaan', ProfilPerusahaanIndex::class)->name('profil-perusahaan.index');
         Route::get('/users', UserIndex::class)->name('users.index');
         Route::get('/roles', RoleIndex::class)->name('roles.index');
+        Route::get('/izin-cetak', PrintApprovalIndex::class)->name('izin-cetak.index');
         Route::get('/activity-logs', ActivityLogIndex::class)->name('activity-logs.index');
     });
 

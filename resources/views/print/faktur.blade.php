@@ -21,6 +21,8 @@
             line-height: 1.45;
         }
         .page-container {
+            position: relative;
+            overflow: hidden;
             max-width: 820px;
             margin: 0 auto;
             background: #ffffff;
@@ -28,6 +30,59 @@
             box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
             border-radius: 6px;
             transition: max-width 0.2s ease;
+        }
+        .copy-watermark {
+            position: absolute;
+            top: 48%;
+            left: 50%;
+            transform: translate(-50%, -50%) rotate(-32deg);
+            font-size: 76px;
+            font-weight: 900;
+            letter-spacing: 6px;
+            color: rgba(220, 38, 38, 0.13);
+            border: 6px solid rgba(220, 38, 38, 0.16);
+            padding: 8px 28px;
+            border-radius: 12px;
+            pointer-events: none;
+            user-select: none;
+            white-space: nowrap;
+            z-index: 5;
+        }
+        .copy-meta-banner {
+            position: relative;
+            z-index: 10;
+            background: #fef2f2;
+            border: 1.5px dashed #dc2626;
+            color: #991b1b;
+            border-radius: 6px;
+            padding: 7px 12px;
+            margin-bottom: 14px;
+            font-size: 11px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .print-done-banner {
+            display: none;
+            max-width: 820px;
+            margin: 0 auto 14px auto;
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            color: #065f46;
+            border-radius: 6px;
+            padding: 10px 14px;
+            font-size: 12.5px;
+            font-weight: 600;
+        }
+        body.print-consumed-done .print-done-banner {
+            display: block;
+        }
+        @media print {
+            body.print-consumed-done .page-container {
+                display: none !important;
+            }
         }
 
         /* Screen Action Bar */
@@ -632,8 +687,28 @@
         </div>
     </div>
 
+    <div class="print-done-banner">
+        Dokumen ini telah selesai dicetak (kuota cetak terpakai). Tutup tab ini atau ajukan izin cetak ulang ke Owner jika perlu mencetak lagi.
+    </div>
+
     <!-- Printable Invoice Page -->
     <div class="page-container" id="invoiceContainer">
+
+        @if (!empty($copyMeta['is_copy']))
+            <div class="copy-watermark">COPY #{{ $copyMeta['print_number'] ?? 2 }}</div>
+            <div class="copy-meta-banner">
+                <strong>SALINAN / CETAK ULANG KE-{{ $copyMeta['print_number'] ?? 2 }} (COPY)</strong>
+                <span>
+                    Disetujui: <strong>{{ $copyMeta['approved_by'] ?? 'Owner' }}</strong>
+                    @if (!empty($copyMeta['printed_at']))
+                        &bull; {{ $copyMeta['printed_at'] }} WIB
+                    @endif
+                    @if (!empty($copyMeta['reason']))
+                        &bull; Alasan: {{ $copyMeta['reason'] }}
+                    @endif
+                </span>
+            </div>
+        @endif
 
         @php
             $toko = \App\Domains\Administration\Models\ProfilPerusahaan::getSettings();
@@ -954,6 +1029,17 @@
                 event.target.classList.add('active');
             }
         }
+
+        window.addEventListener('afterprint', function () {
+            document.body.classList.add('print-consumed-done');
+            const printBtn = document.querySelector('.action-bar .btn-primary');
+            if (printBtn) {
+                printBtn.disabled = true;
+                printBtn.style.opacity = '0.55';
+                printBtn.style.cursor = 'not-allowed';
+                printBtn.textContent = 'Sudah Dicetak (Terkunci)';
+            }
+        });
     </script>
 </body>
 </html>

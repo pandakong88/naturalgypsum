@@ -167,6 +167,22 @@
                 <span>Role & Hak Akses</span>
             </a>
         @endcan
+        @can('approve_reprint_requests')
+            @php
+                $pendingReprintCount = \App\Domains\Audit\Models\PrintApprovalRequest::query()
+                    ->where('status', \App\Domains\Audit\Enums\PrintApprovalStatus::Pending->value)
+                    ->count();
+            @endphp
+            <a href="{{ route('admin.izin-cetak.index') }}" class="nav-link {{ request()->routeIs('admin.izin-cetak.*') ? 'active' : '' }}" title="Izin Cetak Ulang">
+                <i class="bi bi-printer"></i>
+                <span class="d-flex align-items-center justify-content-between flex-grow-1 gap-2">
+                    <span>Izin Cetak Ulang</span>
+                    @if ($pendingReprintCount > 0)
+                        <span class="badge rounded-pill bg-danger" style="font-size: 0.68rem;">{{ $pendingReprintCount }}</span>
+                    @endif
+                </span>
+            </a>
+        @endcan
         @if(auth()->user()?->can('view_price_history') || auth()->user()?->can('view_products'))
             <a href="{{ route('master.riwayat-harga.index') }}" class="nav-link {{ request()->routeIs('master.riwayat-harga.*') ? 'active' : '' }}" title="Riwayat Harga">
                 <i class="bi bi-clock-history"></i>
