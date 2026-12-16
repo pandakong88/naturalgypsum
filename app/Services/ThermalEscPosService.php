@@ -5,6 +5,12 @@ namespace App\Services;
 use App\Domains\Administration\Models\ProfilPerusahaan;
 use App\Domains\Catalog\Enums\SatuanProduk;
 use App\Domains\Receivables\Models\Pembayaran;
+use App\Domains\Returns\Enums\KondisiBarangRetur;
+use App\Domains\Returns\Enums\MetodePenyelesaianRetur;
+use App\Domains\Returns\Enums\MetodePenyelesaianReturSupplier;
+use App\Domains\Returns\Enums\SumberStokReturSupplier;
+use App\Domains\Returns\Models\ReturPelanggan;
+use App\Domains\Returns\Models\ReturSupplier;
 use App\Domains\Sales\Models\Penjualan;
 use Illuminate\Support\Facades\Storage;
 
@@ -353,6 +359,15 @@ class ThermalEscPosService
                     $buf .= $this->wrapLeft('> '.$pkgNote['badge_text'], $width, 3);
                 }
 
+                $beliLewat = $detail->pemenuhanBeliLewat;
+                if ($beliLewat && ! $beliLewat->isDibatalkan()) {
+                    $supLabel = $beliLewat->supplier ? ' ('.$beliLewat->supplier->nama_supplier.')' : '';
+                    $buf .= $this->boldOn();
+                    $buf .= $this->wrapLeft('> [BELI LEWAT] Muat Gudang: '.$beliLewat->getGudangBreakdownText(), $width, 3);
+                    $buf .= $this->wrapLeft('> Ambil Supplier'.$supLabel.': '.$beliLewat->getSupplierBreakdownText(), $width, 3);
+                    $buf .= $this->boldOff();
+                }
+
                 $itemNo++;
             }
         }
@@ -512,6 +527,298 @@ class ThermalEscPosService
         $buf .= $this->alignCenter();
         $buf .= $this->line('Terima Kasih Atas Pembayaran Anda');
         $buf .= $this->line('Simpan struk sebagai bukti sah');
+        $buf .= $this->boldOn();
+        $buf .= $this->line('*** '.($toko->nama_toko ?: 'Natural Gypsum & PVC').' ***');
+        $buf .= $this->boldOff();
+
+        $buf .= $this->feedAndCut(4);
+
+        return $buf;
+    }
+
+    /**
+     * Hasilkan binary ESC/POS untuk Bukti Retur / Nota Kredit Pelanggan (80mm / 58mm + Auto-Cut).
+     */
+    public function buildReturPelangganReceipt(ReturPelanggan $retur, int $paperWidthMm = 80): string
+    {
+        $toko = ProfilPerusahaan::getSettings();
+        $width = $this->getLineWidth($paperWidthMm);
+        $buf = $this->initPrinter();
+
+        $buf .= $this->alignCenter();
+        $buf .= $this->buildLogoRaster($toko, $paperWidthMm);
+        $buf .= $this->boldOn();
+        $buf .= $this->sizeDoubleHeight();
+        $buf .= $this->line('BUKTI RETUR / NOTA KREDIT');
+        $buf .= $this->sizeNormal();
+        $buf .= $this->wrapCentered($toko->nama_toko ?: 'NATURAL GYPSUM & PVC', $width);
+        $buf .= $this->boldOff();
+
+        if (filled($toko->alamat)) {
+            $buf .= $this->wrapCentered($toko->alamat, $width);
+        }
+        if (filled($toko->telepon)) {
+            $buf .= $this->wrapCentered('Telp/WA: '.$toko->telepon, $width);
+        }
+
+        if ($retur->isDibatalkan()) {
+            $buf .= $this->boldOn();
+            $buf .= $this->line('*** DOKUMEN DIBATALKAN (VOID) ***');
+            $buf .= $this->boldOff();
+        }
+
+        $buf .= $this->alignLeft();
+        $buf .= $this->divider($width, '=');
+
+        $waktu = ($retur->tanggal?->format('d/m/y') ?? '-').($retur->created_at ? ' '.$retur->created_at->format('H:i') : '');
+        $buf .= $this->twoColumn('No. Retur: '.$retur->no_retur, $waktu, $width);
+        $buf .= $this->twoColumn('Pelanggan:', $retur->pelanggan?->nama ?? '-', $width);
+        $buf .= $this->twoColumn('Faktur Asal:', $retur->penjualan?->no_penjualan ?? 'Tanpa Faktur', $width);
+        $buf .= $this->twoColumn('Gudang:', $retur->gudang?->nama_gudang ?? '-', $width);
+        $buf .= $this->twoColumn('Petugas:', $retur->creator?->name ?? $retur->user?->name ?? '-', $width);
+
+        $metode = $retur->metode_penyelesaian ?? MetodePenyelesaianRetur::Refund;
+        $buf .= $this->boldOn();
+        $buf .= $this->twoColumn('Penyelesaian:', strtoupper($metode->shortLabel()), $width);
+        $buf .= $this->boldOff();
+        $buf .= $this->divider($width);
+
+        $buf .= $this->boldOn();
+        $buf .= $this->line('BARANG DIRETUR:');
+        $buf .= $this->boldOff();
+
+        if ($retur->details->isNotEmpty()) {
+            foreach ($retur->details as $idx => $det) {
+                $kondisi = $det->kondisi ?? KondisiBarangRetur::LayakJual;
+                $kondisiTag = $kondisi === KondisiBarangRetur::LayakJual ? '[Layak]' : '[Rusak/BS]';
+                $buf .= $this->boldOn();
+                $buf .= $this->wrapLeft(($idx + 1).'. '.($det->produk?->nama ?? 'Produk').' '.$kondisiTag, $width);
+                $buf .= $this->boldOff();
+
+                $qtyLabel = $this->formatQty((float) $det->jumlah).' '.($det->produk?->satuan?->value ?? 'unit');
+                $left = $qtyLabel.' x '.$this->formatNumber((float) $det->harga_retur);
+                if ((float) $det->potongan_persen > 0) {
+                    $left .= ' (-'.rtrim(rtrim(number_format((float) $det->potongan_persen, 1, ',', '.'), '0'), ',').'%)';
+                }
+                $buf .= $this->twoColumn($left, $this->formatNumber((float) $det->subtotal), $width, 3);
+            }
+        } else {
+            $buf .= $this->wrapLeft('1. '.($retur->produk?->nama ?? 'Produk'), $width);
+            $buf .= $this->twoColumn(
+                $this->formatQty((float) $retur->jumlah).' x '.$this->formatNumber((float) $retur->harga_retur),
+                $this->formatNumber((float) $retur->subtotal),
+                $width,
+                3
+            );
+        }
+
+        if ($retur->tukarDetails->isNotEmpty()) {
+            $buf .= $this->divider($width);
+            $buf .= $this->boldOn();
+            $buf .= $this->line('BARANG PENGGANTI (TUKAR):');
+            $buf .= $this->boldOff();
+
+            foreach ($retur->tukarDetails as $idx => $td) {
+                $buf .= $this->boldOn();
+                $buf .= $this->wrapLeft(($idx + 1).'. '.($td->produk?->nama ?? 'Produk'), $width);
+                $buf .= $this->boldOff();
+
+                $qtyLabel = $this->formatQty((float) $td->jumlah).' '.($td->produk?->satuan?->value ?? 'unit');
+                $buf .= $this->twoColumn(
+                    $qtyLabel.' x '.$this->formatNumber((float) $td->harga_satuan),
+                    $this->formatNumber((float) $td->subtotal),
+                    $width,
+                    3
+                );
+            }
+        }
+
+        $buf .= $this->divider($width, '=');
+
+        $nilaiRetur = (float) ($retur->total_nilai_retur ?: $retur->subtotal);
+        $buf .= $this->boldOn();
+        $buf .= $this->twoColumn('TOTAL NILAI RETUR', 'Rp '.$this->formatNumber($nilaiRetur), $width);
+        $buf .= $this->boldOff();
+
+        if ((float) $retur->total_potongan > 0) {
+            $buf .= $this->twoColumn('Potongan Retur:', 'Rp '.$this->formatNumber((float) $retur->total_potongan), $width);
+        }
+        if ((float) $retur->nilai_potong_piutang > 0) {
+            $buf .= $this->twoColumn('Potong Piutang:', 'Rp '.$this->formatNumber((float) $retur->nilai_potong_piutang), $width);
+        }
+        if ((float) $retur->nilai_refund > 0) {
+            $buf .= $this->twoColumn('Refund ('.ucfirst($retur->metode_refund ?? 'tunai').'):', 'Rp '.$this->formatNumber((float) $retur->nilai_refund), $width);
+        }
+        if ((float) $retur->nilai_saldo_kredit > 0) {
+            $buf .= $this->twoColumn('Masuk Saldo Kredit:', 'Rp '.$this->formatNumber((float) $retur->nilai_saldo_kredit), $width);
+        }
+
+        if ($metode === MetodePenyelesaianRetur::TukarBarang) {
+            $buf .= $this->twoColumn('Total Pengganti:', 'Rp '.$this->formatNumber((float) $retur->total_nilai_tukar), $width);
+            $selisih = (float) $retur->selisih_tukar;
+            $buf .= $this->boldOn();
+            if ($selisih > 0) {
+                $buf .= $this->twoColumn('PELANGGAN BAYAR:', 'Rp '.$this->formatNumber($selisih), $width);
+            } elseif ($selisih < 0) {
+                $buf .= $this->twoColumn('TOKO KEMBALIKAN:', 'Rp '.$this->formatNumber(abs($selisih)), $width);
+            } else {
+                $buf .= $this->twoColumn('SELISIH TUKAR:', 'IMPAS (Rp 0)', $width);
+            }
+            $buf .= $this->boldOff();
+        }
+
+        if (filled($retur->alasan)) {
+            $buf .= $this->divider($width);
+            $buf .= $this->wrapLeft('Alasan: '.$retur->alasan, $width);
+        }
+
+        $buf .= $this->divider($width);
+        $buf .= $this->alignCenter();
+        $buf .= $this->line('Simpan bukti ini sebagai nota resmi');
+        $buf .= $this->boldOn();
+        $buf .= $this->line('*** '.($toko->nama_toko ?: 'Natural Gypsum & PVC').' ***');
+        $buf .= $this->boldOff();
+
+        $buf .= $this->feedAndCut(4);
+
+        return $buf;
+    }
+
+    /**
+     * Hasilkan binary ESC/POS untuk Surat Jalan Retur / Nota Debet Supplier (80mm / 58mm + Auto-Cut).
+     */
+    public function buildReturSupplierReceipt(ReturSupplier $retur, int $paperWidthMm = 80, bool $showPrices = true): string
+    {
+        $toko = ProfilPerusahaan::getSettings();
+        $width = $this->getLineWidth($paperWidthMm);
+        $buf = $this->initPrinter();
+
+        $buf .= $this->alignCenter();
+        $buf .= $this->buildLogoRaster($toko, $paperWidthMm);
+        $buf .= $this->boldOn();
+        $buf .= $this->sizeDoubleHeight();
+        $buf .= $this->line($showPrices ? 'NOTA DEBET / RETUR SUPPLIER' : 'SURAT JALAN RETUR SUPPLIER');
+        $buf .= $this->sizeNormal();
+        $buf .= $this->wrapCentered($toko->nama_toko ?: 'NATURAL GYPSUM & PVC', $width);
+        $buf .= $this->boldOff();
+
+        if (filled($toko->alamat)) {
+            $buf .= $this->wrapCentered($toko->alamat, $width);
+        }
+        if (filled($toko->telepon)) {
+            $buf .= $this->wrapCentered('Telp/WA: '.$toko->telepon, $width);
+        }
+
+        if ($retur->isDibatalkan()) {
+            $buf .= $this->boldOn();
+            $buf .= $this->line('*** DOKUMEN DIBATALKAN (VOID) ***');
+            $buf .= $this->boldOff();
+        } elseif ($retur->isPending()) {
+            $buf .= $this->boldOn();
+            $buf .= $this->line('*** STATUS: MENUNGGU SUPPLIER ***');
+            $buf .= $this->boldOff();
+        }
+
+        $buf .= $this->alignLeft();
+        $buf .= $this->divider($width, '=');
+
+        $waktu = ($retur->tanggal?->format('d/m/y') ?? '-').($retur->created_at ? ' '.$retur->created_at->format('H:i') : '');
+        $buf .= $this->twoColumn('No. Retur: '.$retur->no_retur, $waktu, $width);
+        $buf .= $this->twoColumn('Supplier:', $retur->supplier?->nama_supplier ?? '-', $width);
+        $buf .= $this->twoColumn('Ref. PO:', $retur->pembelian?->no_pembelian ?? 'Tanpa PO', $width);
+        $buf .= $this->twoColumn('Gudang:', $retur->gudang?->nama_gudang ?? '-', $width);
+        if (filled($retur->nama_sopir) || filled($retur->no_polisi)) {
+            $buf .= $this->twoColumn('Sopir/Armada:', trim(($retur->nama_sopir ?: '-').' '.($retur->no_polisi ? '('.$retur->no_polisi.')' : '')), $width);
+        }
+        if ($retur->metode_penyelesaian) {
+            $buf .= $this->boldOn();
+            $buf .= $this->twoColumn('Penyelesaian:', strtoupper($retur->metode_penyelesaian->shortLabel()), $width);
+            $buf .= $this->boldOff();
+        }
+
+        $buf .= $this->divider($width);
+        $buf .= $this->boldOn();
+        $buf .= $this->line('BARANG DIKEMBALIKAN:');
+        $buf .= $this->boldOff();
+
+        if ($retur->details->isNotEmpty()) {
+            foreach ($retur->details as $idx => $det) {
+                $sumber = $det->sumber_stok ?? SumberStokReturSupplier::StokGudang;
+                $tag = $sumber === SumberStokReturSupplier::StokGudang ? '[Stok]' : '[BS]';
+                $buf .= $this->boldOn();
+                $buf .= $this->wrapLeft(($idx + 1).'. '.($det->produk?->nama ?? 'Produk').' '.$tag, $width);
+                $buf .= $this->boldOff();
+
+                $qtyLabel = $this->formatQty((float) $det->jumlah).' '.($det->produk?->satuan?->value ?? 'unit');
+                if ($showPrices) {
+                    $buf .= $this->twoColumn(
+                        $qtyLabel.' x '.$this->formatNumber((float) $det->harga_beli),
+                        $this->formatNumber((float) $det->subtotal),
+                        $width,
+                        3
+                    );
+                } else {
+                    $buf .= $this->wrapLeft('Qty: '.$qtyLabel, $width, 3);
+                }
+            }
+        } else {
+            $buf .= $this->wrapLeft('1. '.($retur->produk?->nama ?? 'Produk'), $width);
+            $buf .= $this->wrapLeft('Qty: '.$this->formatQty((float) $retur->jumlah), $width, 3);
+        }
+
+        if ($retur->tukarDetails->isNotEmpty()) {
+            $buf .= $this->divider($width);
+            $buf .= $this->boldOn();
+            $buf .= $this->line('BARANG PENGGANTI DITERIMA:');
+            $buf .= $this->boldOff();
+            foreach ($retur->tukarDetails as $idx => $td) {
+                $buf .= $this->boldOn();
+                $buf .= $this->wrapLeft(($idx + 1).'. '.($td->produk?->nama ?? 'Produk'), $width);
+                $buf .= $this->boldOff();
+                $qtyLabel = $this->formatQty((float) $td->jumlah).' '.($td->produk?->satuan?->value ?? 'unit');
+                if ($showPrices) {
+                    $buf .= $this->twoColumn(
+                        $qtyLabel.' x '.$this->formatNumber((float) $td->harga_satuan),
+                        $this->formatNumber((float) $td->subtotal),
+                        $width,
+                        3
+                    );
+                } else {
+                    $buf .= $this->wrapLeft('Qty: '.$qtyLabel, $width, 3);
+                }
+            }
+        }
+
+        if ($showPrices) {
+            $buf .= $this->divider($width, '=');
+            $buf .= $this->boldOn();
+            $buf .= $this->twoColumn('TOTAL NILAI RETUR', 'Rp '.$this->formatNumber((float) $retur->total_nilai_retur), $width);
+            $buf .= $this->boldOff();
+
+            if ((float) $retur->nilai_potong_hutang > 0) {
+                $buf .= $this->twoColumn('Potong Hutang PO:', 'Rp '.$this->formatNumber((float) $retur->nilai_potong_hutang), $width);
+            }
+            if ((float) $retur->nilai_refund > 0) {
+                $buf .= $this->twoColumn('Refund Dana:', 'Rp '.$this->formatNumber((float) $retur->nilai_refund), $width);
+            }
+            if ((float) $retur->nilai_saldo_kredit > 0) {
+                $buf .= $this->twoColumn('Saldo Deposit:', 'Rp '.$this->formatNumber((float) $retur->nilai_saldo_kredit), $width);
+            }
+            if ($retur->metode_penyelesaian === MetodePenyelesaianReturSupplier::TukarBarang) {
+                $buf .= $this->twoColumn('Total Pengganti:', 'Rp '.$this->formatNumber((float) $retur->total_nilai_tukar), $width);
+            }
+        }
+
+        if (filled($retur->alasan)) {
+            $buf .= $this->divider($width);
+            $buf .= $this->wrapLeft('Alasan: '.$retur->alasan, $width);
+        }
+
+        $buf .= $this->divider($width);
+        $buf .= $this->alignCenter();
+        $buf .= $this->line('Tanda Terima Sopir / Supplier:');
+        $buf .= self::LF.self::LF;
+        $buf .= $this->line('( .......................... )');
         $buf .= $this->boldOn();
         $buf .= $this->line('*** '.($toko->nama_toko ?: 'Natural Gypsum & PVC').' ***');
         $buf .= $this->boldOff();
@@ -884,6 +1191,11 @@ class ThermalEscPosService
     private function formatNumber(float $value, int $decimals = 0): string
     {
         return number_format($value, $decimals, ',', '.');
+    }
+
+    private function formatQty(float $value): string
+    {
+        return rtrim(rtrim(number_format($value, 3, ',', '.'), '0'), ',') ?: '0';
     }
 
     /**

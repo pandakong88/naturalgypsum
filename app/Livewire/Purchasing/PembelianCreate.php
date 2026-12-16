@@ -14,6 +14,8 @@ use App\Domains\Purchasing\Actions\ReceivePembelianAction;
 use App\Domains\Purchasing\Enums\StatusPembelian;
 use App\Domains\Purchasing\Models\DetailPembelian;
 use App\Domains\Purchasing\Models\Pembelian;
+use App\Domains\Sales\Enums\StatusBeliLewat;
+use App\Domains\Sales\Models\PemenuhanBeliLewat;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
@@ -78,6 +80,20 @@ class PembelianCreate extends Component
      * }>
      */
     public array $supplierBackorderPos = [];
+
+    /**
+     * Pending Beli Lewat (direct-from-supplier fulfillment) queue IDs linked to this purchase.
+     *
+     * @var array<int, int>
+     */
+    public array $beliLewatIds = [];
+
+    /**
+     * Display summary of linked Beli Lewat items for banner rendering.
+     *
+     * @var array<int, array{id: int, no_penjualan: string, pelanggan_nama: string, produk_nama: string, qty_label: string}>
+     */
+    public array $beliLewatSummaries = [];
 
     /**
      * @var array<int, array{
@@ -235,6 +251,111 @@ class PembelianCreate extends Component
 
         $this->tanggal = Carbon::now()->toDateString();
         $this->default_gudang_id = Gudang::first()?->id;
+
+        $beliLewatParam = request()->query('beli_lewat');
+        if (filled($beliLewatParam)) {
+            $ids = collect(explode(',', (string) $beliLewatParam))
+                ->map(fn (string $v): int => (int) trim($v))
+                ->filter(fn (int $id): bool => $id > 0)
+                ->unique()
+                ->values()
+                ->all();
+
+            if (! empty($ids)) {
+                $this->loadFromBeliLewat($ids);
+            }
+        }
+    }
+
+    /**
+     * Pre-fill purchase form from pending Beli Lewat (direct-from-supplier) fulfillment queue items.
+     *
+     * @param  array<int, int>  $ids
+     */
+    protected function loadFromBeliLewat(array $ids): void
+    {
+        $records = PemenuhanBeliLewat::menunggu()
+            ->with(['penjualan.pelanggan', 'produk', 'gudang', 'supplier'])
+            ->whereIn('id', $ids)
+            ->orderBy('id')
+            ->get();
+
+        if ($records->isEmpty()) {
+            return;
+        }
+
+        $this->status = 'received';
+        $this->items = [];
+        $this->beliLewatIds = [];
+        $this->beliLewatSummaries = [];
+
+        $supplierIds = $records->pluck('supplier_id')->filter()->unique()->values();
+        if ($supplierIds->isNotEmpty()) {
+            $this->supplier_id = (int) $supplierIds->first();
+            $this->updatedSupplierId();
+        }
+
+        $notaRefs = [];
+
+        foreach ($records as $bl) {
+            $produk = $bl->produk;
+            if (! $produk) {
+                continue;
+            }
+
+            $gudangId = (int) ($bl->gudang_id ?: $this->default_gudang_id);
+            $qty = (float) $bl->qty_beli_lewat;
+            $isPvcSheet = $this->isPvcSheetProduct($produk);
+            $detectedLength = $isPvcSheet ? ($this->parseLengthFromProduct($produk) ?? 4.0) : null;
+            $qtyLembar = ($isPvcSheet && $detectedLength > 0) ? round($qty / $detectedLength, 3) : null;
+            $hargaBeli = (float) $produk->harga_beli;
+
+            $this->items[] = [
+                'produk_id' => $produk->id,
+                'nama_produk' => $produk->nama,
+                'kode_katalog' => $produk->kode_katalog,
+                'gudang_id' => $gudangId,
+                'qty_lembar' => $qtyLembar,
+                'panjang_meter' => $detectedLength,
+                'kemasan' => $produk->kemasan,
+                'isi_per_kemasan' => $produk->isi_per_kemasan ? (float) $produk->isi_per_kemasan : null,
+                'jumlah' => $qty,
+                'harga_bruto' => $hargaBeli,
+                'diskon_satuan' => 0.0,
+                'harga_beli_satuan' => $hargaBeli,
+                'master_harga_beli' => $hargaBeli,
+                'subtotal' => round($qty * $hargaBeli, 2),
+                'current_stock' => $this->getStockFor($produk->id, $gudangId),
+                'satuan' => $produk->satuan?->label() ?? 'Unit',
+                'satuan_value' => $produk->satuan?->value ?? '',
+                'panjang_per_roll' => $produk->panjang_per_roll ? (float) $produk->panjang_per_roll : null,
+            ];
+
+            $this->beliLewatIds[] = $bl->id;
+            $noPj = $bl->penjualan?->no_penjualan ?? '-';
+            $pelangganNama = $bl->penjualan?->pelanggan?->nama ?? 'Umum';
+            $notaRefs[$noPj] = "{$noPj} ({$pelangganNama})";
+
+            $this->beliLewatSummaries[] = [
+                'id' => $bl->id,
+                'no_penjualan' => $noPj,
+                'pelanggan_nama' => $pelangganNama,
+                'produk_nama' => $produk->nama,
+                'qty_label' => $bl->getSupplierBreakdownText(),
+            ];
+        }
+
+        if (! empty($notaRefs)) {
+            $this->keterangan = 'Pemenuhan Beli Lewat untuk Nota '.implode(', ', array_values($notaRefs));
+        }
+
+        $this->recalculateSubtotals();
+    }
+
+    public function detachBeliLewat(): void
+    {
+        $this->beliLewatIds = [];
+        $this->beliLewatSummaries = [];
     }
 
     public function addItem(?int $produkId = null): void
@@ -1549,6 +1670,30 @@ class PembelianCreate extends Component
                     }
                 }
 
+                if (! empty($this->beliLewatIds)) {
+                    $pendingLinked = PemenuhanBeliLewat::whereIn('id', $this->beliLewatIds)
+                        ->where('status', StatusBeliLewat::Menunggu->value)
+                        ->lockForUpdate()
+                        ->get();
+
+                    foreach ($pendingLinked as $bl) {
+                        if ($created->status === StatusPembelian::Received) {
+                            $bl->update([
+                                'status' => StatusBeliLewat::Terpenuhi,
+                                'pembelian_id' => $created->id,
+                                'supplier_id' => $created->supplier_id,
+                                'fulfilled_by' => auth()->id(),
+                                'fulfilled_at' => Carbon::now(),
+                            ]);
+                        } else {
+                            $bl->update([
+                                'pembelian_id' => $created->id,
+                                'supplier_id' => $created->supplier_id,
+                            ]);
+                        }
+                    }
+                }
+
                 return $created;
             });
         } catch (InvalidArgumentException $e) {
@@ -1560,6 +1705,13 @@ class PembelianCreate extends Component
         $statusMsg = $pembelian->status === StatusPembelian::Received
             ? "Pembelian {$pembelian->no_pembelian} berhasil dicatat dan stok telah ditambahkan ke gudang."
             : "Surat Pesanan Pembelian (PO) {$pembelian->no_pembelian} berhasil dibuat. Stok akan bertambah saat barang diterima.";
+
+        if (! empty($this->beliLewatIds)) {
+            $countBl = count($this->beliLewatIds);
+            $statusMsg .= $pembelian->status === StatusPembelian::Received
+                ? " {$countBl} item antrean Beli Lewat otomatis ditandai Terpenuhi!"
+                : " {$countBl} item antrean Beli Lewat telah ditautkan ke PO ini (otomatis terpenuhi saat barang diterima).";
+        }
 
         if (! empty($receivedBackorderNumbers)) {
             $statusMsg .= ' Sisa barang susulan dari '.implode(', ', $receivedBackorderNumbers).' juga ikut masuk stok!';

@@ -34,6 +34,42 @@
         </div>
     @endif
 
+    @if (! empty($beliLewatSummaries))
+        <div class="alert alert-warning border-warning shadow-sm mb-4">
+            <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+                <div class="d-flex align-items-start gap-2">
+                    <i class="bi bi-truck fs-4 text-warning-emphasis flex-shrink-0"></i>
+                    <div class="small">
+                        <div class="fw-bold text-warning-emphasis mb-1">
+                            Mode Pemenuhan Beli Lewat ({{ count($beliLewatSummaries) }} item dari nota penjualan)
+                        </div>
+                        <div class="text-dark mb-2">
+                            Barang &amp; jumlah kekurangan sudah diisi otomatis. Lengkapi <strong>Supplier</strong> &amp; <strong>Harga Beli</strong> sesuai nota supplier, lalu simpan dengan status <strong>Langsung Terima</strong> agar stok minus otomatis kembali normal (0).
+                        </div>
+                        <div class="d-flex flex-wrap gap-1">
+                            @foreach ($beliLewatSummaries as $summary)
+                                <span class="badge bg-white text-dark border border-warning-subtle py-1 px-2">
+                                    <span class="font-monospace fw-bold text-primary">{{ $summary['no_penjualan'] }}</span>
+                                    ({{ $summary['pelanggan_nama'] }}) — {{ $summary['produk_nama'] }}:
+                                    <strong>{{ $summary['qty_label'] }}</strong>
+                                </span>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    wire:click="detachBeliLewat"
+                    class="btn btn-outline-secondary btn-sm bg-white"
+                    style="font-size: 0.74rem;"
+                    title="Lepas kaitan dengan antrean Beli Lewat"
+                >
+                    <i class="bi bi-x-lg me-1"></i>Lepas Kaitan
+                </button>
+            </div>
+        </div>
+    @endif
+
     <!-- Error Summary if any -->
     @if ($errors->any())
         <div class="alert alert-danger alert-dismissible fade show" role="alert">

@@ -6,9 +6,12 @@ use App\Domains\Catalog\Models\Gudang;
 use App\Domains\Catalog\Models\Kategori;
 use App\Domains\Catalog\Models\Merek;
 use App\Domains\Catalog\Models\Produk;
+use App\Domains\Catalog\Services\ProdukVariantService;
 use App\Domains\Inventory\Actions\CreateStockOpnameAction;
 use App\Domains\Inventory\Enums\StatusStockOpname;
+use App\Domains\Inventory\Models\DetailStockOpname;
 use App\Domains\Inventory\Models\StockOpname;
+use App\Domains\Inventory\Models\Stok;
 use App\Domains\Inventory\Services\StockOpnameExcelService;
 use App\Domains\Inventory\Services\StockService;
 use Carbon\Carbon;
@@ -66,13 +69,26 @@ class StockOpnameCreate extends Component
 
     public ?int $catalogMerekId = null;
 
+    public string $catalogStockFilter = 'all';
+
+    public int $catalogLimit = 50;
+
+    public int $catalogTotalCount = 0;
+
     /** @var array<int> */
     public array $catalogSelectedIds = [];
 
-    // Filter Tabs: 'all', 'diff', 'match' & In-Table Search
+    // Filter Tabs: 'all', 'diff', 'match' & In-Table Search + Pagination
     public string $tableFilter = 'all';
 
     public string $tableSearch = '';
+
+    public int $tablePerPage = 25;
+
+    public int $tablePage = 1;
+
+    // Mode Hitung Buta (Blind Count) di Tablet
+    public bool $isBlindMode = false;
 
     // Lightbox Image Preview Modal
     public bool $isImageModalOpen = false;
@@ -106,7 +122,11 @@ class StockOpnameCreate extends Component
 
     public ?int $bulkLoadKategoriId = null;
 
+    public ?int $bulkLoadMerekId = null;
+
     public bool $bulkLoadOnlyWithStock = false;
+
+    public string $bulkLoadCycleFilter = 'all'; // 'all' | 'stale_30'
 
     public string $bulkLoadMode = 'replace'; // 'replace' | 'append'
 
@@ -180,22 +200,8 @@ class StockOpnameCreate extends Component
         }
 
         $stokSistem = (float) app(StockService::class)->getStock($produk, $gudang);
-
-        $this->items[] = [
-            'produk_id' => $produk->id,
-            'nama_produk' => $produk->nama,
-            'kode_produk' => $produk->kode_katalog ?? '-',
-            'satuan' => $produk->satuan ? (is_object($produk->satuan) ? $produk->satuan->label() : (string) $produk->satuan) : 'Pcs',
-            'stok_sistem' => $stokSistem,
-            'stok_fisik' => $stokSistem,
-            'catatan' => '',
-            'kemasan' => $produk->kemasan,
-            'isi_per_kemasan' => $produk->isi_per_kemasan ? (float) $produk->isi_per_kemasan : null,
-            'panjang_meter' => $produk->panjang_meter ? (float) $produk->panjang_meter : null,
-            'kategori' => $produk->kategori?->nama_kategori ?? '-',
-            'merek' => $produk->merek?->nama_merek ?? '-',
-            'foto_url' => $produk->foto_url,
-        ];
+        $this->items[] = $this->buildOpnameItemRow($produk, $stokSistem, app(ProdukVariantService::class));
+        $this->sortItemsByMotif();
 
         $this->selectedProdukId = null;
     }
@@ -222,24 +228,52 @@ class StockOpnameCreate extends Component
         }
 
         $stokSistem = (float) app(StockService::class)->getStock($produk, $gudang);
-
-        $this->items[] = [
-            'produk_id' => $produk->id,
-            'nama_produk' => $produk->nama,
-            'kode_produk' => $produk->kode_katalog ?? '-',
-            'satuan' => $produk->satuan ? (is_object($produk->satuan) ? $produk->satuan->label() : (string) $produk->satuan) : 'Pcs',
-            'stok_sistem' => $stokSistem,
-            'stok_fisik' => $stokSistem,
-            'catatan' => '',
-            'kemasan' => $produk->kemasan,
-            'isi_per_kemasan' => $produk->isi_per_kemasan ? (float) $produk->isi_per_kemasan : null,
-            'panjang_meter' => $produk->panjang_meter ? (float) $produk->panjang_meter : null,
-            'kategori' => $produk->kategori?->nama_kategori ?? '-',
-            'merek' => $produk->merek?->nama_merek ?? '-',
-            'foto_url' => $produk->foto_url,
-        ];
+        $this->items[] = $this->buildOpnameItemRow($produk, $stokSistem, app(ProdukVariantService::class));
+        $this->sortItemsByMotif();
 
         $this->quickSearchQuery = '';
+    }
+
+    /**
+     * Muat seluruh varian panjang (misal 3m, 4m, 5m, 6m) dari satu motif sekaligus dalam 1 klik.
+     */
+    public function addMotifVariants(int $produkId): void
+    {
+        if (! $this->gudang_id) {
+            return;
+        }
+
+        $produk = Produk::with(['kategori', 'merek'])->find($produkId);
+        $gudang = Gudang::find($this->gudang_id);
+        if (! $produk || ! $gudang) {
+            return;
+        }
+
+        $variantService = app(ProdukVariantService::class);
+        $siblings = $variantService->getSiblingModels($produk);
+        $stockMap = $this->getWarehouseStockMap($gudang->id, $siblings->pluck('id')->all());
+        $existingIds = array_column($this->items, 'produk_id');
+        $addedCount = 0;
+
+        foreach ($siblings as $sibling) {
+            if (in_array($sibling->id, $existingIds, true)) {
+                continue;
+            }
+
+            $stokSistem = (float) ($stockMap[$sibling->id] ?? 0.0);
+            $this->items[] = $this->buildOpnameItemRow($sibling, $stokSistem, $variantService);
+            $existingIds[] = $sibling->id;
+            $addedCount++;
+        }
+
+        $this->sortItemsByMotif();
+        $this->tablePage = 1;
+        $this->quickSearchQuery = '';
+
+        if ($addedCount > 0) {
+            $motifLabel = $variantService->extractMotifInfo($produk)['motif_label'];
+            session()->flash('info', "Berhasil memuat {$addedCount} varian panjang untuk motif \"{$motifLabel}\".");
+        }
     }
 
     #[Computed]
@@ -269,6 +303,8 @@ class StockOpnameCreate extends Component
         $this->catalogSearch = '';
         $this->catalogKategoriId = null;
         $this->catalogMerekId = null;
+        $this->catalogStockFilter = 'all';
+        $this->catalogLimit = 50;
         $this->catalogSelectedIds = [];
         $this->isCatalogModalOpen = true;
     }
@@ -279,12 +315,40 @@ class StockOpnameCreate extends Component
         $this->catalogSelectedIds = [];
         $this->catalogKategoriId = null;
         $this->catalogMerekId = null;
+        $this->catalogStockFilter = 'all';
+        $this->catalogLimit = 50;
         $this->catalogSearch = '';
+    }
+
+    public function updatedCatalogSearch(): void
+    {
+        $this->catalogLimit = 50;
+    }
+
+    public function updatedCatalogKategoriId(): void
+    {
+        $this->catalogLimit = 50;
+    }
+
+    public function updatedCatalogMerekId(): void
+    {
+        $this->catalogLimit = 50;
+    }
+
+    public function updatedCatalogStockFilter(): void
+    {
+        $this->catalogLimit = 50;
+    }
+
+    public function loadMoreCatalog(): void
+    {
+        $this->catalogLimit += 50;
     }
 
     public function setCatalogMerek(?int $merekId): void
     {
         $this->catalogMerekId = ($this->catalogMerekId === $merekId) ? null : $merekId;
+        $this->catalogLimit = 50;
     }
 
     public function toggleCatalogProduct(int $produkId): void
@@ -337,6 +401,7 @@ class StockOpnameCreate extends Component
             ->get();
 
         $existingIds = array_column($this->items, 'produk_id');
+        $variantService = app(ProdukVariantService::class);
 
         $addedCount = 0;
         foreach ($products as $produk) {
@@ -346,24 +411,11 @@ class StockOpnameCreate extends Component
 
             $stokSistem = (float) ($produk->stok_gudang_aktif ?? 0);
 
-            $this->items[] = [
-                'produk_id' => $produk->id,
-                'nama_produk' => $produk->nama,
-                'kode_produk' => $produk->kode_katalog ?? '-',
-                'satuan' => $produk->satuan ? (is_object($produk->satuan) ? $produk->satuan->label() : (string) $produk->satuan) : 'Pcs',
-                'stok_sistem' => $stokSistem,
-                'stok_fisik' => $stokSistem,
-                'catatan' => '',
-                'kemasan' => $produk->kemasan,
-                'isi_per_kemasan' => $produk->isi_per_kemasan ? (float) $produk->isi_per_kemasan : null,
-                'panjang_meter' => $produk->panjang_meter ? (float) $produk->panjang_meter : null,
-                'kategori' => $produk->kategori?->nama_kategori ?? '-',
-                'merek' => $produk->merek?->nama_merek ?? '-',
-                'foto_url' => $produk->foto_url,
-            ];
+            $this->items[] = $this->buildOpnameItemRow($produk, $stokSistem, $variantService);
             $addedCount++;
         }
 
+        $this->sortItemsByMotif();
         $this->closeCatalogModal();
 
         if ($addedCount > 0) {
@@ -406,7 +458,39 @@ class StockOpnameCreate extends Component
             $query->where('merek_id', $this->catalogMerekId);
         }
 
-        return $query->orderBy('nama')->limit(50)->get();
+        if ($this->catalogStockFilter === 'ready') {
+            $query->whereHas('stok', function ($sq) use ($gudangId) {
+                if ($gudangId > 0) {
+                    $sq->where('gudang_id', $gudangId);
+                }
+                $sq->where('jumlah', '>', 0);
+            });
+        } elseif ($this->catalogStockFilter === 'empty') {
+            $query->whereDoesntHave('stok', function ($sq) use ($gudangId) {
+                if ($gudangId > 0) {
+                    $sq->where('gudang_id', $gudangId);
+                }
+                $sq->where('jumlah', '>', 0);
+            });
+        }
+
+        $this->catalogTotalCount = (clone $query)->count();
+
+        return $query->orderBy('nama')->limit($this->catalogLimit)->get();
+    }
+
+    /**
+     * @return array<int, array{motif_label: string, variants: array<int, array<string, mixed>>}>
+     */
+    #[Computed]
+    public function catalogVariantMap(): array
+    {
+        $gudangId = (int) $this->gudang_id;
+
+        return app(ProdukVariantService::class)->buildCatalogVariantMap(
+            $this->catalogProducts,
+            $gudangId > 0 ? $gudangId : null
+        );
     }
 
     // --- Poin 1: Smart Packaging Calculator Methods ---
@@ -529,7 +613,9 @@ class StockOpnameCreate extends Component
     public function openBulkLoadModal(): void
     {
         $this->bulkLoadKategoriId = null;
+        $this->bulkLoadMerekId = null;
         $this->bulkLoadOnlyWithStock = false;
+        $this->bulkLoadCycleFilter = 'all';
         $this->bulkLoadMode = 'replace';
         $this->isBulkLoadModalOpen = true;
     }
@@ -552,7 +638,6 @@ class StockOpnameCreate extends Component
             return;
         }
 
-        $stockService = app(StockService::class);
         $query = Produk::whereNull('deleted_at')->with(['kategori.parent', 'merek']);
 
         if (filled($this->bulkLoadKategoriId)) {
@@ -563,13 +648,37 @@ class StockOpnameCreate extends Component
             $query->whereIn('kategori_id', $catIds);
         }
 
+        if (filled($this->bulkLoadMerekId)) {
+            $query->where('merek_id', $this->bulkLoadMerekId);
+        }
+
+        if ($this->bulkLoadCycleFilter === 'stale_30') {
+            $recentlyCountedIds = DetailStockOpname::query()
+                ->whereHas('stockOpname', function ($q) use ($gudang): void {
+                    $q->where('gudang_id', $gudang->id)
+                        ->where('status', StatusStockOpname::Selesai->value)
+                        ->where('tanggal', '>=', now()->subDays(30)->toDateString());
+                })
+                ->distinct()
+                ->pluck('produk_id')
+                ->all();
+
+            if (! empty($recentlyCountedIds)) {
+                $query->whereNotIn('id', $recentlyCountedIds);
+            }
+        }
+
         $produks = $query->orderBy('nama')->get();
+
+        // Single batch query untuk stok gudang (Zero N+1 untuk ribuan SKU)
+        $stockMap = $this->getWarehouseStockMap($gudang->id, $produks->pluck('id')->all());
 
         if ($this->bulkLoadMode === 'replace') {
             $this->items = [];
         }
 
         $existingIds = array_column($this->items, 'produk_id');
+        $variantService = app(ProdukVariantService::class);
         $addedCount = 0;
 
         foreach ($produks as $produk) {
@@ -577,30 +686,18 @@ class StockOpnameCreate extends Component
                 continue;
             }
 
-            $stokSistem = (float) $stockService->getStock($produk, $gudang);
+            $stokSistem = (float) ($stockMap[$produk->id] ?? 0.0);
 
             if ($this->bulkLoadOnlyWithStock && $stokSistem <= 0) {
                 continue;
             }
 
-            $this->items[] = [
-                'produk_id' => $produk->id,
-                'nama_produk' => $produk->nama,
-                'kode_produk' => $produk->kode_katalog ?? '-',
-                'satuan' => $produk->satuan ? (is_object($produk->satuan) ? $produk->satuan->label() : (string) $produk->satuan) : 'Pcs',
-                'stok_sistem' => $stokSistem,
-                'stok_fisik' => $stokSistem,
-                'catatan' => '',
-                'kemasan' => $produk->kemasan,
-                'isi_per_kemasan' => $produk->isi_per_kemasan ? (float) $produk->isi_per_kemasan : null,
-                'panjang_meter' => $produk->panjang_meter ? (float) $produk->panjang_meter : null,
-                'kategori' => $produk->kategori?->nama_kategori ?? '-',
-                'merek' => $produk->merek?->nama_merek ?? '-',
-                'foto_url' => $produk->foto_url,
-            ];
+            $this->items[] = $this->buildOpnameItemRow($produk, $stokSistem, $variantService);
             $addedCount++;
         }
 
+        $this->sortItemsByMotif();
+        $this->tablePage = 1;
         $this->isBulkLoadModalOpen = false;
         session()->flash('info', "Berhasil memuat {$addedCount} produk ke tabel opname.");
     }
@@ -710,29 +807,18 @@ class StockOpnameCreate extends Component
             return;
         }
 
-        $stockService = app(StockService::class);
+        $variantService = app(ProdukVariantService::class);
         $produks = Produk::whereNull('deleted_at')->with(['kategori', 'merek'])->orderBy('nama')->get();
+        $stockMap = $this->getWarehouseStockMap($gudang->id, $produks->pluck('id')->all());
 
         $this->items = [];
         foreach ($produks as $produk) {
-            $stokSistem = (float) $stockService->getStock($produk, $gudang);
-            $this->items[] = [
-                'produk_id' => $produk->id,
-                'nama_produk' => $produk->nama,
-                'kode_produk' => $produk->kode_katalog ?? '-',
-                'satuan' => $produk->satuan ? (is_object($produk->satuan) ? $produk->satuan->label() : (string) $produk->satuan) : 'Pcs',
-                'stok_sistem' => $stokSistem,
-                'stok_fisik' => $stokSistem,
-                'catatan' => '',
-                'kemasan' => $produk->kemasan,
-                'isi_per_kemasan' => $produk->isi_per_kemasan ? (float) $produk->isi_per_kemasan : null,
-                'panjang_meter' => $produk->panjang_meter ? (float) $produk->panjang_meter : null,
-                'kategori' => $produk->kategori?->nama_kategori ?? '-',
-                'merek' => $produk->merek?->nama_merek ?? '-',
-                'foto_url' => $produk->foto_url,
-            ];
+            $stokSistem = (float) ($stockMap[$produk->id] ?? 0.0);
+            $this->items[] = $this->buildOpnameItemRow($produk, $stokSistem, $variantService);
         }
 
+        $this->sortItemsByMotif();
+        $this->tablePage = 1;
         session()->flash('info', 'Memuat '.count($this->items).' produk dari katalog ke tabel opname.');
     }
 
@@ -744,7 +830,7 @@ class StockOpnameCreate extends Component
 
     protected function refreshStockSnapshots(): void
     {
-        if (! $this->gudang_id) {
+        if (! $this->gudang_id || empty($this->items)) {
             return;
         }
 
@@ -753,13 +839,31 @@ class StockOpnameCreate extends Component
             return;
         }
 
-        $stockService = app(StockService::class);
+        $produkIds = array_values(array_unique(array_filter(array_column($this->items, 'produk_id'))));
+        $stockMap = $this->getWarehouseStockMap($gudang->id, $produkIds);
+
         foreach ($this->items as $index => $item) {
-            $produk = Produk::find($item['produk_id']);
-            if ($produk) {
-                $this->items[$index]['stok_sistem'] = (float) $stockService->getStock($produk, $gudang);
+            $pId = (int) ($item['produk_id'] ?? 0);
+            if ($pId > 0) {
+                $this->items[$index]['stok_sistem'] = (float) ($stockMap[$pId] ?? 0.0);
             }
         }
+    }
+
+    /**
+     * Ambil map stok [produk_id => jumlah] untuk satu gudang dalam 1 query tunggal.
+     *
+     * @param  array<int, int>  $produkIds
+     * @return array<int, float>
+     */
+    protected function getWarehouseStockMap(int $gudangId, array $produkIds = []): array
+    {
+        return Stok::query()
+            ->where('gudang_id', $gudangId)
+            ->when(! empty($produkIds), fn ($q) => $q->whereIn('produk_id', $produkIds))
+            ->pluck('jumlah', 'produk_id')
+            ->map(fn ($v): float => (float) $v)
+            ->all();
     }
 
     #[Computed]
@@ -773,18 +877,69 @@ class StockOpnameCreate extends Component
             ->get();
     }
 
+    public function updatedTableSearch(): void
+    {
+        $this->tablePage = 1;
+    }
+
+    public function updatedTableFilter(): void
+    {
+        $this->tablePage = 1;
+    }
+
+    public function updatedTablePerPage(): void
+    {
+        $this->tablePage = 1;
+    }
+
+    public function setTablePage(int $page): void
+    {
+        $totalPages = $this->tableTotalPages;
+        $this->tablePage = max(1, min($totalPages, $page));
+    }
+
+    public function toggleBlindMode(): void
+    {
+        $this->isBlindMode = ! $this->isBlindMode;
+
+        if ($this->isBlindMode) {
+            foreach ($this->items as $index => $item) {
+                $this->items[$index]['stok_fisik'] = '';
+            }
+            session()->flash('info', 'Mode Hitung Buta (Blind Count) diaktifkan. Stok sistem disembunyikan dan petugas wajib mengisi hasil hitungan fisik.');
+        } else {
+            session()->flash('info', 'Mode Hitung Buta dimatikan. Stok sistem dan selisih ditampilkan kembali.');
+        }
+    }
+
     #[Computed]
     public function filteredItems(): array
     {
         $results = [];
         $keyword = mb_strtolower(trim($this->tableSearch));
+        $motifCounts = [];
+        $motifNetDiff = [];
 
+        foreach ($this->items as $item) {
+            $mKey = (string) ($item['motif_key'] ?? ('single:'.($item['produk_id'] ?? 0)));
+            $motifCounts[$mKey] = ($motifCounts[$mKey] ?? 0) + 1;
+            $isFilled = $item['stok_fisik'] !== '' && $item['stok_fisik'] !== null;
+            $diffVal = $isFilled ? ((float) $item['stok_fisik'] - (float) ($item['stok_sistem'] ?? 0)) : 0.0;
+            $motifNetDiff[$mKey] = ($motifNetDiff[$mKey] ?? 0.0) + $diffVal;
+        }
+
+        $seenMotifs = [];
         foreach ($this->items as $index => $item) {
-            $diff = (float) ($item['stok_fisik'] ?? 0) - (float) ($item['stok_sistem'] ?? 0);
-            if ($this->tableFilter === 'diff' && $diff == 0.0) {
+            $isFilled = $item['stok_fisik'] !== '' && $item['stok_fisik'] !== null;
+            $diff = $isFilled ? ((float) $item['stok_fisik'] - (float) ($item['stok_sistem'] ?? 0)) : 0.0;
+
+            if ($this->tableFilter === 'diff' && (! $isFilled || $diff == 0.0)) {
                 continue;
             }
-            if ($this->tableFilter === 'match' && $diff != 0.0) {
+            if ($this->tableFilter === 'match' && (! $isFilled || $diff != 0.0)) {
+                continue;
+            }
+            if ($this->tableFilter === 'unfilled' && $isFilled) {
                 continue;
             }
 
@@ -794,6 +949,7 @@ class StockOpnameCreate extends Component
                     (string) ($item['kode_produk'] ?? ''),
                     (string) ($item['kategori'] ?? ''),
                     (string) ($item['merek'] ?? ''),
+                    (string) ($item['motif_label'] ?? ''),
                 ]));
 
                 if (! str_contains($haystack, $keyword)) {
@@ -801,9 +957,17 @@ class StockOpnameCreate extends Component
                 }
             }
 
+            $mKey = (string) ($item['motif_key'] ?? ('single:'.($item['produk_id'] ?? 0)));
+            $isGroupHeader = ($motifCounts[$mKey] ?? 1) > 1 && ! isset($seenMotifs[$mKey]);
+            $seenMotifs[$mKey] = true;
+
             $results[] = [
                 'index' => $index,
                 'item' => $item,
+                'is_filled' => $isFilled,
+                'motif_group_count' => $motifCounts[$mKey] ?? 1,
+                'motif_net_diff' => $motifNetDiff[$mKey] ?? 0.0,
+                'show_motif_header' => $isGroupHeader,
             ];
         }
 
@@ -811,11 +975,118 @@ class StockOpnameCreate extends Component
     }
 
     #[Computed]
+    public function tableTotalPages(): int
+    {
+        $total = count($this->filteredItems);
+        if ($this->tablePerPage <= 0 || $total === 0) {
+            return 1;
+        }
+
+        return (int) ceil($total / $this->tablePerPage);
+    }
+
+    #[Computed]
+    public function paginatedItems(): array
+    {
+        $all = $this->filteredItems;
+        if ($this->tablePerPage <= 0 || count($all) <= $this->tablePerPage) {
+            return $all;
+        }
+
+        $page = max(1, min($this->tableTotalPages, $this->tablePage));
+        $offset = ($page - 1) * $this->tablePerPage;
+        $slice = array_slice($all, $offset, $this->tablePerPage);
+
+        // Pastikan baris pertama di halaman baru tetap menampilkan header motif jika bagian dari grup multi-ukuran
+        $seenOnPage = [];
+        foreach ($slice as $i => $entry) {
+            $mKey = (string) ($entry['item']['motif_key'] ?? '');
+            if (($entry['motif_group_count'] ?? 1) > 1 && ! isset($seenOnPage[$mKey])) {
+                $slice[$i]['show_motif_header'] = true;
+            }
+            $seenOnPage[$mKey] = true;
+        }
+
+        return $slice;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function buildOpnameItemRow(Produk $produk, float $stokSistem, ProdukVariantService $variantService): array
+    {
+        $motifInfo = $variantService->extractMotifInfo($produk);
+
+        return [
+            'produk_id' => $produk->id,
+            'nama_produk' => $produk->nama,
+            'kode_produk' => $produk->kode_katalog ?? '-',
+            'satuan' => $produk->satuan ? (is_object($produk->satuan) ? $produk->satuan->label() : (string) $produk->satuan) : 'Pcs',
+            'stok_sistem' => $stokSistem,
+            'stok_fisik' => $this->isBlindMode ? '' : $stokSistem,
+            'catatan' => '',
+            'kemasan' => $produk->kemasan,
+            'isi_per_kemasan' => $produk->isi_per_kemasan ? (float) $produk->isi_per_kemasan : null,
+            'panjang_meter' => $produk->panjang_meter ? (float) $produk->panjang_meter : null,
+            'kategori' => $produk->kategori?->nama_kategori ?? '-',
+            'merek' => $produk->merek?->nama_merek ?? '-',
+            'foto_url' => $produk->foto_url,
+            'motif_key' => $motifInfo['motif_key'],
+            'motif_label' => $motifInfo['motif_label'],
+            'length_label' => $motifInfo['length_label'],
+            'has_motif_pattern' => ! str_starts_with($motifInfo['motif_key'], 'single:'),
+        ];
+    }
+
+    protected function sortItemsByMotif(): void
+    {
+        if (count($this->items) <= 1) {
+            return;
+        }
+
+        usort($this->items, function (array $a, array $b): int {
+            $labelA = mb_strtolower((string) ($a['motif_label'] ?? $a['nama_produk'] ?? ''));
+            $labelB = mb_strtolower((string) ($b['motif_label'] ?? $b['nama_produk'] ?? ''));
+
+            if ($labelA !== $labelB) {
+                return strcmp($labelA, $labelB);
+            }
+
+            $pjgA = (float) ($a['panjang_meter'] ?? 9999);
+            $pjgB = (float) ($b['panjang_meter'] ?? 9999);
+
+            if ($pjgA !== $pjgB) {
+                return $pjgA <=> $pjgB;
+            }
+
+            return strcmp((string) ($a['nama_produk'] ?? ''), (string) ($b['nama_produk'] ?? ''));
+        });
+
+        $this->items = array_values($this->items);
+    }
+
+    #[Computed]
+    public function countUnfilledItems(): int
+    {
+        $count = 0;
+        foreach ($this->items as $item) {
+            if ($item['stok_fisik'] === '' || $item['stok_fisik'] === null) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    #[Computed]
     public function countMatchedItems(): int
     {
         $count = 0;
         foreach ($this->items as $item) {
-            $diff = (float) ($item['stok_fisik'] ?? 0) - (float) ($item['stok_sistem'] ?? 0);
+            if ($item['stok_fisik'] === '' || $item['stok_fisik'] === null) {
+                continue;
+            }
+            $diff = (float) $item['stok_fisik'] - (float) ($item['stok_sistem'] ?? 0);
             if ($diff == 0.0) {
                 $count++;
             }
@@ -829,7 +1100,10 @@ class StockOpnameCreate extends Component
     {
         $count = 0;
         foreach ($this->items as $item) {
-            $diff = (float) ($item['stok_fisik'] ?? 0) - (float) ($item['stok_sistem'] ?? 0);
+            if ($item['stok_fisik'] === '' || $item['stok_fisik'] === null) {
+                continue;
+            }
+            $diff = (float) $item['stok_fisik'] - (float) ($item['stok_sistem'] ?? 0);
             if ($diff != 0.0) {
                 $count++;
             }
@@ -843,7 +1117,10 @@ class StockOpnameCreate extends Component
     {
         $total = 0.0;
         foreach ($this->items as $item) {
-            $diff = (float) ($item['stok_fisik'] ?? 0) - (float) ($item['stok_sistem'] ?? 0);
+            if ($item['stok_fisik'] === '' || $item['stok_fisik'] === null) {
+                continue;
+            }
+            $diff = (float) $item['stok_fisik'] - (float) ($item['stok_sistem'] ?? 0);
             if ($diff > 0) {
                 $total += $diff;
             }
@@ -857,7 +1134,10 @@ class StockOpnameCreate extends Component
     {
         $total = 0.0;
         foreach ($this->items as $item) {
-            $diff = (float) ($item['stok_fisik'] ?? 0) - (float) ($item['stok_sistem'] ?? 0);
+            if ($item['stok_fisik'] === '' || $item['stok_fisik'] === null) {
+                continue;
+            }
+            $diff = (float) $item['stok_fisik'] - (float) ($item['stok_sistem'] ?? 0);
             if ($diff < 0) {
                 $total += $diff;
             }
@@ -963,7 +1243,7 @@ class StockOpnameCreate extends Component
             'rootKategoris' => $needsKategori
                 ? Kategori::root()->with('children')->orderBy('nama_kategori')->get()
                 : collect(),
-            'mereks' => $this->isCatalogModalOpen
+            'mereks' => $needsKategori
                 ? Merek::whereHas('produks')->orderBy('nama_merek')->get()
                 : collect(),
             'totalCatalogCount' => Produk::whereNull('deleted_at')->count(),

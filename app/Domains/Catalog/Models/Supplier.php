@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'nama_bank',
     'no_rekening',
     'atas_nama_rekening',
+    'saldo_kredit',
     'created_by',
     'updated_by',
 ])]
@@ -31,6 +32,13 @@ class Supplier extends Model
     use HasFactory, SoftDeletes;
 
     protected $table = 'supplier';
+
+    protected function casts(): array
+    {
+        return [
+            'saldo_kredit' => 'decimal:2',
+        ];
+    }
 
     protected static function newFactory(): SupplierFactory
     {

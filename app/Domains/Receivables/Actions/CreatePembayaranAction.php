@@ -97,6 +97,25 @@ class CreatePembayaranAction
             $catatan,
             $processedAllocations
         ) {
+            // If paying with Customer Credit Balance (Saldo Kredit Retur), lock & deduct atomically
+            if ($metode === MetodePembayaran::SaldoKredit) {
+                /** @var Pelanggan $lockedPelanggan */
+                $lockedPelanggan = Pelanggan::where('id', $pelanggan->id)
+                    ->whereNull('deleted_at')
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($jumlahBayar > (float) $lockedPelanggan->saldo_kredit + 0.001) {
+                    $available = number_format((float) $lockedPelanggan->saldo_kredit, 0, ',', '.');
+                    throw new InvalidArgumentException("Saldo kredit pelanggan tidak mencukupi (Tersedia: Rp {$available}).");
+                }
+
+                $lockedPelanggan->update([
+                    'saldo_kredit' => max(0.00, round((float) $lockedPelanggan->saldo_kredit - $jumlahBayar, 2)),
+                    'updated_by' => $userId,
+                ]);
+            }
+
             // Generate unique sequential payment number
             $noPembayaran = $this->documentNumberService->generate('BY', (int) $tanggal->format('Y'));
 

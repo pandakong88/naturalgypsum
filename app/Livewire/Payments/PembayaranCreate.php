@@ -245,6 +245,30 @@ class PembayaranCreate extends Component
         }
     }
 
+    public function useSaldoKredit(): void
+    {
+        if (! $this->pelanggan_id) {
+            return;
+        }
+
+        $pelanggan = Pelanggan::find($this->pelanggan_id);
+        $saldoKredit = round((float) ($pelanggan?->saldo_kredit ?? 0), 2);
+        if ($saldoKredit <= 0.0) {
+            return;
+        }
+
+        $totalPiutang = round(collect($this->allocations)->sum('sisa_piutang'), 2);
+        $useAmount = $totalPiutang > 0 ? min($saldoKredit, $totalPiutang) : $saldoKredit;
+
+        $this->metode = MetodePembayaran::SaldoKredit->value;
+        $this->jumlah_bayar = $useAmount;
+        $this->isJumlahBayarAutoSynced = false;
+
+        if (! empty($this->allocations)) {
+            $this->autoAllocateFifo();
+        }
+    }
+
     /**
      * Auto allocate payment amount using FIFO (First In, First Out / Oldest Invoice First).
      */

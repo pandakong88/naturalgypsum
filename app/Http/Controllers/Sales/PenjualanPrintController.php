@@ -186,6 +186,7 @@ class PenjualanPrintController extends Controller
             'details.produk.kategori',
             'details.produk.merek',
             'details.gudang',
+            'details.pemenuhanBeliLewat.supplier',
         ]);
 
         return view('print.surat-jalan', [
@@ -321,6 +322,7 @@ class PenjualanPrintController extends Controller
             'creator',
             'details.produk',
             'details.gudang',
+            'details.pemenuhanBeliLewat.supplier',
         ]);
 
         return view('print.surat-jalan-thermal', [
@@ -374,6 +376,7 @@ class PenjualanPrintController extends Controller
             'creator',
             'details.produk',
             'details.gudang',
+            'details.pemenuhanBeliLewat.supplier',
         ]);
 
         $width = (int) $request->integer('width', 80) <= 58 ? 58 : 80;
@@ -432,6 +435,7 @@ class PenjualanPrintController extends Controller
             'creator',
             'details.produk',
             'details.gudang',
+            'details.pemenuhanBeliLewat.supplier',
         ]);
 
         $width = (int) $request->integer('width', 80) <= 58 ? 58 : 80;

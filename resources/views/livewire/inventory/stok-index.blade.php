@@ -908,6 +908,55 @@
                             </div>
                         </div>
 
+                        @if (! empty($variantMatrix['has_variants']))
+                            <div class="card border border-primary-subtle bg-light-subtle mb-3">
+                                <div class="card-header bg-primary-subtle bg-opacity-50 py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                    <span class="fw-bold text-primary small">
+                                        <i class="bi bi-rulers me-1"></i>Stok Varian Panjang Motif: {{ $variantMatrix['motif_label'] }}
+                                    </span>
+                                    <span class="badge bg-white text-primary border border-primary-subtle" style="font-size: 0.7rem;">
+                                        {{ count($variantMatrix['variants']) }} Ukuran (klik untuk lihat gudang)
+                                    </span>
+                                </div>
+                                <div class="list-group list-group-flush">
+                                    @foreach ($variantMatrix['variants'] as $v)
+                                        <button
+                                            type="button"
+                                            wire:click="openDetailModal({{ $v['id'] }})"
+                                            class="list-group-item list-group-item-action py-2 px-3 d-flex justify-content-between align-items-center gap-2 {{ $v['is_current'] ? 'bg-primary-subtle border-start border-4 border-primary' : '' }}"
+                                        >
+                                            <div class="min-w-0">
+                                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                                    <span class="badge {{ $v['is_current'] ? 'bg-primary text-white' : 'bg-dark text-white' }} font-monospace" style="min-width: 44px;">
+                                                        {{ $v['length_label'] }}
+                                                    </span>
+                                                    <span class="fw-semibold small text-dark text-truncate">{{ $v['nama'] }}</span>
+                                                    @if ($v['is_current'])
+                                                        <span class="badge bg-white text-primary border border-primary-subtle" style="font-size: 0.65rem;">Sedang Dibuka</span>
+                                                    @endif
+                                                </div>
+                                                @if (! empty($v['gudangs']))
+                                                    <div class="text-muted mt-1 d-flex flex-wrap gap-2" style="font-size: 0.72rem;">
+                                                        @foreach ($v['gudangs'] as $gRow)
+                                                            <span><i class="bi bi-building me-1"></i>{{ $gRow['nama_gudang'] }}: <strong class="text-dark">{{ $gRow['stok_label'] }}</strong></span>
+                                                        @endforeach
+                                                    </div>
+                                                @endif
+                                            </div>
+                                            <div class="text-end flex-shrink-0">
+                                                <span class="badge {{ $v['total_stok'] <= 0 ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-success-subtle text-success border border-success-subtle' }} font-monospace">
+                                                    {{ $v['total_stok'] <= 0 ? 'Habis (0)' : $v['stok_label'] }}
+                                                </span>
+                                                <div class="text-muted font-monospace mt-1" style="font-size: 0.7rem;">
+                                                    Rp {{ number_format($v['harga_jual'], 0, ',', '.') }}
+                                                </div>
+                                            </div>
+                                        </button>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
+
                         <!-- Mobile Compact Card List (< 768px) -->
                         <div class="d-md-none">
                             <div class="list-group">

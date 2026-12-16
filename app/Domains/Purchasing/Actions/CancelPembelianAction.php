@@ -8,6 +8,8 @@ use App\Domains\Inventory\Models\Stok;
 use App\Domains\Inventory\Services\StockService;
 use App\Domains\Purchasing\Enums\StatusPembelian;
 use App\Domains\Purchasing\Models\Pembelian;
+use App\Domains\Sales\Enums\StatusBeliLewat;
+use App\Domains\Sales\Models\PemenuhanBeliLewat;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -45,6 +47,16 @@ class CancelPembelianAction
             $oldStatus = $lockedPembelian->status;
             $hasReceivedGoods = $lockedPembelian->hasReceivedGoods();
 
+            $linkedBeliLewats = PemenuhanBeliLewat::with('penjualan')
+                ->where('pembelian_id', $lockedPembelian->id)
+                ->lockForUpdate()
+                ->get();
+
+            $beliLewatPairs = $linkedBeliLewats
+                ->map(fn (PemenuhanBeliLewat $bl): string => "{$bl->produk_id}:{$bl->gudang_id}")
+                ->unique()
+                ->all();
+
             // Determine exact received quantity per line to revert (supports both Received and Partial POs)
             $revertItems = [];
             if ($hasReceivedGoods) {
@@ -62,7 +74,9 @@ class CancelPembelianAction
                         ->lockForUpdate()
                         ->value('jumlah') ?? 0);
 
-                    if ($stokTersedia < $qtyToRevert) {
+                    $isBeliLewatFulfillmentLine = in_array("{$item->produk_id}:{$item->gudang_id}", $beliLewatPairs, true);
+
+                    if (! $isBeliLewatFulfillmentLine && $stokTersedia < $qtyToRevert) {
                         $namaProduk = $item->produk?->nama ?? "Produk #{$item->produk_id}";
                         $namaGudang = $item->gudang?->nama ?? "Gudang #{$item->gudang_id}";
 
@@ -102,6 +116,22 @@ class CancelPembelianAction
                 'keterangan' => $newKeterangan,
                 'updated_by' => $userId,
             ]);
+
+            // Re-open linked Beli Lewat items back into pending queue if their sales invoice is still active
+            foreach ($linkedBeliLewats as $bl) {
+                if ($bl->penjualan && ! $bl->penjualan->isDibatalkan()) {
+                    $bl->update([
+                        'status' => StatusBeliLewat::Menunggu,
+                        'pembelian_id' => null,
+                        'fulfilled_by' => null,
+                        'fulfilled_at' => null,
+                    ]);
+                } else {
+                    $bl->update([
+                        'pembelian_id' => null,
+                    ]);
+                }
+            }
 
             $this->activityLog->log(
                 action: 'cancel',

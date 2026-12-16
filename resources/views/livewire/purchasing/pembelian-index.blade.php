@@ -128,6 +128,149 @@
         </div>
     </div>
 
+    <!-- Antrean Beli Lewat / Ambil Langsung Supplier -->
+    @if ($pendingBeliLewats->isNotEmpty())
+        <div class="card border-warning shadow-sm mb-3 mb-md-4 overflow-hidden" x-data="{ openQueue: true }">
+            <div class="card-header bg-warning-subtle border-bottom border-warning-subtle py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-warning text-dark rounded-pill px-2 py-1 fw-bold">
+                        <i class="bi bi-truck me-1"></i>{{ $pendingBeliLewats->count() }} Item
+                    </span>
+                    <div>
+                        <h6 class="fw-bold mb-0 text-warning-emphasis" style="font-size: 0.9rem;">
+                            Antrean Beli Lewat — Belum Dicatat Pembeliannya
+                        </h6>
+                        <small class="text-muted d-none d-md-inline" style="font-size: 0.75rem;">
+                            Kekurangan stok dari nota penjualan yang diambil langsung ke supplier. Catat pembeliannya agar stok minus kembali 0 &amp; hutang supplier tercatat.
+                        </small>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    @can('create_purchases')
+                        @if (count($selectedBeliLewatIds) > 0)
+                            <button
+                                type="button"
+                                wire:click="createPurchaseFromSelectedBeliLewat"
+                                class="btn btn-primary btn-sm fw-semibold shadow-sm"
+                            >
+                                <i class="bi bi-cart-plus me-1"></i>Catat Pembelian Terpilih ({{ count($selectedBeliLewatIds) }})
+                            </button>
+                        @endif
+                    @endcan
+                    <button
+                        type="button"
+                        @click="openQueue = !openQueue"
+                        class="btn btn-outline-secondary btn-sm bg-white py-1 px-2"
+                        style="font-size: 0.76rem;"
+                    >
+                        <i class="bi" :class="openQueue ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+                        <span x-text="openQueue ? 'Sembunyikan' : 'Tampilkan'"></span>
+                    </button>
+                </div>
+            </div>
+            <div x-show="openQueue" x-cloak class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.84rem;">
+                        <thead class="table-light">
+                            <tr>
+                                @can('create_purchases')
+                                    <th class="ps-3 text-center" style="width: 36px;">
+                                        <i class="bi bi-check2-square text-muted"></i>
+                                    </th>
+                                @endcan
+                                <th class="{{ auth()->user()?->can('create_purchases') ? '' : 'ps-3' }}">Ref Nota Penjualan</th>
+                                <th>Produk &amp; Gudang</th>
+                                <th class="text-end">Qty Beli Lewat</th>
+                                <th>Supplier (Info Kasir)</th>
+                                @can('create_purchases')
+                                    <th class="text-end pe-3" style="width: 195px;">Aksi</th>
+                                @endcan
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($pendingBeliLewats as $bl)
+                                <tr>
+                                    @can('create_purchases')
+                                        <td class="ps-3 text-center">
+                                            <input
+                                                type="checkbox"
+                                                class="form-check-input"
+                                                value="{{ $bl->id }}"
+                                                wire:model.live="selectedBeliLewatIds"
+                                                title="Pilih untuk digabung dalam 1 faktur pembelian"
+                                            >
+                                        </td>
+                                    @endcan
+                                    <td class="{{ auth()->user()?->can('create_purchases') ? '' : 'ps-3' }}">
+                                        <div class="fw-bold">
+                                            @if ($bl->penjualan)
+                                                <a href="{{ route('penjualan.show', $bl->penjualan->id) }}" class="text-decoration-none font-monospace">
+                                                    {{ $bl->penjualan->no_penjualan }}
+                                                </a>
+                                            @else
+                                                <span class="text-muted">-</span>
+                                            @endif
+                                        </div>
+                                        <div class="small text-muted" style="font-size: 0.74rem;">
+                                            {{ $bl->penjualan?->tanggal?->format('d/m/Y') ?? $bl->created_at?->format('d/m/Y') }}
+                                            &bull; {{ $bl->penjualan?->pelanggan?->nama ?? 'Umum' }}
+                                            @if (filled($bl->penjualan?->nama_sopir))
+                                                <span class="d-inline-block text-dark">&bull; Sopir: {{ $bl->penjualan->nama_sopir }}</span>
+                                            @endif
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold text-dark">{{ $bl->produk?->nama ?? '-' }}</div>
+                                        <div class="small text-muted" style="font-size: 0.74rem;">
+                                            <span class="badge bg-light text-secondary border me-1">{{ $bl->gudang?->nama_gudang ?? '-' }}</span>
+                                            Muat gudang: {{ $bl->getGudangBreakdownText() }}
+                                            @if (filled($bl->catatan))
+                                                <span class="d-block text-secondary fst-italic mt-1">“{{ $bl->catatan }}”</span>
+                                            @endif
+                                        </div>
+                                    </td>
+                                    <td class="text-end">
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace fs-6 fw-bold">
+                                            {{ $bl->getSupplierBreakdownText() }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        @if ($bl->supplier)
+                                            <span class="fw-semibold text-dark">{{ $bl->supplier->nama_supplier }}</span>
+                                        @else
+                                            <span class="text-muted fst-italic small">Belum ditentukan</span>
+                                        @endif
+                                    </td>
+                                    @can('create_purchases')
+                                        <td class="text-end pe-3 text-nowrap">
+                                            <a
+                                                href="{{ route('pembelian.create', ['beli_lewat' => $bl->id]) }}"
+                                                class="btn btn-warning btn-sm fw-semibold text-dark shadow-sm"
+                                                style="font-size: 0.76rem;"
+                                            >
+                                                <i class="bi bi-cart-plus me-1"></i>Catat Pembelian
+                                            </a>
+                                            <button
+                                                type="button"
+                                                wire:click="dismissBeliLewat({{ $bl->id }})"
+                                                wire:confirm="Tutup antrean Beli Lewat ini tanpa membuat pembelian baru? (Gunakan jika pembeliannya sudah dicatat manual atau batal diambil di supplier)."
+                                                class="btn btn-outline-secondary btn-sm ms-1"
+                                                style="font-size: 0.76rem;"
+                                                title="Tutup / Abaikan antrean ini"
+                                            >
+                                                <i class="bi bi-x-lg"></i>
+                                            </button>
+                                        </td>
+                                    @endcan
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    @endif
+
     <!-- Unified Sleek Filter Card (Compact di Tablet dengan Filter Lanjutan Collapsible) -->
     @php
         $advFilterCount = $this->activeAdvancedFilterCount();

@@ -2,9 +2,12 @@
 
 namespace App\Livewire\Purchasing;
 
+use App\Domains\Audit\Services\ActivityLogService;
 use App\Domains\Catalog\Models\Gudang;
 use App\Domains\Catalog\Models\Supplier;
 use App\Domains\Purchasing\Models\Pembelian;
+use App\Domains\Sales\Enums\StatusBeliLewat;
+use App\Domains\Sales\Models\PemenuhanBeliLewat;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
@@ -45,6 +48,59 @@ class PembelianIndex extends Component
     public string $sortDirection = 'desc';
 
     public int $perPage = 15;
+
+    /** @var array<int, int|string> */
+    public array $selectedBeliLewatIds = [];
+
+    public function createPurchaseFromSelectedBeliLewat(): mixed
+    {
+        Gate::authorize('create', Pembelian::class);
+
+        $ids = collect($this->selectedBeliLewatIds)
+            ->map(fn ($id): int => (int) $id)
+            ->filter(fn (int $id): bool => $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        if (empty($ids)) {
+            return null;
+        }
+
+        return redirect()->route('pembelian.create', ['beli_lewat' => implode(',', $ids)]);
+    }
+
+    public function dismissBeliLewat(int $id, ActivityLogService $activityLog): void
+    {
+        Gate::authorize('create', Pembelian::class);
+
+        $item = PemenuhanBeliLewat::with(['penjualan', 'produk'])->find($id);
+        if (! $item || ! $item->isMenunggu()) {
+            return;
+        }
+
+        $existingNote = trim((string) ($item->catatan ?? ''));
+        $item->update([
+            'status' => StatusBeliLewat::Dibatalkan,
+            'catatan' => $existingNote !== ''
+                ? "{$existingNote} | [Ditutup manual oleh admin]"
+                : '[Ditutup manual oleh admin]',
+        ]);
+
+        $this->selectedBeliLewatIds = array_values(array_filter(
+            $this->selectedBeliLewatIds,
+            fn ($selectedId): bool => (int) $selectedId !== $id
+        ));
+
+        $activityLog->log(
+            action: 'update',
+            description: "Menutup manual antrean Beli Lewat produk {$item->produk?->nama} untuk nota {$item->penjualan?->no_penjualan}",
+            subject: $item,
+            newValues: ['status' => StatusBeliLewat::Dibatalkan->value]
+        );
+
+        session()->flash('message', "Antrean Beli Lewat untuk {$item->produk?->nama} ({$item->penjualan?->no_penjualan}) telah ditutup.");
+    }
 
     public function updatedSearch(): void
     {
@@ -299,8 +355,14 @@ class PembelianIndex extends Component
 
         $pembelians = $query->paginate($this->perPage);
 
+        $pendingBeliLewats = PemenuhanBeliLewat::menunggu()
+            ->with(['penjualan.pelanggan', 'produk', 'gudang', 'supplier'])
+            ->latest('id')
+            ->get();
+
         return view('livewire.purchasing.pembelian-index', [
             'pembelians' => $pembelians,
+            'pendingBeliLewats' => $pendingBeliLewats,
             'suppliers' => Supplier::orderBy('nama_supplier')->get(),
             'gudangs' => Gudang::orderBy('nama_gudang')->get(),
             'kpi' => [

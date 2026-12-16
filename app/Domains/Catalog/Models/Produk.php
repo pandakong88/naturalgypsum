@@ -154,6 +154,65 @@ class Produk extends Model
     }
 
     /**
+     * Label kemasan fisik produk (misal: Dus, Ikat, Roll).
+     */
+    public function getKemasanLabel(): string
+    {
+        if (filled($this->kemasan)) {
+            return trim((string) $this->kemasan);
+        }
+
+        return $this->isRollProduct() ? 'Roll' : 'Dus';
+    }
+
+    /**
+     * Hitung kapasitas 1 kemasan penuh (Dus / Ikat / Roll) dalam satuan dasar sistem.
+     * Mengembalikan null jika produk belum memiliki konfigurasi kemasan.
+     */
+    public function getBaseQtyPerKemasan(): ?float
+    {
+        $isiPerKemasan = $this->isi_per_kemasan ? (float) $this->isi_per_kemasan : null;
+        $panjangMeter = $this->panjang_meter ? (float) $this->panjang_meter : null;
+        $kemasan = filled($this->kemasan) ? trim((string) $this->kemasan) : null;
+        $panjangRoll = (float) ($this->panjang_per_roll ?: (strcasecmp((string) $kemasan, 'roll') === 0 ? ($isiPerKemasan ?? 0) : 0));
+        $satuanVal = strtolower((string) ($this->satuan?->value ?? ''));
+
+        if ($this->isRollProduct()) {
+            if ($satuanVal === 'roll') {
+                return 1.0;
+            }
+
+            if ($panjangRoll > 0) {
+                return $panjangRoll;
+            }
+
+            return $isiPerKemasan && $isiPerKemasan > 0 ? $isiPerKemasan : null;
+        }
+
+        if ($this->satuan === SatuanProduk::Meter) {
+            if ($isiPerKemasan && $isiPerKemasan > 0 && $panjangMeter && $panjangMeter > 0) {
+                return round($isiPerKemasan * $panjangMeter, 4);
+            }
+
+            if ($panjangMeter && $panjangMeter > 0) {
+                return $panjangMeter;
+            }
+
+            return $isiPerKemasan && $isiPerKemasan > 0 ? $isiPerKemasan : null;
+        }
+
+        if (in_array($satuanVal, ['dus', 'box', 'pack'], true) || ($kemasan !== null && strcasecmp($satuanVal, $kemasan) === 0)) {
+            return 1.0;
+        }
+
+        if ($isiPerKemasan && $isiPerKemasan > 0) {
+            return $isiPerKemasan;
+        }
+
+        return null;
+    }
+
+    /**
      * Hitung konversi fisik untuk estimasi stok gudang & nota.
      *
      * @return array{

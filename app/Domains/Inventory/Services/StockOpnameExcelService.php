@@ -30,6 +30,8 @@ class StockOpnameExcelService
         'ISI PER KEMASAN',
         'PANJANG (M)',
         'STOK SISTEM',
+        'JML KEMASAN (DUS/ROLL)',
+        'ECERAN (LBR/PCS)',
         'STOK FISIK (ISI DI SINI)',
         'CATATAN ITEM',
     ];
@@ -102,11 +104,23 @@ class StockOpnameExcelService
         $dataStyle = (new Style)->withFontSize(10);
 
         foreach ($items as $index => $item) {
+            $excelRow = $index + 2;
             $stokSistemDisplay = $blindMode ? '(Hitung Buta)' : (float) ($item['stok_sistem'] ?? 0);
-            $stokFisikDisplay = $blindMode ? '' : (float) ($item['stok_fisik'] ?? $item['stok_sistem'] ?? 0);
-
             $isiPerKemasan = ! empty($item['isi_per_kemasan']) ? (float) $item['isi_per_kemasan'] : '-';
             $panjangMeter = ! empty($item['panjang_meter']) ? (float) $item['panjang_meter'] : '-';
+            $isPvc = str_contains(strtolower((string) ($item['satuan'] ?? '')), 'meter')
+                && ! empty($item['panjang_meter'])
+                && ! empty($item['isi_per_kemasan']);
+
+            if ($blindMode) {
+                $stokFisikDisplay = $isPvc
+                    ? "=IF(AND(K{$excelRow}=\"\",L{$excelRow}=\"\"),\"\",ROUND(((N(K{$excelRow})*H{$excelRow})+N(L{$excelRow}))*I{$excelRow},2))"
+                    : (! empty($item['isi_per_kemasan'])
+                        ? "=IF(AND(K{$excelRow}=\"\",L{$excelRow}=\"\"),\"\",ROUND((N(K{$excelRow})*H{$excelRow})+N(L{$excelRow}),2))"
+                        : '');
+            } else {
+                $stokFisikDisplay = (float) ($item['stok_fisik'] ?? $item['stok_sistem'] ?? 0);
+            }
 
             $rowValues = [
                 $index + 1,
@@ -119,6 +133,8 @@ class StockOpnameExcelService
                 $isiPerKemasan,
                 $panjangMeter,
                 $stokSistemDisplay,
+                '',
+                '',
                 $stokFisikDisplay,
                 $item['catatan'] ?? '',
             ];
@@ -329,11 +345,35 @@ class StockOpnameExcelService
             }
 
             $rawStokFisik = isset($cells[$headerMap['stok_fisik']]) ? $cells[$headerMap['stok_fisik']] : null;
-            if ($rawStokFisik === null || trim((string) $rawStokFisik) === '') {
+            $stokFisik = null;
+
+            if ($rawStokFisik !== null && trim((string) $rawStokFisik) !== '' && ! str_starts_with(trim((string) $rawStokFisik), '=')) {
+                $stokFisik = $this->cleanNumericValue($rawStokFisik);
+            } elseif (isset($headerMap['jml_kemasan']) || isset($headerMap['eceran'])) {
+                $rawKms = isset($headerMap['jml_kemasan'], $cells[$headerMap['jml_kemasan']]) ? $cells[$headerMap['jml_kemasan']] : null;
+                $rawEcr = isset($headerMap['eceran'], $cells[$headerMap['eceran']]) ? $cells[$headerMap['eceran']] : null;
+                $kmsVal = ($rawKms !== null && trim((string) $rawKms) !== '') ? $this->cleanNumericValue($rawKms) : null;
+                $ecrVal = ($rawEcr !== null && trim((string) $rawEcr) !== '') ? $this->cleanNumericValue($rawEcr) : null;
+
+                if ($kmsVal !== null || $ecrVal !== null) {
+                    $lookupTemp = strtolower($kode);
+                    if (isset($codeIndexMap[$lookupTemp])) {
+                        $targetItem = $currentItems[$codeIndexMap[$lookupTemp]];
+                        $isi = (float) ($targetItem['isi_per_kemasan'] ?? 1);
+                        $pjg = (float) ($targetItem['panjang_meter'] ?? 1);
+                        $isPvc = str_contains(strtolower((string) ($targetItem['satuan'] ?? '')), 'meter')
+                            && ! empty($targetItem['panjang_meter'])
+                            && ! empty($targetItem['isi_per_kemasan']);
+                        $baseQty = (($kmsVal ?? 0.0) * ($isi > 0 ? $isi : 1.0)) + ($ecrVal ?? 0.0);
+                        $stokFisik = $isPvc ? round($baseQty * ($pjg > 0 ? $pjg : 1.0), 2) : round($baseQty, 2);
+                    }
+                }
+            }
+
+            if ($stokFisik === null && ($rawStokFisik === null || trim((string) $rawStokFisik) === '' || str_starts_with(trim((string) $rawStokFisik), '='))) {
                 continue; // unchanged / blank physical count
             }
 
-            $stokFisik = $this->cleanNumericValue($rawStokFisik);
             if ($stokFisik === null || $stokFisik < 0) {
                 $errors[] = "Baris #{$rowNum} ({$kode}): Nilai stok fisik '{$rawStokFisik}' tidak valid atau bernilai negatif.";
 
@@ -382,6 +422,10 @@ class StockOpnameExcelService
 
             if (str_contains($h, 'kode') || str_contains($h, 'sku')) {
                 $map['kode_barang'] = $index;
+            } elseif (str_contains($h, 'jml kemasan') || str_contains($h, 'dus/roll')) {
+                $map['jml_kemasan'] = $index;
+            } elseif (str_contains($h, 'eceran')) {
+                $map['eceran'] = $index;
             } elseif (str_contains($h, 'stok fisik') || str_contains($h, 'fisik') || str_contains($h, 'actual')) {
                 $map['stok_fisik'] = $index;
             } elseif (str_contains($h, 'catatan') || str_contains($h, 'keterangan') || str_contains($h, 'note')) {
@@ -438,8 +482,10 @@ class StockOpnameExcelService
         $sheet->setColumnWidth(16, 8);  // ISI PER KEMASAN
         $sheet->setColumnWidth(14, 9);  // PANJANG (M)
         $sheet->setColumnWidth(16, 10); // STOK SISTEM
-        $sheet->setColumnWidth(26, 11); // STOK FISIK (ISI DI SINI)
-        $sheet->setColumnWidth(32, 12); // CATATAN ITEM
+        $sheet->setColumnWidth(20, 11); // JML KEMASAN
+        $sheet->setColumnWidth(18, 12); // ECERAN
+        $sheet->setColumnWidth(24, 13); // STOK FISIK (ISI DI SINI)
+        $sheet->setColumnWidth(32, 14); // CATATAN ITEM
     }
 
     /**

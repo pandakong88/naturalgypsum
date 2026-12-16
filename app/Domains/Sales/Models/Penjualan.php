@@ -8,6 +8,7 @@ use App\Domains\Catalog\Enums\SatuanProduk;
 use App\Domains\Catalog\Models\Gudang;
 use App\Domains\Catalog\Models\Pelanggan;
 use App\Domains\Receivables\Models\AlokasiPembayaran;
+use App\Domains\Returns\Models\ReturPelanggan;
 use App\Domains\Sales\Enums\JenisDiskon;
 use App\Domains\Sales\Enums\StatusPembayaran;
 use App\Models\User;
@@ -103,6 +104,22 @@ class Penjualan extends Model
     public function details(): HasMany
     {
         return $this->hasMany(DetailPenjualan::class, 'penjualan_id');
+    }
+
+    /**
+     * Get direct-from-supplier fulfillment items (Beli Lewat) linked to this sale.
+     */
+    public function pemenuhanBeliLewat(): HasMany
+    {
+        return $this->hasMany(PemenuhanBeliLewat::class, 'penjualan_id');
+    }
+
+    /**
+     * Get customer returns linked to this sale.
+     */
+    public function returs(): HasMany
+    {
+        return $this->hasMany(ReturPelanggan::class, 'penjualan_id');
     }
 
     /**

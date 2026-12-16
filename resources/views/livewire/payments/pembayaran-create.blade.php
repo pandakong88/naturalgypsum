@@ -84,6 +84,19 @@
                                         </span>
                                     @endif
                                 </div>
+                                @if ((float) ($selectedPelanggan->saldo_kredit ?? 0) > 0)
+                                    <div class="mt-2 pt-2 border-top d-flex justify-content-between align-items-center gap-2 bg-primary-subtle bg-opacity-50 rounded-2 px-2 py-1">
+                                        <div class="small">
+                                            <span class="text-primary fw-semibold d-block" style="font-size: 0.72rem;">
+                                                <i class="bi bi-wallet2 me-1"></i>Saldo Kredit Retur Tersedia
+                                            </span>
+                                            <span class="fw-bold text-primary font-monospace">Rp {{ number_format((float) $selectedPelanggan->saldo_kredit, 0, ',', '.') }}</span>
+                                        </div>
+                                        <button type="button" wire:click="useSaldoKredit" class="btn btn-sm btn-primary py-1 px-2 text-nowrap" style="font-size: 0.74rem;">
+                                            <i class="bi bi-check2-circle me-1"></i>Pakai Saldo
+                                        </button>
+                                    </div>
+                                @endif
                             </div>
                             <input type="hidden" wire:model="pelanggan_id" value="{{ $selectedPelanggan->id }}">
                         @else

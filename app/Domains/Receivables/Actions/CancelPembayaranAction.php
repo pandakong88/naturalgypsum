@@ -2,6 +2,8 @@
 
 namespace App\Domains\Receivables\Actions;
 
+use App\Domains\Catalog\Models\Pelanggan;
+use App\Domains\Receivables\Enums\MetodePembayaran;
 use App\Domains\Receivables\Models\AlokasiPembayaran;
 use App\Domains\Receivables\Models\Pembayaran;
 use App\Domains\Receivables\Services\PaymentAllocationService;
@@ -35,6 +37,21 @@ class CancelPembayaranAction
 
             // Delete allocation records
             AlokasiPembayaran::where('pembayaran_id', $payment->id)->delete();
+
+            // Restore customer credit balance if this payment used Saldo Kredit Retur
+            if ($payment->metode === MetodePembayaran::SaldoKredit) {
+                $lockedPelanggan = Pelanggan::withTrashed()
+                    ->where('id', $payment->pelanggan_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($lockedPelanggan) {
+                    $lockedPelanggan->update([
+                        'saldo_kredit' => round((float) $lockedPelanggan->saldo_kredit + (float) $payment->jumlah_bayar, 2),
+                        'updated_by' => $userId,
+                    ]);
+                }
+            }
 
             // Mark updated_by and soft delete payment
             $payment->update(['updated_by' => $userId]);

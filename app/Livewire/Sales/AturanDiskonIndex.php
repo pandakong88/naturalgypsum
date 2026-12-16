@@ -10,6 +10,7 @@ use App\Domains\Catalog\Models\Produk;
 use App\Domains\Sales\Models\AturanDiskon;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -65,18 +66,30 @@ class AturanDiskonIndex extends Component
     /** @var array<int, int> */
     public array $selected_produk_ids = [];
 
-    // Search queries for pickers
+    // Search queries & filters for pickers
     public string $searchProdukQuery = '';
+
+    public ?string $pickerKategoriId = '';
+
+    public ?string $pickerMerekId = '';
 
     public string $searchKategoriQuery = '';
 
     public string $searchMerekQuery = '';
+
+    public string $searchPelangganQuery = '';
+
+    public string $activePreset = '';
 
     public string $jenis_diskon = 'persentase';
 
     public float|int|string $nilai_diskon = 0;
 
     public float|int|string $min_kuantiti = 0;
+
+    public string $satuan_min_qty = 'satuan_dasar';
+
+    public bool $hanya_kelipatan_kemasan = false;
 
     public ?string $tanggal_mulai = null;
 
@@ -142,6 +155,126 @@ class AturanDiskonIndex extends Component
         $this->resetPage();
     }
 
+    public function updatedJenisDiskon(): void
+    {
+        if ($this->jenis_diskon === 'harga_kemasan') {
+            $this->satuan_min_qty = 'kemasan';
+            if ((float) $this->min_kuantiti < 1) {
+                $this->min_kuantiti = 1;
+            }
+        }
+    }
+
+    public function updatedSatuanMinQty(): void
+    {
+        if ($this->satuan_min_qty === 'kemasan') {
+            if ((float) $this->min_kuantiti < 1) {
+                $this->min_kuantiti = 1;
+            }
+        } else {
+            $this->hanya_kelipatan_kemasan = false;
+        }
+    }
+
+    public function applyPreset(string $preset): void
+    {
+        $this->activePreset = $preset;
+
+        if ($preset === 'harga_dus') {
+            $this->target_produk = 'spesifik';
+            $this->jenis_diskon = 'harga_kemasan';
+            $this->satuan_min_qty = 'kemasan';
+            $this->min_kuantiti = 1;
+            $this->hanya_kelipatan_kemasan = true;
+        } elseif ($preset === 'harga_satuan_dus') {
+            $this->target_produk = 'spesifik';
+            $this->jenis_diskon = 'harga_khusus';
+            $this->satuan_min_qty = 'kemasan';
+            $this->min_kuantiti = 1;
+            $this->hanya_kelipatan_kemasan = false;
+        } elseif ($preset === 'diskon_persen') {
+            $this->jenis_diskon = 'persentase';
+            $this->satuan_min_qty = 'satuan_dasar';
+            $this->min_kuantiti = 0;
+            $this->hanya_kelipatan_kemasan = false;
+        } elseif ($preset === 'potongan_nominal') {
+            $this->jenis_diskon = 'nominal';
+            $this->satuan_min_qty = 'satuan_dasar';
+            $this->min_kuantiti = 0;
+            $this->hanya_kelipatan_kemasan = false;
+        }
+    }
+
+    public function selectPelanggan(int $id): void
+    {
+        $this->pelanggan_id = (string) $id;
+        $this->searchPelangganQuery = '';
+    }
+
+    public function clearSelectedPelanggan(): void
+    {
+        $this->pelanggan_id = '';
+        $this->searchPelangganQuery = '';
+    }
+
+    public function generateAutoName(): void
+    {
+        $nilai = (float) $this->nilai_diskon;
+
+        $prefix = match ($this->jenis_diskon) {
+            'harga_kemasan' => 'Harga Dus',
+            'harga_khusus' => 'Harga Khusus',
+            'nominal' => 'Potongan',
+            default => 'Diskon',
+        };
+
+        $nilaiLabel = '';
+        if ($nilai > 0) {
+            $nilaiLabel = match ($this->jenis_diskon) {
+                'persentase' => rtrim(rtrim(number_format($nilai, 2, ',', '.'), '0'), ',').'%',
+                'harga_kemasan' => 'Rp '.number_format($nilai, 0, ',', '.').'/dus',
+                'harga_khusus' => 'Rp '.number_format($nilai, 0, ',', '.').'/unit',
+                default => 'Rp '.number_format($nilai, 0, ',', '.'),
+            };
+        }
+
+        $produkLabel = 'Semua Produk';
+        if ($this->target_produk === 'spesifik' && ! empty($this->selected_produk_ids)) {
+            $count = count($this->selected_produk_ids);
+            if ($count === 1) {
+                $p = Produk::find($this->selected_produk_ids[0]);
+                $produkLabel = $p ? $p->nama : '1 Produk';
+            } else {
+                $first = Produk::find($this->selected_produk_ids[0]);
+                $produkLabel = $first ? "{$first->nama} +".($count - 1).' Lainnya' : "{$count} Produk";
+            }
+        } elseif ($this->target_produk === 'kategori' && ! empty($this->selected_kategori_ids)) {
+            $count = count($this->selected_kategori_ids);
+            $first = Kategori::find($this->selected_kategori_ids[0]);
+            $produkLabel = $count === 1 && $first ? "Kategori {$first->nama_kategori}" : "{$count} Kategori";
+        } elseif ($this->target_produk === 'merek' && ! empty($this->selected_merek_ids)) {
+            $count = count($this->selected_merek_ids);
+            $first = Merek::find($this->selected_merek_ids[0]);
+            $produkLabel = $count === 1 && $first ? "Merek {$first->nama_merek}" : "{$count} Merek";
+        }
+
+        $pelangganLabel = match ($this->target_pelanggan) {
+            'umum' => 'Umum',
+            'pemborong' => 'Aplikator',
+            'langganan' => 'Toko',
+            'spesifik' => filled($this->pelanggan_id) ? (Pelanggan::find($this->pelanggan_id)?->nama ?? 'Pelanggan Khusus') : 'Pelanggan Khusus',
+            default => '',
+        };
+
+        $parts = array_filter([$prefix, $produkLabel, $nilaiLabel]);
+        $generated = implode(' ', $parts);
+        if ($pelangganLabel !== '') {
+            $generated .= " ({$pelangganLabel})";
+        }
+
+        $this->nama = mb_substr(trim($generated), 0, 255);
+    }
+
     public function toggleSelectedProduk(int $id): void
     {
         if (in_array($id, $this->selected_produk_ids, true)) {
@@ -153,18 +286,45 @@ class AturanDiskonIndex extends Component
 
     public function selectAllFoundProduks(): void
     {
+        $query = $this->buildProdukPickerQuery();
+        $foundIds = $query->pluck('id')->all();
+        $this->selected_produk_ids = array_values(array_unique(array_merge($this->selected_produk_ids, $foundIds)));
+    }
+
+    /**
+     * @return Builder<Produk>
+     */
+    protected function buildProdukPickerQuery()
+    {
         $term = trim($this->searchProdukQuery);
-        $query = Produk::query();
+        $query = Produk::query()->with(['kategori', 'merek']);
+
         if (filled($term)) {
             $query->where(function ($q) use ($term) {
                 $q->where('nama', 'like', "%{$term}%")
                     ->orWhere('kode_katalog', 'like', "%{$term}%");
             });
+        }
+
+        if (filled($this->pickerKategoriId)) {
+            $selectedKat = Kategori::with('children')->find($this->pickerKategoriId);
+            $catIds = ($selectedKat && $selectedKat->children->isNotEmpty())
+                ? $selectedKat->children->pluck('id')->push($selectedKat->id)->all()
+                : [(int) $this->pickerKategoriId];
+            $query->whereIn('kategori_id', $catIds);
+        }
+
+        if (filled($this->pickerMerekId)) {
+            $query->where('merek_id', (int) $this->pickerMerekId);
+        }
+
+        if (filled($term) || filled($this->pickerKategoriId) || filled($this->pickerMerekId)) {
+            $query->orderBy('nama')->limit(50);
         } else {
             $query->latest('id')->limit(20);
         }
-        $foundIds = $query->pluck('id')->all();
-        $this->selected_produk_ids = array_values(array_unique(array_merge($this->selected_produk_ids, $foundIds)));
+
+        return $query;
     }
 
     public function clearSelectedProduks(): void
@@ -309,6 +469,8 @@ class AturanDiskonIndex extends Component
         $this->jenis_diskon = $aturan->jenis_diskon;
         $this->nilai_diskon = (float) $aturan->nilai_diskon;
         $this->min_kuantiti = (float) $aturan->min_kuantiti;
+        $this->satuan_min_qty = $aturan->satuan_min_qty ?: 'satuan_dasar';
+        $this->hanya_kelipatan_kemasan = (bool) $aturan->hanya_kelipatan_kemasan;
         $this->tanggal_mulai = $aturan->tanggal_mulai?->toDateString();
         $this->tanggal_selesai = $aturan->tanggal_selesai?->toDateString();
         $this->is_active = (bool) $aturan->is_active;
@@ -338,11 +500,17 @@ class AturanDiskonIndex extends Component
         $this->selected_merek_ids = [];
         $this->selected_produk_ids = [];
         $this->searchProdukQuery = '';
+        $this->pickerKategoriId = '';
+        $this->pickerMerekId = '';
         $this->searchKategoriQuery = '';
         $this->searchMerekQuery = '';
+        $this->searchPelangganQuery = '';
+        $this->activePreset = '';
         $this->jenis_diskon = 'persentase';
         $this->nilai_diskon = 0;
         $this->min_kuantiti = 0;
+        $this->satuan_min_qty = 'satuan_dasar';
+        $this->hanya_kelipatan_kemasan = false;
         $this->tanggal_mulai = null;
         $this->tanggal_selesai = null;
         $this->is_active = true;
@@ -412,11 +580,15 @@ class AturanDiskonIndex extends Component
             'target_pelanggan' => ['required', 'in:semua,umum,pemborong,langganan,spesifik'],
             'pelanggan_id' => ['nullable', 'required_if:target_pelanggan,spesifik', 'exists:pelanggan,id'],
             'target_produk' => ['required', 'in:semua,kategori,merek,spesifik'],
-            'jenis_diskon' => ['required', 'in:persentase,nominal'],
+            'jenis_diskon' => ['required', 'in:persentase,nominal,harga_khusus,harga_kemasan'],
             'nilai_diskon' => $this->jenis_diskon === 'persentase'
                 ? ['required', 'numeric', 'gt:0', 'lte:100']
                 : ['required', 'numeric', 'gt:0'],
-            'min_kuantiti' => ['nullable', 'numeric', 'min:0'],
+            'satuan_min_qty' => ['required', 'in:satuan_dasar,kemasan'],
+            'min_kuantiti' => $this->satuan_min_qty === 'kemasan'
+                ? ['required', 'numeric', 'gte:1']
+                : ['nullable', 'numeric', 'min:0'],
+            'hanya_kelipatan_kemasan' => ['boolean'],
             'tanggal_mulai' => ['nullable', 'date'],
             'tanggal_selesai' => ['nullable', 'date', 'after_or_equal:tanggal_mulai'],
             'is_active' => ['boolean'],
@@ -436,9 +608,11 @@ class AturanDiskonIndex extends Component
 
         $this->validate($rules, [
             'nama.required' => 'Nama aturan diskon wajib diisi.',
-            'nilai_diskon.required' => 'Nilai diskon wajib diisi.',
-            'nilai_diskon.gt' => 'Nilai diskon harus lebih besar dari 0.',
+            'nilai_diskon.required' => 'Nilai diskon / harga khusus wajib diisi.',
+            'nilai_diskon.gt' => 'Nilai diskon / harga khusus harus lebih besar dari 0.',
             'nilai_diskon.lte' => 'Diskon persentase tidak boleh lebih dari 100%.',
+            'min_kuantiti.required' => 'Minimal pembelian dus/kemasan wajib diisi.',
+            'min_kuantiti.gte' => 'Minimal pembelian berbasis dus/kemasan minimal 1 kemasan.',
             'priority.required' => 'Tingkat prioritas wajib diisi.',
             'priority.min' => 'Prioritas minimal 0.',
             'priority.max' => 'Prioritas maksimal 999.',
@@ -465,6 +639,8 @@ class AturanDiskonIndex extends Component
             'jenis_diskon' => $this->jenis_diskon,
             'nilai_diskon' => $this->nilai_diskon,
             'min_kuantiti' => filled($this->min_kuantiti) ? $this->min_kuantiti : 0,
+            'satuan_min_qty' => $this->satuan_min_qty,
+            'hanya_kelipatan_kemasan' => $this->satuan_min_qty === 'kemasan' ? $this->hanya_kelipatan_kemasan : false,
             'tanggal_mulai' => filled($this->tanggal_mulai) ? $this->tanggal_mulai : null,
             'tanggal_selesai' => filled($this->tanggal_selesai) ? $this->tanggal_selesai : null,
             'is_active' => $this->is_active,
@@ -510,9 +686,12 @@ class AturanDiskonIndex extends Component
             $aturan->mereks()->sync($this->target_produk === 'merek' ? $this->selected_merek_ids : []);
             $aturan->produks()->sync($this->target_produk === 'spesifik' ? $this->selected_produk_ids : []);
 
-            $diskonFormatted = $aturan->jenis_diskon === 'persentase'
-                ? "{$aturan->nilai_diskon}%"
-                : 'Rp '.number_format((float) $aturan->nilai_diskon, 0, ',', '.');
+            $diskonFormatted = match ($aturan->jenis_diskon) {
+                'persentase' => "{$aturan->nilai_diskon}%",
+                'harga_khusus' => 'Harga Khusus Rp '.number_format((float) $aturan->nilai_diskon, 0, ',', '.').'/unit',
+                'harga_kemasan' => 'Harga Dus/Kemasan Rp '.number_format((float) $aturan->nilai_diskon, 0, ',', '.').'/kemasan',
+                default => 'Rp '.number_format((float) $aturan->nilai_diskon, 0, ',', '.'),
+            };
 
             app(ActivityLogService::class)->log(
                 action: 'create',
@@ -711,17 +890,26 @@ class AturanDiskonIndex extends Component
 
         $searchProdukResults = collect();
         if ($this->isFormOpen && $this->target_produk === 'spesifik') {
-            $prodQuery = Produk::query()->with(['kategori', 'merek']);
-            if (filled(trim($this->searchProdukQuery))) {
-                $term = trim($this->searchProdukQuery);
-                $prodQuery->where(function ($q) use ($term) {
-                    $q->where('nama', 'like', "%{$term}%")
-                        ->orWhere('kode_katalog', 'like', "%{$term}%");
-                })->orderBy('nama')->limit(30);
-            } else {
-                $prodQuery->latest('id')->limit(20);
+            $searchProdukResults = $this->buildProdukPickerQuery()->get();
+        }
+
+        // Searchable Pelanggan picker (only when form is open & target_pelanggan is spesifik)
+        $filteredPelanggans = collect();
+        $selectedPelangganModel = null;
+        if ($this->isFormOpen && $this->target_pelanggan === 'spesifik') {
+            if (filled($this->pelanggan_id)) {
+                $selectedPelangganModel = Pelanggan::find((int) $this->pelanggan_id);
             }
-            $searchProdukResults = $prodQuery->get();
+
+            $pelQuery = Pelanggan::query()->orderBy('nama');
+            if (filled(trim($this->searchPelangganQuery))) {
+                $pTerm = trim($this->searchPelangganQuery);
+                $pelQuery->where(function ($q) use ($pTerm) {
+                    $q->where('nama', 'like', "%{$pTerm}%")
+                        ->orWhere('no_hp', 'like', "%{$pTerm}%");
+                });
+            }
+            $filteredPelanggans = $pelQuery->limit(25)->get();
         }
 
         // Selected models for badge displays
@@ -737,11 +925,20 @@ class AturanDiskonIndex extends Component
             ? Merek::whereIn('id', $this->selected_merek_ids)->get()
             : collect();
 
+        $rootKategoris = ($this->isFormOpen && $this->target_produk === 'spesifik')
+            ? Kategori::root()->with('children')->orderBy('nama_kategori')->get()
+            : collect();
+
+        $pickerMereks = ($this->isFormOpen && $this->target_produk === 'spesifik')
+            ? Merek::orderBy('nama_merek')->get()
+            : collect();
+
         return view('livewire.sales.aturan-diskon-index', [
             'aturans' => $aturans,
-            'kategoris' => Kategori::orderBy('nama_kategori')->get(),
-            'mereks' => Merek::orderBy('nama_merek')->get(),
-            'pelanggans' => Pelanggan::orderBy('nama')->get(),
+            'rootKategoris' => $rootKategoris,
+            'pickerMereks' => $pickerMereks,
+            'filteredPelanggans' => $filteredPelanggans,
+            'selectedPelangganModel' => $selectedPelangganModel,
             'availableKategoris' => $availableKategoris,
             'availableMereks' => $availableMereks,
             'searchProdukResults' => $searchProdukResults,

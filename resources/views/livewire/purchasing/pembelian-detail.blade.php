@@ -67,6 +67,12 @@
                     </button>
                 @endcan
 
+                @can('create', \App\Domains\Returns\Models\ReturSupplier::class)
+                    <a href="{{ route('retur-supplier.create', ['pembelian_id' => $pembelian->id]) }}" class="btn btn-outline-warning text-dark">
+                        <i class="bi bi-arrow-return-left me-1"></i>Retur ke Supplier
+                    </a>
+                @endcan
+
                 @can('cancel', $pembelian)
                     <button type="button" wire:click="openCancelModal" class="btn btn-outline-danger">
                         <i class="bi bi-x-circle me-1"></i>Batalkan
@@ -84,6 +90,12 @@
                     <button type="button" wire:click="openEditShippingModal" class="btn btn-outline-info">
                         <i class="bi bi-pencil-square me-1"></i>Edit Logistik
                     </button>
+                @endcan
+
+                @can('create', \App\Domains\Returns\Models\ReturSupplier::class)
+                    <a href="{{ route('retur-supplier.create', ['pembelian_id' => $pembelian->id]) }}" class="btn btn-outline-warning text-dark">
+                        <i class="bi bi-arrow-return-left me-1"></i>Retur ke Supplier
+                    </a>
                 @endcan
 
                 @can('cancel', $pembelian)
@@ -126,6 +138,35 @@
             <div>
                 <h6 class="fw-bold mb-0 text-danger">Transaksi Pembelian Ini Telah Dibatalkan</h6>
                 <small class="text-muted">{{ $pembelian->keterangan ?: 'Transaksi ini telah dibatalkan. Seluruh stok gudang dan kewajiban hutang telah disesuaikan.' }}</small>
+            </div>
+        </div>
+    @endif
+
+    <!-- Beli Lewat Fulfillment Link Banner -->
+    @if ($pembelian->pemenuhanBeliLewat->isNotEmpty())
+        <div class="alert alert-primary border-primary-subtle shadow-sm mb-4">
+            <div class="d-flex align-items-start gap-2">
+                <i class="bi bi-truck fs-4 text-primary flex-shrink-0"></i>
+                <div class="flex-grow-1 small">
+                    <div class="fw-bold text-primary mb-1">
+                        Pemenuhan Beli Lewat / Ambil Langsung Supplier ({{ $pembelian->pemenuhanBeliLewat->count() }} item)
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        @foreach ($pembelian->pemenuhanBeliLewat as $bl)
+                            <div class="bg-white border rounded-2 px-2 py-1 d-inline-flex align-items-center gap-2">
+                                @if ($bl->penjualan)
+                                    <a href="{{ route('penjualan.show', $bl->penjualan->id) }}" class="fw-bold font-monospace text-decoration-none">
+                                        {{ $bl->penjualan->no_penjualan }}
+                                    </a>
+                                    <span class="text-muted">({{ $bl->penjualan->pelanggan?->nama ?? 'Umum' }})</span>
+                                @endif
+                                <span>&bull;</span>
+                                <span class="fw-semibold text-dark">{{ $bl->produk?->nama ?? '-' }}</span>
+                                <span class="badge bg-primary-subtle text-primary">{{ $bl->getSupplierBreakdownText() }}</span>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
             </div>
         </div>
     @endif

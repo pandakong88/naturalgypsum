@@ -3,6 +3,7 @@
 namespace App\Domains\Purchasing\Actions;
 
 use App\Domains\Audit\Services\ActivityLogService;
+use App\Domains\Catalog\Models\Supplier;
 use App\Domains\Purchasing\Models\PembayaranPembelian;
 use App\Domains\Purchasing\Models\Pembelian;
 use App\Support\DocumentNumberService;
@@ -49,11 +50,31 @@ class RecordPembayaranPembelianAction
             }
 
             $tagihanAktif = $lockedPembelian->tagihanAktif();
-            $sisaHutang = max(0.00, round($tagihanAktif - (float) $lockedPembelian->nominal_bayar, 2));
+            $totalPotongRetur = $lockedPembelian->totalPotongRetur();
+            $tagihanNetto = max(0.00, round($tagihanAktif - $totalPotongRetur, 2));
+            $sisaHutang = max(0.00, round($tagihanNetto - (float) $lockedPembelian->nominal_bayar, 2));
             if ($nominal > $sisaHutang + 0.01) {
                 throw new InvalidArgumentException(
                     'Nominal pembayaran (Rp '.number_format($nominal, 0, ',', '.').') melebihi sisa hutang aktif (Rp '.number_format($sisaHutang, 0, ',', '.').').'
                 );
+            }
+
+            // Deduct supplier credit balance atomically when paying via Saldo Deposit Supplier
+            if ($metodePembayaran === 'saldo_kredit') {
+                /** @var Supplier $lockedSupplier */
+                $lockedSupplier = Supplier::where('id', $lockedPembelian->supplier_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($nominal > (float) $lockedSupplier->saldo_kredit + 0.001) {
+                    $tersedia = number_format((float) $lockedSupplier->saldo_kredit, 0, ',', '.');
+                    throw new InvalidArgumentException("Saldo deposit supplier tidak mencukupi (Tersedia: Rp {$tersedia}).");
+                }
+
+                $lockedSupplier->update([
+                    'saldo_kredit' => max(0.00, round((float) $lockedSupplier->saldo_kredit - $nominal, 2)),
+                    'updated_by' => $userId,
+                ]);
             }
 
             $noPembayaran = $this->documentNumberService->generate('BYR-PB', (int) $tanggal->format('Y'));
@@ -69,12 +90,12 @@ class RecordPembayaranPembelianAction
             ]);
 
             $newNominalBayar = round((float) $lockedPembelian->nominal_bayar + $nominal, 2);
-            $newSisaHutang = max(0.00, round($tagihanAktif - $newNominalBayar, 2));
+            $newSisaHutang = max(0.00, round($tagihanNetto - $newNominalBayar, 2));
 
             $newStatusPembayaran = Pembelian::resolveStatusPembayaran(
                 status: $lockedPembelian->status,
-                total: (float) $lockedPembelian->total,
-                nilaiDiterima: $tagihanAktif,
+                total: max(0.00, round((float) $lockedPembelian->total - $totalPotongRetur, 2)),
+                nilaiDiterima: $tagihanNetto,
                 nominalBayar: $newNominalBayar
             );
 

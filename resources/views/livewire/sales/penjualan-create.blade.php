@@ -669,9 +669,14 @@
                                             <div class="small fw-semibold text-danger font-monospace" style="font-size: 0.72rem;">
                                                 -Rp {{ number_format($diskonNominal, 0, ',', '.') }}
                                             </div>
-                                            <span class="badge bg-success-subtle text-success border" style="font-size: 0.65rem;" title="{{ $item['promo_nama'] ?? 'Aturan Diskon Aktif' }}">
-                                                <i class="bi bi-tag-fill me-1"></i>{{ Str::limit($item['promo_nama'] ?? 'Promo', 14) }}
+                                            <span class="badge bg-success-subtle text-success border" style="font-size: 0.65rem;" title="{{ trim(($item['promo_nama'] ?? 'Aturan Diskon Aktif') . (! empty($item['promo_detail']) ? ' — ' . $item['promo_detail'] : '')) }}">
+                                                <i class="bi bi-tag-fill me-1"></i>{{ Str::limit($item['promo_nama'] ?? 'Promo', 16) }}
                                             </span>
+                                            @if (! empty($item['promo_detail']))
+                                                <div class="text-success mt-1" style="font-size: 0.65rem; line-height: 1.15;">
+                                                    {{ Str::limit($item['promo_detail'], 36) }}
+                                                </div>
+                                            @endif
                                         @endif
                                     </td>
                                     <td class="text-end text-md-center">
@@ -1617,57 +1622,7 @@
         </div>
     @endif
 
-    <!-- Modal Warning Stok Kurang (Negative Stock Warning) -->
-    @if ($isShortageModalOpen)
-        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);" aria-modal="true" role="dialog">
-            <div class="modal-dialog modal-dialog-centered">
-                <div class="modal-content border-warning">
-                    <div class="modal-header bg-warning-subtle text-warning-emphasis">
-                        <h5 class="modal-title fw-bold">
-                            <i class="bi bi-exclamation-triangle-fill me-2"></i>Peringatan Stok Tidak Mencukupi
-                        </h5>
-                        <button type="button" class="btn-close" wire:click="cancelShortage"></button>
-                    </div>
-                    <div class="modal-body">
-                        <p class="mb-3">
-                            Jumlah penjualan melebihi stok yang tersedia di gudang terpilih. Jika dilanjutkan, stok barang akan menjadi <strong>negatif</strong>:
-                        </p>
-                        <div class="table-responsive">
-                            <table class="table table-sm table-bordered">
-                                <thead class="table-light">
-                                    <tr>
-                                        <th>Produk</th>
-                                        <th class="text-end">Stok Saat Ini</th>
-                                        <th class="text-end">Penjualan</th>
-                                        <th class="text-end">Stok Setelahnya</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach ($shortageWarnings as $warn)
-                                        <tr>
-                                            <td class="fw-semibold">{{ $warn['produk_nama'] }}</td>
-                                            <td class="text-end">{{ number_format($warn['stok_saat_ini'], 2, ',', '.') }} {{ $warn['satuan'] }}</td>
-                                            <td class="text-end text-primary fw-bold">{{ number_format($warn['jumlah_jual'], 2, ',', '.') }} {{ $warn['satuan'] }}</td>
-                                            <td class="text-end text-danger fw-bold">{{ number_format($warn['stok_setelah'], 2, ',', '.') }} {{ $warn['satuan'] }}</td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        </div>
-                        <p class="mb-0 text-muted small">
-                            Apakah Anda yakin ingin tetap menyimpan transaksi penjualan ini?
-                        </p>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" wire:click="cancelShortage">Batal</button>
-                        <button type="button" class="btn btn-warning fw-bold" wire:click="confirmShortageAndSave" wire:loading.attr="disabled">
-                            <i class="bi bi-check2-circle me-1"></i>Tetap Simpan
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    @endif
+    <!-- Modal Peringatan Stok Kurang ada di bawah agar tidak duplikat -->
 
     <!-- Modal Pilih Banyak Barang dari Katalog (Catalog Modal — Instan di Tablet via Alpine.js, Mode List & Grid) -->
     @if ($isCatalogModalOpen)
@@ -1919,6 +1874,28 @@
                                                             <span class="badge bg-light text-dark border">{{ $cp['ukuran'] }}</span>
                                                         @endif
                                                     </div>
+                                                    @if (!empty($cp['length_variants']))
+                                                        <div @click.stop class="d-flex align-items-center flex-wrap gap-1 mt-1.5">
+                                                            <span class="text-muted fw-semibold me-1" style="font-size: 0.68rem;">
+                                                                <i class="bi bi-rulers me-1"></i>Stok panjang:
+                                                            </span>
+                                                            @foreach ($cp['length_variants'] as $lv)
+                                                                <button
+                                                                    type="button"
+                                                                    @click.stop="toggle({{ $lv['id'] }})"
+                                                                    class="btn btn-sm py-0 px-2 rounded-pill font-monospace d-inline-flex align-items-center gap-1"
+                                                                    :class="isSelected({{ $lv['id'] }})
+                                                                        ? 'btn-primary text-white fw-bold'
+                                                                        : '{{ $lv['stok'] <= 0 ? 'btn-outline-danger opacity-75' : ($lv['id'] === $cp['id'] ? 'btn-dark text-white' : 'btn-outline-secondary bg-white text-dark') }}'"
+                                                                    style="font-size: 0.68rem; line-height: 1.5;"
+                                                                    title="{{ $lv['nama'] }} — {{ $lv['physical_stok'] }} (klik untuk pilih)"
+                                                                >
+                                                                    <span>{{ $lv['length_label'] }}:</span>
+                                                                    <strong>{{ $lv['short_stok'] }}</strong>
+                                                                </button>
+                                                            @endforeach
+                                                        </div>
+                                                    @endif
                                                 </div>
 
                                                 <!-- Desktop Inline Price & Stock -->
@@ -2045,6 +2022,24 @@
                                                             <span class="badge bg-success-subtle text-success ms-1">Di Faktur</span>
                                                         @endif
                                                     </div>
+                                                    @if (!empty($cp['length_variants']))
+                                                        <div @click.stop class="d-flex flex-wrap gap-1 mb-1.5">
+                                                            @foreach ($cp['length_variants'] as $lv)
+                                                                <button
+                                                                    type="button"
+                                                                    @click.stop="toggle({{ $lv['id'] }})"
+                                                                    class="btn btn-sm py-0 px-1 rounded font-monospace"
+                                                                    :class="isSelected({{ $lv['id'] }})
+                                                                        ? 'btn-primary text-white fw-bold'
+                                                                        : '{{ $lv['stok'] <= 0 ? 'btn-outline-danger opacity-75' : ($lv['id'] === $cp['id'] ? 'btn-dark text-white' : 'btn-outline-secondary bg-white text-dark') }}'"
+                                                                    style="font-size: 0.62rem; line-height: 1.45;"
+                                                                    title="{{ $lv['nama'] }} — {{ $lv['physical_stok'] }}"
+                                                                >
+                                                                    {{ $lv['length_label'] }}:{{ $lv['short_stok'] }}
+                                                                </button>
+                                                            @endforeach
+                                                        </div>
+                                                    @endif
                                                     <div class="mt-auto pt-1.5 border-top d-flex align-items-baseline justify-content-between gap-1">
                                                         <span class="fw-bold font-monospace text-success" style="font-size: 0.85rem;">
                                                             Rp {{ number_format($cp['harga_jual'], 0, ',', '.') }}
@@ -2522,77 +2517,62 @@
         </div>
     @endif
 
-    <!-- Modal Peringatan Stok Kurang / Minus (Shortage Warning Modal) -->
+    <!-- Modal Peringatan Stok Kurang / Minus & Beli Lewat (Shortage Warning Modal) -->
     @if ($isShortageModalOpen)
-        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);" aria-modal="true" role="dialog">
-            <div class="modal-dialog modal-dialog-centered modal-lg">
+        @php
+            $isBeliLewatMode = $shortageAlasan === 'ambil_langsung_supplier';
+        @endphp
+        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.55); z-index: 1065;" aria-modal="true" role="dialog">
+            <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
                 <div class="modal-content border-0 shadow-lg">
-                    <div class="modal-header bg-danger text-white py-3">
+                    <div class="modal-header {{ $isBeliLewatMode ? 'bg-primary' : 'bg-danger' }} text-white py-3">
                         <div class="d-flex align-items-center gap-2">
-                            <i class="bi bi-exclamation-triangle-fill fs-4"></i>
+                            <i class="bi {{ $isBeliLewatMode ? 'bi-truck' : 'bi-exclamation-triangle-fill' }} fs-4"></i>
                             <div>
-                                <h5 class="modal-title fw-bold mb-0">Peringatan: Stok di Gudang Tidak Mencukupi!</h5>
-                                <small class="text-white-50" style="font-size: 0.75rem;">Beberapa barang yang dijual melebihi stok fisik yang tercatat di sistem.</small>
+                                <h5 class="modal-title fw-bold mb-0">
+                                    {{ $isBeliLewatMode ? 'Stok Kurang — Penuhi via Beli Lewat (Ambil Supplier)?' : 'Peringatan: Stok di Gudang Tidak Mencukupi!' }}
+                                </h5>
+                                <small class="text-white-50" style="font-size: 0.76rem;">
+                                    {{ $isBeliLewatMode ? 'Nota tetap dibuat utuh, kekurangan otomatis masuk antrean pembelian admin & tercetak di Surat Jalan.' : 'Beberapa barang yang dijual melebihi stok fisik yang tercatat di sistem.' }}
+                                </small>
                             </div>
                         </div>
                         <button type="button" class="btn-close btn-close-white" wire:click="cancelShortage"></button>
                     </div>
 
-                    <div class="modal-body p-4 bg-light-subtle">
-                        <div class="alert alert-warning border-warning d-flex align-items-center gap-2 py-2 px-3 small mb-3">
-                            <i class="bi bi-info-circle-fill text-warning fs-5"></i>
-                            <div>
-                                Jika Anda melanjutkan, stok produk di gudang terkait akan tercatat <strong>minus (negatif)</strong>. Pastikan fisik barang benar-benar ada di toko.
-                            </div>
-                        </div>
-
-                        <!-- Tabel Barang Kurang -->
-                        <div class="table-responsive bg-white rounded border mb-3">
-                            <table class="table table-sm table-bordered align-middle mb-0" style="font-size: 0.85rem;">
-                                <thead class="table-light">
-                                    <tr>
-                                        <th>Produk & Gudang</th>
-                                        <th class="text-center" style="width: 80px;">Satuan</th>
-                                        <th class="text-end" style="width: 110px;">Stok Sistem</th>
-                                        <th class="text-end" style="width: 110px;">Dijual</th>
-                                        <th class="text-end text-danger" style="width: 120px;">Defisit (Minus)</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach ($shortageWarnings as $warn)
-                                        <tr>
-                                            <td class="fw-semibold text-dark">{{ $warn['produk_nama'] }}</td>
-                                            <td class="text-center text-muted">{{ $warn['satuan'] }}</td>
-                                            <td class="text-end font-monospace">{{ number_format($warn['stok_saat_ini'], 2, ',', '.') }}</td>
-                                            <td class="text-end font-monospace fw-bold">{{ number_format($warn['jumlah_jual'], 2, ',', '.') }}</td>
-                                            <td class="text-end font-monospace text-danger fw-bold bg-danger-subtle">
-                                                {{ number_format($warn['stok_setelah'], 2, ',', '.') }}
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <!-- Pilihan Alasan Kasir -->
-                        <div class="card border p-3 bg-white">
+                    <div class="modal-body p-3 p-md-4 bg-light-subtle">
+                        <!-- Pilihan Cara Penanganan / Alasan -->
+                        <div class="card border p-3 bg-white mb-3">
                             <label class="form-label fw-bold text-dark small mb-2">
-                                <i class="bi bi-question-circle me-1 text-primary"></i>Pilih Alasan Stok Minus:
+                                <i class="bi bi-signpost-split me-1 text-primary"></i>Pilih Penanganan Kekurangan Stok:
                             </label>
                             <div class="d-flex flex-column gap-2">
-                                <div class="form-check">
+                                <label class="border rounded-3 p-2 px-3 d-flex align-items-start gap-2 {{ $isBeliLewatMode ? 'border-primary bg-primary-subtle bg-opacity-25' : 'bg-white' }}" style="cursor: pointer;">
+                                    <input class="form-check-input mt-1 flex-shrink-0" type="radio" wire:model.live="shortageAlasan" id="alasanBeliLewat" value="ambil_langsung_supplier">
+                                    <div class="small">
+                                        <div class="fw-bold text-primary d-flex align-items-center gap-2 flex-wrap">
+                                            <span><i class="bi bi-truck me-1"></i>Ambil Langsung di Supplier (Beli Lewat)</span>
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Rekomendasi</span>
+                                        </div>
+                                        <div class="text-muted mt-1" style="font-size: 0.78rem;">
+                                            Sopir muat stok yang ada di gudang, lalu kekurangannya ambil langsung di supplier sekalian kirim. Sistem otomatis membuat <strong>antrean pembelian</strong> untuk admin &amp; mencetak rinciannya di <strong>Surat Jalan</strong>.
+                                        </div>
+                                    </div>
+                                </label>
+
+                                <div class="form-check ms-1">
                                     <input class="form-check-input" type="radio" wire:model.live="shortageAlasan" id="alasanFisikTiba" value="barang_fisik_tiba">
                                     <label class="form-check-label small" for="alasanFisikTiba">
                                         <strong>Barang fisik sudah tiba di toko</strong> (Surat jalan / Faktur PO supplier belum sempat diinput admin).
                                     </label>
                                 </div>
-                                <div class="form-check">
+                                <div class="form-check ms-1">
                                     <input class="form-check-input" type="radio" wire:model.live="shortageAlasan" id="alasanIzinSupervisor" value="izin_supervisor">
                                     <label class="form-check-label small" for="alasanIzinSupervisor">
-                                        <strong>Telah disetujui Supervisor / Pemilik Toko</strong>.
+                                        <strong>Telah disetujui Supervisor / Pemilik Toko</strong> (jual minus biasa).
                                     </label>
                                 </div>
-                                <div class="form-check">
+                                <div class="form-check ms-1">
                                     <input class="form-check-input" type="radio" wire:model.live="shortageAlasan" id="alasanLainnya" value="lainnya">
                                     <label class="form-check-label small" for="alasanLainnya">
                                         <strong>Alasan lainnya</strong> (tulis catatan singkat di bawah).
@@ -2612,14 +2592,117 @@
                                 </div>
                             @endif
                         </div>
+
+                        @if ($isBeliLewatMode && count($shortageWarnings) > 1)
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 bg-white border rounded-3 px-3 py-2 mb-3">
+                                <span class="small fw-semibold text-dark">
+                                    <i class="bi bi-building me-1 text-primary"></i>Terapkan 1 Supplier untuk Semua Item Kurang:
+                                </span>
+                                <select wire:model.live="shortageBulkSupplierId" class="form-select form-select-sm" style="max-width: 280px;">
+                                    <option value="">-- Biarkan Admin Pembelian yang Menentukan --</option>
+                                    @foreach ($shortageSupplierOptions as $sup)
+                                        <option value="{{ $sup->id }}">{{ $sup->nama_supplier }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        @endif
+
+                        <!-- Tabel Barang Kurang -->
+                        <div class="table-responsive bg-white rounded border mb-3">
+                            <table class="table table-sm table-bordered align-middle mb-0" style="font-size: 0.84rem;">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Produk &amp; Gudang</th>
+                                        <th class="text-end" style="width: 95px;">Pesanan</th>
+                                        @if ($isBeliLewatMode)
+                                            <th class="text-end text-success" style="width: 110px;">Muat Gudang</th>
+                                            <th class="text-end text-primary" style="width: 120px;">Ambil Supplier</th>
+                                            <th style="width: 190px;">Supplier (Opsional)</th>
+                                        @else
+                                            <th class="text-end" style="width: 105px;">Stok Sistem</th>
+                                            <th class="text-end text-danger" style="width: 115px;">Defisit (Minus)</th>
+                                        @endif
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach ($shortageWarnings as $warn)
+                                        <tr>
+                                            <td>
+                                                <div class="fw-semibold text-dark">{{ $warn['produk_nama'] }}</div>
+                                                <small class="text-muted">Stok sistem: {{ number_format($warn['stok_saat_ini'], 2, ',', '.') }} {{ $warn['satuan'] }}</small>
+                                            </td>
+                                            <td class="text-end font-monospace fw-bold">
+                                                {{ number_format($warn['jumlah_jual'], 2, ',', '.') }}
+                                                <div class="text-muted fw-normal" style="font-size: 0.72rem;">{{ $warn['satuan'] }}</div>
+                                            </td>
+                                            @if ($isBeliLewatMode)
+                                                <td class="text-end font-monospace text-success fw-semibold bg-success-subtle bg-opacity-25">
+                                                    {{ number_format($warn['qty_dari_gudang'], 2, ',', '.') }}
+                                                    @if (! empty($warn['kemasan_gudang']))
+                                                        <div class="text-muted fw-normal" style="font-size: 0.7rem;">{{ $warn['kemasan_gudang'] }}</div>
+                                                    @endif
+                                                </td>
+                                                <td class="text-end font-monospace text-primary fw-bold bg-primary-subtle bg-opacity-25">
+                                                    {{ number_format($warn['qty_beli_lewat'], 2, ',', '.') }}
+                                                    @if (! empty($warn['kemasan_supplier']))
+                                                        <div class="text-primary fw-normal" style="font-size: 0.7rem;">{{ $warn['kemasan_supplier'] }}</div>
+                                                    @endif
+                                                </td>
+                                                <td>
+                                                    <select wire:model="shortageSuppliers.{{ $warn['item_index'] }}" class="form-select form-select-sm">
+                                                        <option value="">Belum ditentukan</option>
+                                                        @foreach ($shortageSupplierOptions as $sup)
+                                                            <option value="{{ $sup->id }}">{{ $sup->nama_supplier }}</option>
+                                                        @endforeach
+                                                    </select>
+                                                </td>
+                                            @else
+                                                <td class="text-end font-monospace">{{ number_format($warn['stok_saat_ini'], 2, ',', '.') }} {{ $warn['satuan'] }}</td>
+                                                <td class="text-end font-monospace text-danger fw-bold bg-danger-subtle">
+                                                    {{ number_format($warn['stok_setelah'], 2, ',', '.') }} {{ $warn['satuan'] }}
+                                                </td>
+                                            @endif
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+
+                        @if ($isBeliLewatMode)
+                            <div class="card border bg-white p-3 mb-0">
+                                <label class="form-label small fw-semibold text-dark mb-1">
+                                    <i class="bi bi-chat-left-text me-1 text-primary"></i>Catatan Pengambilan Supplier (Opsional — untuk Sopir &amp; Admin Pembelian)
+                                </label>
+                                <input
+                                    type="text"
+                                    wire:model="shortageCatatanBeliLewat"
+                                    class="form-control form-control-sm"
+                                    placeholder="Contoh: Sopir mampir gudang Vifon arah proyek, nota supplier nanti diserahkan ke admin..."
+                                >
+                                <div class="form-text mt-1" style="font-size: 0.74rem;">
+                                    <i class="bi bi-info-circle me-1"></i>Stok sistem sementara akan tercatat minus sesuai kekurangan, dan otomatis kembali <strong>0 / normal</strong> begitu Admin mencatat Pembelian dari daftar antrean Beli Lewat.
+                                </div>
+                            </div>
+                        @else
+                            <div class="alert alert-warning border-warning d-flex align-items-center gap-2 py-2 px-3 small mb-0">
+                                <i class="bi bi-info-circle-fill text-warning fs-5"></i>
+                                <div>
+                                    Jika Anda melanjutkan, stok produk di gudang terkait akan tercatat <strong>minus (negatif)</strong> tanpa masuk antrean Beli Lewat. Pastikan fisik barang benar-benar ada di toko.
+                                </div>
+                            </div>
+                        @endif
                     </div>
 
                     <div class="modal-footer bg-light py-2 px-3 d-flex justify-content-between align-items-center">
                         <button type="button" class="btn btn-outline-secondary btn-sm" wire:click="cancelShortage">
-                            <i class="bi bi-x-circle me-1"></i>Batal & Periksa Ulang
+                            <i class="bi bi-x-circle me-1"></i>Batal &amp; Periksa Ulang
                         </button>
-                        <button type="button" class="btn btn-danger btn-sm px-4 fw-bold shadow-sm" wire:click="confirmShortageAndSave">
-                            <i class="bi bi-check-circle-fill me-1"></i>Tetap Simpan Penjualan (Stok Minus)
+                        <button type="button" class="btn {{ $isBeliLewatMode ? 'btn-primary' : 'btn-danger' }} btn-sm px-4 fw-bold shadow-sm" wire:click="confirmShortageAndSave" wire:loading.attr="disabled">
+                            @if ($isBeliLewatMode)
+                                <i class="bi bi-truck me-1"></i>Simpan Penjualan &amp; Catat Beli Lewat
+                            @else
+                                <i class="bi bi-check-circle-fill me-1"></i>Tetap Simpan Penjualan (Stok Minus)
+                            @endif
                         </button>
                     </div>
                 </div>

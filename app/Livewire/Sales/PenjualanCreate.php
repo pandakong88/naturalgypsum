@@ -11,6 +11,8 @@ use App\Domains\Catalog\Models\Kategori;
 use App\Domains\Catalog\Models\Merek;
 use App\Domains\Catalog\Models\Pelanggan;
 use App\Domains\Catalog\Models\Produk;
+use App\Domains\Catalog\Models\Supplier;
+use App\Domains\Catalog\Services\ProdukVariantService;
 use App\Domains\Inventory\Actions\CreateTransferGudangAction;
 use App\Domains\Inventory\Services\StockService;
 use App\Domains\Receivables\Actions\CreatePembayaranAction;
@@ -108,9 +110,16 @@ class PenjualanCreate extends Component
 
     public bool $confirmedShortage = false;
 
-    public string $shortageAlasan = 'barang_fisik_tiba'; // 'barang_fisik_tiba', 'izin_supervisor', 'lainnya'
+    public string $shortageAlasan = 'ambil_langsung_supplier'; // 'ambil_langsung_supplier', 'barang_fisik_tiba', 'izin_supervisor', 'lainnya'
 
     public string $shortageCatatanLainnya = '';
+
+    public string $shortageCatatanBeliLewat = '';
+
+    public string $shortageBulkSupplierId = '';
+
+    /** @var array<int, string> */
+    public array $shortageSuppliers = [];
 
     // Packaging Calculator State
     public bool $isCalculatorModalOpen = false;
@@ -1079,17 +1088,15 @@ class PenjualanCreate extends Component
         $result = $discountService->calculate($produk, $pelanggan, $qty, (float) $this->items[$index]['harga_satuan']);
 
         if ($result['has_discount']) {
-            $this->items[$index]['jenis_diskon'] = $result['jenis_diskon'];
+            $this->items[$index]['jenis_diskon'] = $result['effective_jenis_diskon'];
+            $this->items[$index]['nilai_diskon'] = $result['effective_nilai_diskon'];
             $this->items[$index]['promo_nama'] = $result['aturan_nama'];
-            if ($result['jenis_diskon'] === 'nominal') {
-                $this->items[$index]['nilai_diskon'] = round($result['diskon_per_unit'] * $qty, 2);
-            } else {
-                $this->items[$index]['nilai_diskon'] = $result['nilai_diskon'];
-            }
+            $this->items[$index]['promo_detail'] = $result['promo_detail'];
         } else {
             $this->items[$index]['jenis_diskon'] = 'nominal';
             $this->items[$index]['nilai_diskon'] = 0;
             $this->items[$index]['promo_nama'] = null;
+            $this->items[$index]['promo_detail'] = null;
         }
     }
 
@@ -1199,7 +1206,7 @@ class PenjualanCreate extends Component
             $stockService = app(StockService::class);
             $warnings = [];
 
-            foreach ($this->items as $item) {
+            foreach ($this->items as $idx => $item) {
                 $produk = Produk::find($item['produk_id']);
                 $targetGudangId = (int) ($item['gudang_id'] ?? $this->gudang_id);
                 $gudang = $targetGudangId ? Gudang::find($targetGudangId) : $defaultGudang;
@@ -1208,12 +1215,24 @@ class PenjualanCreate extends Component
                     $currentStock = $stockService->getStock($produk, $gudang);
                     $requestedQty = (float) $item['jumlah'];
                     if ($requestedQty > $currentStock) {
+                        $qtyDariGudang = round(max(0.0, $currentStock), 3);
+                        $qtyBeliLewat = round(max(0.0, $requestedQty - $qtyDariGudang), 3);
+                        $konvGudang = $qtyDariGudang > 0 ? $produk->getKonversiFisik($qtyDariGudang) : null;
+                        $konvSupplier = $qtyBeliLewat > 0 ? $produk->getKonversiFisik($qtyBeliLewat) : null;
+
                         $warnings[] = [
+                            'item_index' => $idx,
+                            'produk_id' => $produk->id,
+                            'gudang_id' => $gudang->id,
                             'produk_nama' => $produk->nama.($gudang->id !== $this->gudang_id ? " ({$gudang->nama_gudang})" : ''),
                             'satuan' => $produk->satuan->label(),
                             'stok_saat_ini' => $currentStock,
                             'jumlah_jual' => $requestedQty,
                             'stok_setelah' => $currentStock - $requestedQty,
+                            'qty_dari_gudang' => $qtyDariGudang,
+                            'qty_beli_lewat' => $qtyBeliLewat,
+                            'kemasan_gudang' => (! empty($konvGudang['has_conversion']) && ! empty($konvGudang['badge_text'])) ? $konvGudang['badge_text'] : null,
+                            'kemasan_supplier' => (! empty($konvSupplier['has_conversion']) && ! empty($konvSupplier['badge_text'])) ? $konvSupplier['badge_text'] : null,
                         ];
                     }
                 }
@@ -1221,6 +1240,13 @@ class PenjualanCreate extends Component
 
             if (! empty($warnings)) {
                 $this->shortageWarnings = $warnings;
+                $this->shortageSuppliers = [];
+                foreach ($warnings as $warn) {
+                    $this->shortageSuppliers[$warn['item_index']] = '';
+                }
+                $this->shortageBulkSupplierId = '';
+                $this->shortageCatatanBeliLewat = '';
+                $this->shortageAlasan = 'ambil_langsung_supplier';
                 $this->isShortageModalOpen = true;
 
                 return null;
@@ -1355,8 +1381,23 @@ class PenjualanCreate extends Component
         ]);
         $this->items = [];
         $this->confirmedShortage = false;
+        $this->shortageWarnings = [];
+        $this->shortageSuppliers = [];
+        $this->shortageBulkSupplierId = '';
+        $this->shortageCatatanBeliLewat = '';
+        $this->shortageCatatanLainnya = '';
         $this->addItem();
         $this->recalculateSubtotals();
+    }
+
+    public function updatedShortageBulkSupplierId(string $value): void
+    {
+        foreach ($this->shortageWarnings as $warn) {
+            $idx = (int) ($warn['item_index'] ?? -1);
+            if ($idx >= 0) {
+                $this->shortageSuppliers[$idx] = $value;
+            }
+        }
     }
 
     public function startNewTransaction(): void
@@ -1384,23 +1425,56 @@ class PenjualanCreate extends Component
         return $this->save($action, $pembayaranAction);
     }
 
-    public function confirmShortageAndSave(CreatePenjualanAction $action): mixed
+    public function confirmShortageAndSave(CreatePenjualanAction $action, ?CreatePembayaranAction $pembayaranAction = null): mixed
     {
         $this->confirmedShortage = true;
         $this->isShortageModalOpen = false;
 
-        $alasanText = match ($this->shortageAlasan) {
-            'barang_fisik_tiba' => 'Barang fisik sudah tiba di toko (PO/surat jalan belum diinput)',
-            'izin_supervisor' => 'Disetujui oleh Supervisor / Pemilik Toko',
-            default => filled($this->shortageCatatanLainnya) ? $this->shortageCatatanLainnya : 'Stok minus disetujui kasir',
-        };
+        foreach ($this->items as $idx => $item) {
+            $this->items[$idx]['is_beli_lewat'] = false;
+            unset(
+                $this->items[$idx]['qty_dari_gudang'],
+                $this->items[$idx]['qty_beli_lewat'],
+                $this->items[$idx]['beli_lewat_supplier_id'],
+                $this->items[$idx]['catatan_beli_lewat']
+            );
+        }
 
-        $prefix = "[Stok Minus: {$alasanText}]";
-        $this->keterangan = filled($this->keterangan)
-            ? $this->keterangan." {$prefix}"
-            : $prefix;
+        if ($this->shortageAlasan === 'ambil_langsung_supplier') {
+            $catatanBeliLewat = filled($this->shortageCatatanBeliLewat) ? trim($this->shortageCatatanBeliLewat) : null;
 
-        return $this->save($action);
+            foreach ($this->shortageWarnings as $warn) {
+                $idx = (int) ($warn['item_index'] ?? -1);
+                if ($idx >= 0 && isset($this->items[$idx])) {
+                    $supplierVal = $this->shortageSuppliers[$idx] ?? '';
+                    $this->items[$idx]['is_beli_lewat'] = true;
+                    $this->items[$idx]['qty_dari_gudang'] = (float) ($warn['qty_dari_gudang'] ?? 0);
+                    $this->items[$idx]['qty_beli_lewat'] = (float) ($warn['qty_beli_lewat'] ?? 0);
+                    $this->items[$idx]['beli_lewat_supplier_id'] = filled($supplierVal) ? (int) $supplierVal : null;
+                    $this->items[$idx]['catatan_beli_lewat'] = $catatanBeliLewat;
+                }
+            }
+
+            $prefix = $catatanBeliLewat
+                ? "[Beli Lewat Supplier: {$catatanBeliLewat}]"
+                : '[Beli Lewat: Kekurangan barang diambil langsung dari supplier]';
+            $this->keterangan = filled($this->keterangan)
+                ? $this->keterangan." {$prefix}"
+                : $prefix;
+        } else {
+            $alasanText = match ($this->shortageAlasan) {
+                'barang_fisik_tiba' => 'Barang fisik sudah tiba di toko (PO/surat jalan belum diinput)',
+                'izin_supervisor' => 'Disetujui oleh Supervisor / Pemilik Toko',
+                default => filled($this->shortageCatatanLainnya) ? $this->shortageCatatanLainnya : 'Stok minus disetujui kasir',
+            };
+
+            $prefix = "[Stok Minus: {$alasanText}]";
+            $this->keterangan = filled($this->keterangan)
+                ? $this->keterangan." {$prefix}"
+                : $prefix;
+        }
+
+        return $this->save($action, $pembayaranAction);
     }
 
     public function cancelShortage(): void
@@ -1816,7 +1890,10 @@ class PenjualanCreate extends Component
             }
 
             $catalogTotalCount = (clone $catQuery)->count();
-            $catalogProducts = $catQuery->orderBy('nama')->limit($this->catalogLimit)->get()->map(function (Produk $p) use ($gudangAktif, $pelanggan, $cartProductIds) {
+            $rawCatalogProducts = $catQuery->orderBy('nama')->limit($this->catalogLimit)->get();
+            $variantMap = app(ProdukVariantService::class)->buildCatalogVariantMap($rawCatalogProducts, $gudangAktif?->id);
+
+            $catalogProducts = $rawCatalogProducts->map(function (Produk $p) use ($gudangAktif, $pelanggan, $cartProductIds, $variantMap) {
                 $stock = $gudangAktif ? (float) ($p->stok_gudang_aktif ?? 0) : 0.0;
                 $tierPrice = $p->getHargaUntukPelanggan($pelanggan?->tipe);
                 $normalPrice = (float) $p->harga_jual;
@@ -1842,6 +1919,7 @@ class PenjualanCreate extends Component
                     'stok' => $stock,
                     'is_in_cart' => in_array($p->id, $cartProductIds, true),
                     'foto_url' => $p->foto_url,
+                    'length_variants' => $variantMap[$p->id]['variants'] ?? [],
                 ];
             });
         }
@@ -1888,6 +1966,7 @@ class PenjualanCreate extends Component
             'quickSearchResults' => $quickSearchResults,
             'catalogProducts' => $catalogProducts,
             'catalogTotalCount' => $catalogTotalCount,
+            'shortageSupplierOptions' => $this->isShortageModalOpen ? Supplier::orderBy('nama_supplier')->get() : collect(),
         ]);
     }
 }

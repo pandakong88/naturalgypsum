@@ -5,6 +5,7 @@ use App\Domains\Catalog\Enums\SatuanProduk;
 use App\Domains\Catalog\Enums\TipePelanggan;
 use App\Domains\Catalog\Models\Gudang;
 use App\Domains\Catalog\Models\Kategori;
+use App\Domains\Catalog\Models\Merek;
 use App\Domains\Catalog\Models\Pelanggan;
 use App\Domains\Catalog\Models\Produk;
 use App\Domains\Sales\Models\AturanDiskon;
@@ -381,4 +382,297 @@ test('switch on/off discount rule displays confirmation modal alert before toggl
         ->assertSet('isToggleModalOpen', false);
 
     expect($rule->fresh()->is_active)->toBeTrue();
+});
+
+test('packaging rule with harga_khusus applies unit box price to all qty when hanya_kelipatan_kemasan is false', function () {
+    $produkList = Produk::factory()->create([
+        'kategori_id' => $this->kategoriPvc->id,
+        'nama' => 'List PVC 4m',
+        'satuan' => SatuanProduk::Batang,
+        'kemasan' => 'Dus',
+        'isi_per_kemasan' => 10,
+        'harga_jual' => 25000,
+    ]);
+
+    AturanDiskon::create([
+        'nama' => 'Harga Dus List PVC Rp 22rb/btg',
+        'target_pelanggan' => 'semua',
+        'target_produk' => 'spesifik',
+        'produk_id' => $produkList->id,
+        'jenis_diskon' => 'harga_khusus',
+        'nilai_diskon' => 22000,
+        'min_kuantiti' => 1,
+        'satuan_min_qty' => 'kemasan',
+        'hanya_kelipatan_kemasan' => false,
+        'is_active' => true,
+    ]);
+
+    $service = new DiscountCalculationService;
+
+    // 5 batang (< 1 dus) -> normal retail price
+    $res5 = $service->calculate($produkList, $this->pelangganUmum, 5);
+    expect($res5['has_discount'])->toBeFalse()
+        ->and($res5['subtotal'])->toBe(125000.0);
+
+    // 10 batang (1 dus pas) -> 10 * 22.000 = 220.000 (discount 30.000)
+    $res10 = $service->calculate($produkList, $this->pelangganUmum, 10);
+    expect($res10['has_discount'])->toBeTrue()
+        ->and($res10['total_diskon'])->toBe(30000.0)
+        ->and($res10['subtotal'])->toBe(220000.0);
+
+    // 13 batang (1 dus + 3 ecer) -> all 13 get 22.000/btg = 286.000 (discount 39.000)
+    $res13 = $service->calculate($produkList, $this->pelangganUmum, 13);
+    expect($res13['has_discount'])->toBeTrue()
+        ->and($res13['total_diskon'])->toBe(39000.0)
+        ->and($res13['subtotal'])->toBe(286000.0)
+        ->and($res13['is_partial_packaging'])->toBeFalse();
+});
+
+test('packaging rule with harga_kemasan and hanya_kelipatan_kemasan only discounts whole boxes while keeping loose items at retail price', function () {
+    $produkBoardpanel = Produk::factory()->create([
+        'kategori_id' => $this->kategoriPvc->id,
+        'nama' => 'Boardpanel Vifon 30cm',
+        'satuan' => SatuanProduk::Lembar,
+        'kemasan' => 'Dus',
+        'isi_per_kemasan' => 8,
+        'harga_jual' => 130000, // 1 dus ecer = 1.040.000
+    ]);
+
+    AturanDiskon::create([
+        'nama' => 'Harga Per Dus Boardpanel Rp 960rb',
+        'target_pelanggan' => 'umum',
+        'target_produk' => 'spesifik',
+        'produk_id' => $produkBoardpanel->id,
+        'jenis_diskon' => 'harga_kemasan',
+        'nilai_diskon' => 960000, // hemat 80.000 / dus
+        'min_kuantiti' => 1,
+        'satuan_min_qty' => 'kemasan',
+        'hanya_kelipatan_kemasan' => true,
+        'is_active' => true,
+    ]);
+
+    $service = new DiscountCalculationService;
+
+    // 7 lembar (< 1 dus) -> retail
+    $res7 = $service->calculate($produkBoardpanel, $this->pelangganUmum, 7);
+    expect($res7['has_discount'])->toBeFalse()
+        ->and($res7['subtotal'])->toBe(910000.0);
+
+    // 8 lembar (1 dus pas) -> 960.000
+    $res8 = $service->calculate($produkBoardpanel, $this->pelangganUmum, 8);
+    expect($res8['has_discount'])->toBeTrue()
+        ->and($res8['total_diskon'])->toBe(80000.0)
+        ->and($res8['subtotal'])->toBe(960000.0)
+        ->and($res8['is_partial_packaging'])->toBeFalse();
+
+    // 11 lembar (1 dus utuh + 3 ecer) -> 960.000 + (3 * 130.000) = 1.350.000 (discount 80.000)
+    $res11 = $service->calculate($produkBoardpanel, $this->pelangganUmum, 11);
+    expect($res11['has_discount'])->toBeTrue()
+        ->and($res11['total_diskon'])->toBe(80000.0)
+        ->and($res11['subtotal'])->toBe(1350000.0)
+        ->and($res11['is_partial_packaging'])->toBeTrue()
+        ->and($res11['eligible_qty'])->toBe(8.0)
+        ->and($res11['sisa_eceran_qty'])->toBe(3.0);
+
+    // 16 lembar (2 dus utuh) -> 1.920.000 (discount 160.000)
+    $res16 = $service->calculate($produkBoardpanel, $this->pelangganUmum, 16);
+    expect($res16['has_discount'])->toBeTrue()
+        ->and($res16['total_diskon'])->toBe(160000.0)
+        ->and($res16['subtotal'])->toBe(1920000.0);
+});
+
+test('PenjualanCreate automatically applies and removes PVC per-dus packaging price based on meter quantity', function () {
+    $this->actingAs($this->owner);
+
+    $this->produkPvc->update([
+        'kemasan' => 'Dus',
+        'isi_per_kemasan' => 15,
+        'panjang_meter' => 4.0, // 1 dus = 60 meter
+        'harga_jual' => 15000,  // 60m ecer = 900.000
+    ]);
+
+    AturanDiskon::create([
+        'nama' => 'Harga Dus PVC 4m Rp 810rb',
+        'target_pelanggan' => 'umum',
+        'target_produk' => 'spesifik',
+        'produk_id' => $this->produkPvc->id,
+        'jenis_diskon' => 'harga_kemasan',
+        'nilai_diskon' => 810000, // hemat 90.000 per dus
+        'min_kuantiti' => 1,
+        'satuan_min_qty' => 'kemasan',
+        'hanya_kelipatan_kemasan' => true,
+        'is_active' => true,
+    ]);
+
+    $component = Livewire::test(PenjualanCreate::class)
+        ->set('pelanggan_id', $this->pelangganUmum->id)
+        ->set('gudang_id', $this->gudang->id)
+        ->set('items.0.produk_id', (string) $this->produkPvc->id)
+        ->set('items.0.jumlah', 60); // 1 dus pas
+
+    $component->assertSet('items.0.harga_satuan', 15000.0)
+        ->assertSet('items.0.jenis_diskon', 'nominal')
+        ->assertSet('items.0.nilai_diskon', 90000.0)
+        ->assertSet('items.0.subtotal', 810000.0);
+
+    // Kurangi jadi 30 meter (< 1 dus) -> diskon otomatis dicabut
+    $component->set('items.0.jumlah', 30)
+        ->assertSet('items.0.nilai_diskon', 0)
+        ->assertSet('items.0.subtotal', 450000.0);
+});
+
+test('AturanDiskonIndex can create and edit packaging-based box pricing rules with validation', function () {
+    $this->actingAs($this->owner);
+
+    // Validation: min_kuantiti must be >= 1 when satuan_min_qty is kemasan
+    Livewire::test(AturanDiskonIndex::class)
+        ->set('nama', 'Aturan Dus Invalid')
+        ->set('target_pelanggan', 'semua')
+        ->set('target_produk', 'spesifik')
+        ->call('addSelectedProduk', $this->produkPvc->id)
+        ->set('jenis_diskon', 'harga_kemasan')
+        ->set('nilai_diskon', 800000)
+        ->set('satuan_min_qty', 'kemasan')
+        ->set('min_kuantiti', 0)
+        ->call('save')
+        ->assertHasErrors(['min_kuantiti']);
+
+    // Valid creation
+    Livewire::test(AturanDiskonIndex::class)
+        ->set('nama', 'Harga Dus PVC Khusus Toko')
+        ->set('target_pelanggan', 'langganan')
+        ->set('target_produk', 'spesifik')
+        ->call('addSelectedProduk', $this->produkPvc->id)
+        ->set('jenis_diskon', 'harga_kemasan')
+        ->set('nilai_diskon', 810000)
+        ->set('satuan_min_qty', 'kemasan')
+        ->set('min_kuantiti', 2)
+        ->set('hanya_kelipatan_kemasan', true)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $rule = AturanDiskon::where('nama', 'Harga Dus PVC Khusus Toko')->first();
+    expect($rule)->not->toBeNull()
+        ->and($rule->jenis_diskon)->toBe('harga_kemasan')
+        ->and($rule->satuan_min_qty)->toBe('kemasan')
+        ->and($rule->hanya_kelipatan_kemasan)->toBeTrue()
+        ->and((float) $rule->min_kuantiti)->toBe(2.0);
+
+    // Open edit modal loads packaging fields accurately
+    Livewire::test(AturanDiskonIndex::class)
+        ->call('openEditModal', $rule->id)
+        ->assertSet('jenis_diskon', 'harga_kemasan')
+        ->assertSet('satuan_min_qty', 'kemasan')
+        ->assertSet('hanya_kelipatan_kemasan', true)
+        ->assertSet('min_kuantiti', 2.0);
+});
+
+test('AturanDiskonIndex quick presets configure modal defaults accurately', function () {
+    $this->actingAs($this->owner);
+
+    Livewire::test(AturanDiskonIndex::class)
+        ->call('openCreateModal')
+        ->call('applyPreset', 'harga_dus')
+        ->assertSet('activePreset', 'harga_dus')
+        ->assertSet('target_produk', 'spesifik')
+        ->assertSet('jenis_diskon', 'harga_kemasan')
+        ->assertSet('satuan_min_qty', 'kemasan')
+        ->assertSet('min_kuantiti', 1)
+        ->assertSet('hanya_kelipatan_kemasan', true)
+        ->call('applyPreset', 'harga_satuan_dus')
+        ->assertSet('activePreset', 'harga_satuan_dus')
+        ->assertSet('target_produk', 'spesifik')
+        ->assertSet('jenis_diskon', 'harga_khusus')
+        ->assertSet('satuan_min_qty', 'kemasan')
+        ->assertSet('min_kuantiti', 1)
+        ->assertSet('hanya_kelipatan_kemasan', false)
+        ->call('applyPreset', 'diskon_persen')
+        ->assertSet('activePreset', 'diskon_persen')
+        ->assertSet('jenis_diskon', 'persentase')
+        ->assertSet('satuan_min_qty', 'satuan_dasar')
+        ->assertSet('min_kuantiti', 0)
+        ->assertSet('hanya_kelipatan_kemasan', false)
+        ->call('applyPreset', 'potongan_nominal')
+        ->assertSet('activePreset', 'potongan_nominal')
+        ->assertSet('jenis_diskon', 'nominal')
+        ->assertSet('satuan_min_qty', 'satuan_dasar')
+        ->assertSet('min_kuantiti', 0)
+        ->assertSet('hanya_kelipatan_kemasan', false);
+});
+
+test('AturanDiskonIndex generateAutoName builds readable rule names from form selections', function () {
+    $this->actingAs($this->owner);
+
+    Livewire::test(AturanDiskonIndex::class)
+        ->call('openCreateModal')
+        ->call('applyPreset', 'harga_dus')
+        ->set('target_pelanggan', 'umum')
+        ->call('addSelectedProduk', $this->produkPvc->id)
+        ->set('nilai_diskon', 810000)
+        ->call('generateAutoName')
+        ->assertSet('nama', 'Harga Dus Plafon PVC Vifon 4m Rp 810.000/dus (Umum)');
+});
+
+test('AturanDiskonIndex product picker filters by category and brand before selectAllFoundProduks', function () {
+    $this->actingAs($this->owner);
+
+    $merekVifon = Merek::factory()->create(['nama_merek' => 'Vifon']);
+    $merekShunda = Merek::factory()->create(['nama_merek' => 'Shunda']);
+
+    $this->produkPvc->update(['merek_id' => $merekVifon->id]);
+
+    $produkPvcShunda = Produk::factory()->create([
+        'kategori_id' => $this->kategoriPvc->id,
+        'merek_id' => $merekShunda->id,
+        'nama' => 'Plafon PVC Shunda 4m',
+        'satuan' => SatuanProduk::Meter,
+        'harga_jual' => 35000,
+    ]);
+
+    $produkGypsumVifon = Produk::factory()->create([
+        'kategori_id' => $this->kategoriGypsum->id,
+        'merek_id' => $merekVifon->id,
+        'nama' => 'Gypsum Vifon 9mm',
+        'satuan' => SatuanProduk::Lembar,
+        'harga_jual' => 75000,
+    ]);
+
+    Livewire::test(AturanDiskonIndex::class)
+        ->call('openCreateModal')
+        ->set('target_produk', 'spesifik')
+        ->set('pickerKategoriId', (string) $this->kategoriPvc->id)
+        ->set('pickerMerekId', (string) $merekVifon->id)
+        ->call('selectAllFoundProduks')
+        ->assertSet('selected_produk_ids', [$this->produkPvc->id]);
+
+    expect($produkPvcShunda->id)->not->toBe($this->produkPvc->id)
+        ->and($produkGypsumVifon->id)->not->toBe($this->produkPvc->id);
+});
+
+test('AturanDiskonIndex searchable customer picker selects, clears, and saves specific customer discount rule', function () {
+    $this->actingAs($this->owner);
+
+    Livewire::test(AturanDiskonIndex::class)
+        ->call('openCreateModal')
+        ->set('target_pelanggan', 'spesifik')
+        ->set('searchPelangganQuery', 'Joko')
+        ->call('selectPelanggan', $this->pelangganPemborong->id)
+        ->assertSet('pelanggan_id', (string) $this->pelangganPemborong->id)
+        ->assertSet('searchPelangganQuery', '')
+        ->call('clearSelectedPelanggan')
+        ->assertSet('pelanggan_id', '')
+        ->call('selectPelanggan', $this->pelangganUmum->id)
+        ->set('target_produk', 'semua')
+        ->set('jenis_diskon', 'persentase')
+        ->set('nilai_diskon', 7.5)
+        ->call('generateAutoName')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $this->assertDatabaseHas('aturan_diskon', [
+        'nama' => 'Diskon Semua Produk 7,5% (Ibu Siti)',
+        'target_pelanggan' => 'spesifik',
+        'pelanggan_id' => $this->pelangganUmum->id,
+        'nilai_diskon' => 7.50,
+    ]);
 });

@@ -277,6 +277,25 @@ class HutangSupplierIndex extends Component
         $this->batchTotalNominal = '';
     }
 
+    public function useBatchSaldoKredit(): void
+    {
+        if (! $this->batchSupplierId) {
+            return;
+        }
+
+        $supplier = Supplier::find($this->batchSupplierId);
+        $saldo = (float) ($supplier?->saldo_kredit ?? 0);
+        if ($saldo <= 0) {
+            return;
+        }
+
+        $maxDebt = $this->batchMaxDebtTotal;
+        $usable = round(min($saldo, $maxDebt), 2);
+        $this->batchMetodePembayaran = 'saldo_kredit';
+        $this->batchTotalNominal = $usable > 0 ? $usable : '';
+        $this->autoAllocateFifo();
+    }
+
     public function setInvoiceFull(int $pembelianId): void
     {
         if (! isset($this->batchAllocations[$pembelianId])) {
@@ -373,7 +392,7 @@ class HutangSupplierIndex extends Component
 
         $this->validate([
             'batchTanggalBayar' => ['required', 'date'],
-            'batchMetodePembayaran' => ['required', 'string', 'in:transfer,tunai,giro,lainnya'],
+            'batchMetodePembayaran' => ['required', 'string', 'in:transfer,tunai,giro,saldo_kredit,lainnya'],
             'batchKeterangan' => ['nullable', 'string', 'max:255'],
         ]);
 

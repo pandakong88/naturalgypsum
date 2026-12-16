@@ -5,6 +5,8 @@ use App\Http\Controllers\Payments\PembayaranPrintController;
 use App\Http\Controllers\Production\ProduksiPrintController;
 use App\Http\Controllers\Purchasing\HutangSupplierPrintController;
 use App\Http\Controllers\Purchasing\PembelianPrintController;
+use App\Http\Controllers\Returns\ReturPelangganPrintController;
+use App\Http\Controllers\Returns\ReturSupplierPrintController;
 use App\Http\Controllers\Sales\PenjualanPrintController;
 use App\Livewire\Admin\ActivityLogIndex;
 use App\Livewire\Admin\PrintApprovalIndex;
@@ -175,12 +177,18 @@ Route::middleware('auth')->group(function () {
     Route::prefix('retur/supplier')->name('retur-supplier.')->group(function () {
         Route::get('/', ReturSupplierIndex::class)->name('index');
         Route::get('/create', ReturSupplierCreate::class)->name('create');
+        Route::get('/{id}/cetak-bukti', [ReturSupplierPrintController::class, 'buktiA4'])->name('print.bukti');
+        Route::get('/{id}/cetak-thermal', [ReturSupplierPrintController::class, 'thermal'])->name('print.thermal');
+        Route::get('/{id}/cetak-thermal/rawbt', [ReturSupplierPrintController::class, 'thermalRawBt'])->name('print.thermal.rawbt');
         Route::get('/{id}', ReturSupplierDetail::class)->name('show');
     });
 
     Route::prefix('retur/pelanggan')->name('retur-pelanggan.')->group(function () {
         Route::get('/', ReturPelangganIndex::class)->name('index');
         Route::get('/create', ReturPelangganCreate::class)->name('create');
+        Route::get('/{id}/cetak-bukti', [ReturPelangganPrintController::class, 'buktiA4'])->name('print.bukti');
+        Route::get('/{id}/cetak-thermal', [ReturPelangganPrintController::class, 'thermal'])->name('print.thermal');
+        Route::get('/{id}/cetak-thermal/rawbt', [ReturPelangganPrintController::class, 'thermalRawBt'])->name('print.thermal.rawbt');
         Route::get('/{id}', ReturPelangganDetail::class)->name('show');
     });
 

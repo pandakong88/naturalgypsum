@@ -149,6 +149,9 @@ class PembelianDetail extends Component
             'penerimaan.penerima',
             'penerimaan.details.produk',
             'penerimaan.details.gudang',
+            'pemenuhanBeliLewat.penjualan.pelanggan',
+            'pemenuhanBeliLewat.produk',
+            'pemenuhanBeliLewat.gudang',
         ])->findOrFail($id);
     }
 

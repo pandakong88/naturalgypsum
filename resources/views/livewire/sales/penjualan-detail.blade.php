@@ -63,6 +63,11 @@
                 </a>
             @endcan
             @if (! $isBatal)
+                @can('create_customer_returns')
+                    <a href="{{ route('retur-pelanggan.create', ['penjualan_id' => $penjualan->id]) }}" class="btn btn-sm btn-outline-warning text-dark shadow-sm flex-fill flex-md-grow-0 text-nowrap">
+                        <i class="bi bi-arrow-return-left me-1"></i>Proses Retur
+                    </a>
+                @endcan
                 <div
                     class="btn-group btn-group-sm flex-fill flex-md-grow-0"
                     x-data="{
@@ -558,6 +563,35 @@
                             </div>
                         @endif
 
+                        @if ($detail->pemenuhanBeliLewat)
+                            @php $bl = $detail->pemenuhanBeliLewat; @endphp
+                            <div class="alert alert-{{ $bl->isMenunggu() ? 'warning' : ($bl->isTerpenuhi() ? 'success' : 'secondary') }} py-1 px-2 mb-2 small" style="font-size: 0.74rem;">
+                                <div class="fw-bold">
+                                    <i class="bi bi-truck me-1"></i>Beli Lewat ({{ $bl->status->label() }})
+                                </div>
+                                <div>
+                                    Gudang: <strong>{{ $bl->getGudangBreakdownText() }}</strong> &bull;
+                                    Supplier{{ $bl->supplier ? ' ('.$bl->supplier->nama_supplier.')' : '' }}: <strong>{{ $bl->getSupplierBreakdownText() }}</strong>
+                                </div>
+                                @if ($bl->isTerpenuhi() && $bl->pembelian)
+                                    <div class="mt-1">
+                                        Ref Pembelian:
+                                        <a href="{{ route('pembelian.show', $bl->pembelian->id) }}" class="fw-bold text-decoration-none">
+                                            {{ $bl->pembelian->no_pembelian }}
+                                        </a>
+                                    </div>
+                                @elseif ($bl->isMenunggu())
+                                    @can('create_purchases')
+                                        <div class="mt-1">
+                                            <a href="{{ route('pembelian.create', ['beli_lewat' => $bl->id]) }}" class="btn btn-warning btn-sm py-0 px-2 fw-semibold" style="font-size: 0.72rem;">
+                                                <i class="bi bi-cart-plus me-1"></i>Catat Pembelian
+                                            </a>
+                                        </div>
+                                    @endcan
+                                @endif
+                            </div>
+                        @endif
+
                         <div class="p-2 rounded-3 bg-light border d-flex justify-content-between align-items-center flex-wrap gap-2">
                             <div class="small">
                                 <div class="fw-bold text-dark font-monospace">
@@ -651,6 +685,42 @@
                                             </span>
                                         @endif
                                     </div>
+                                    @if ($detail->pemenuhanBeliLewat)
+                                        @php $bl = $detail->pemenuhanBeliLewat; @endphp
+                                        <div class="mt-2 p-2 rounded-2 border border-{{ $bl->isMenunggu() ? 'warning' : ($bl->isTerpenuhi() ? 'success' : 'secondary') }} bg-{{ $bl->isMenunggu() ? 'warning' : ($bl->isTerpenuhi() ? 'success' : 'secondary') }}-subtle bg-opacity-25 small" style="font-size: 0.75rem;">
+                                            <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                                                <span class="fw-bold text-dark">
+                                                    <i class="bi bi-truck me-1 text-{{ $bl->isMenunggu() ? 'warning' : ($bl->isTerpenuhi() ? 'success' : 'secondary') }}"></i>
+                                                    Beli Lewat
+                                                </span>
+                                                <span class="badge bg-{{ $bl->status->badgeColor() }}{{ $bl->isMenunggu() ? ' text-dark' : '' }}" style="font-size: 0.66rem;">
+                                                    {{ $bl->status->label() }}
+                                                </span>
+                                            </div>
+                                            <div class="mt-1 text-dark">
+                                                Gudang: <strong>{{ $bl->getGudangBreakdownText() }}</strong>
+                                                &bull;
+                                                Ambil Supplier{{ $bl->supplier ? ' ('.$bl->supplier->nama_supplier.')' : '' }}:
+                                                <strong class="text-primary">{{ $bl->getSupplierBreakdownText() }}</strong>
+                                            </div>
+                                            @if ($bl->isTerpenuhi() && $bl->pembelian)
+                                                <div class="mt-1">
+                                                    <i class="bi bi-link-45deg me-1"></i>Tercatat di Pembelian:
+                                                    <a href="{{ route('pembelian.show', $bl->pembelian->id) }}" class="fw-bold text-decoration-none">
+                                                        {{ $bl->pembelian->no_pembelian }}
+                                                    </a>
+                                                </div>
+                                            @elseif ($bl->isMenunggu())
+                                                @can('create_purchases')
+                                                    <div class="mt-1">
+                                                        <a href="{{ route('pembelian.create', ['beli_lewat' => $bl->id]) }}" class="btn btn-warning btn-sm py-0 px-2 fw-semibold" style="font-size: 0.72rem;">
+                                                            <i class="bi bi-cart-plus me-1"></i>Catat Pembelian Sekarang
+                                                        </a>
+                                                    </div>
+                                                @endcan
+                                            @endif
+                                        </div>
+                                    @endif
                                 </td>
                                 <td>
                                     <span class="badge bg-light text-dark border me-1">

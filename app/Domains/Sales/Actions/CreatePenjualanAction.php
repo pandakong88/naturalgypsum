@@ -6,11 +6,14 @@ use App\Domains\Audit\Services\ActivityLogService;
 use App\Domains\Catalog\Models\Gudang;
 use App\Domains\Catalog\Models\Pelanggan;
 use App\Domains\Catalog\Models\Produk;
+use App\Domains\Catalog\Models\Supplier;
 use App\Domains\Inventory\Enums\JenisMutasiStok;
 use App\Domains\Inventory\Services\StockService;
 use App\Domains\Sales\Enums\JenisDiskon;
+use App\Domains\Sales\Enums\StatusBeliLewat;
 use App\Domains\Sales\Enums\StatusPembayaran;
 use App\Domains\Sales\Models\DetailPenjualan;
+use App\Domains\Sales\Models\PemenuhanBeliLewat;
 use App\Domains\Sales\Models\Penjualan;
 use App\Domains\Sales\Services\DiscountCalculationService;
 use App\Models\User;
@@ -162,6 +165,22 @@ class CreatePenjualanAction
                 ? Gudang::whereNull('deleted_at')->findOrFail($itemGudangId)
                 : $gudang;
 
+            $isBeliLewat = ! empty($item['is_beli_lewat']);
+            $qtyBeliLewat = $isBeliLewat ? round(min($qty, max(0.0, (float) ($item['qty_beli_lewat'] ?? 0))), 3) : 0.0;
+            $qtyDariGudang = $isBeliLewat
+                ? round(max(0.0, $qty - $qtyBeliLewat), 3)
+                : $qty;
+            $beliLewatSupplierId = null;
+            if ($isBeliLewat && $qtyBeliLewat > 0 && ! empty($item['beli_lewat_supplier_id'])) {
+                $candidateSupplierId = (int) $item['beli_lewat_supplier_id'];
+                if (Supplier::whereNull('deleted_at')->where('id', $candidateSupplierId)->exists()) {
+                    $beliLewatSupplierId = $candidateSupplierId;
+                }
+            }
+            $catatanBeliLewat = ($isBeliLewat && filled($item['catatan_beli_lewat'] ?? null))
+                ? trim((string) $item['catatan_beli_lewat'])
+                : null;
+
             $processedItems[] = [
                 'produk' => $produk,
                 'gudang' => $itemGudang,
@@ -171,6 +190,11 @@ class CreatePenjualanAction
                 'jenis_diskon' => $finalJenisDiskon,
                 'nilai_diskon' => $nilaiDiskon,
                 'subtotal' => $subtotal,
+                'is_beli_lewat' => $isBeliLewat && $qtyBeliLewat > 0,
+                'qty_dari_gudang' => $qtyDariGudang,
+                'qty_beli_lewat' => $qtyBeliLewat,
+                'beli_lewat_supplier_id' => $beliLewatSupplierId,
+                'catatan_beli_lewat' => $catatanBeliLewat,
             ];
         }
 
@@ -213,8 +237,10 @@ class CreatePenjualanAction
                 'created_by' => $userId,
             ]);
 
+            $beliLewatCount = 0;
+
             foreach ($processedItems as $item) {
-                DetailPenjualan::create([
+                $detail = DetailPenjualan::create([
                     'penjualan_id' => $penjualan->id,
                     'produk_id' => $item['produk']->id,
                     'gudang_id' => $item['gudang']->id,
@@ -238,11 +264,33 @@ class CreatePenjualanAction
                     userId: $userId,
                     tanggal: $tanggal
                 );
+
+                if (! empty($item['is_beli_lewat']) && (float) $item['qty_beli_lewat'] > 0) {
+                    PemenuhanBeliLewat::create([
+                        'penjualan_id' => $penjualan->id,
+                        'detail_penjualan_id' => $detail->id,
+                        'produk_id' => $item['produk']->id,
+                        'gudang_id' => $item['gudang']->id,
+                        'supplier_id' => $item['beli_lewat_supplier_id'],
+                        'qty_total_jual' => $item['jumlah'],
+                        'qty_dari_gudang' => $item['qty_dari_gudang'],
+                        'qty_beli_lewat' => $item['qty_beli_lewat'],
+                        'status' => StatusBeliLewat::Menunggu,
+                        'catatan' => $item['catatan_beli_lewat'],
+                        'created_by' => $userId,
+                    ]);
+                    $beliLewatCount++;
+                }
+            }
+
+            $logDesc = "Membuat transaksi penjualan {$penjualan->no_penjualan} untuk pelanggan {$pelanggan->nama} total Rp ".number_format((float) $totalAkhir, 0, ',', '.');
+            if ($beliLewatCount > 0) {
+                $logDesc .= " (termasuk {$beliLewatCount} item Beli Lewat / Ambil Langsung Supplier)";
             }
 
             $this->activityLog->log(
                 action: 'create',
-                description: "Membuat transaksi penjualan {$penjualan->no_penjualan} untuk pelanggan {$pelanggan->nama} total Rp ".number_format((float) $totalAkhir, 0, ',', '.'),
+                description: $logDesc,
                 subject: $penjualan,
                 newValues: [
                     'no_penjualan' => $penjualan->no_penjualan,

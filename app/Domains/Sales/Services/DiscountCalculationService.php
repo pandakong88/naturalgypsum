@@ -17,11 +17,17 @@ class DiscountCalculationService
      *     aturan_nama: ?string,
      *     jenis_diskon: string,
      *     nilai_diskon: float,
+     *     effective_jenis_diskon: string,
+     *     effective_nilai_diskon: float,
      *     diskon_per_unit: float,
      *     harga_dasar: float,
      *     harga_setelah_diskon: float,
      *     total_diskon: float,
-     *     subtotal: float
+     *     subtotal: float,
+     *     is_partial_packaging: bool,
+     *     eligible_qty: float,
+     *     sisa_eceran_qty: float,
+     *     promo_detail: ?string
      * }
      */
     public function calculate(Produk $produk, ?Pelanggan $pelanggan, float $qty, ?float $customBasePrice = null): array
@@ -35,34 +41,49 @@ class DiscountCalculationService
             ->get();
 
         $bestRule = null;
-        $maxDiscountPerUnit = 0.0;
+        $bestCalc = null;
+        $maxTotalDiscount = 0.0;
 
         foreach ($rules as $rule) {
             if ($rule->appliesTo($produk, $pelanggan, $qty)) {
-                $discountAmount = $rule->calculateUnitDiscount($hargaDasar);
-                if ($discountAmount > $maxDiscountPerUnit) {
-                    $maxDiscountPerUnit = $discountAmount;
+                $calc = $rule->calculateForOrder($produk, $hargaDasar, $qty);
+                if ($calc['total_diskon'] > $maxTotalDiscount) {
+                    $maxTotalDiscount = $calc['total_diskon'];
                     $bestRule = $rule;
+                    $bestCalc = $calc;
                 }
             }
         }
 
-        if ($bestRule && $maxDiscountPerUnit > 0) {
-            $hargaSetelahDiskon = max(0.0, $hargaDasar - $maxDiscountPerUnit);
-            $totalDiskon = $maxDiscountPerUnit * $qty;
-            $subtotal = $hargaSetelahDiskon * $qty;
+        if ($bestRule && $bestCalc && $maxTotalDiscount > 0) {
+            $gross = round($hargaDasar * $qty, 2);
+            $totalDiskon = min($gross, round($bestCalc['total_diskon'], 2));
+            $subtotal = max(0.0, round($gross - $totalDiskon, 2));
+            $diskonPerUnit = $qty > 0 ? round($totalDiskon / $qty, 2) : 0.0;
+            $hargaSetelahDiskon = max(0.0, round($hargaDasar - $diskonPerUnit, 2));
+
+            $ruleJenis = strtolower((string) $bestRule->jenis_diskon);
+            $isPurePercent = $ruleJenis === 'persentase' && ! $bestCalc['is_partial_packaging'];
+            $effectiveJenis = $isPurePercent ? 'persentase' : 'nominal';
+            $effectiveNilai = $isPurePercent ? (float) $bestRule->nilai_diskon : $totalDiskon;
 
             return [
                 'has_discount' => true,
                 'aturan_id' => $bestRule->id,
                 'aturan_nama' => $bestRule->nama,
-                'jenis_diskon' => (string) $bestRule->jenis_diskon,
+                'jenis_diskon' => $ruleJenis,
                 'nilai_diskon' => (float) $bestRule->nilai_diskon,
-                'diskon_per_unit' => $maxDiscountPerUnit,
+                'effective_jenis_diskon' => $effectiveJenis,
+                'effective_nilai_diskon' => $effectiveNilai,
+                'diskon_per_unit' => $diskonPerUnit,
                 'harga_dasar' => $hargaDasar,
                 'harga_setelah_diskon' => $hargaSetelahDiskon,
-                'total_diskon' => round($totalDiskon, 2),
-                'subtotal' => round($subtotal, 2),
+                'total_diskon' => $totalDiskon,
+                'subtotal' => $subtotal,
+                'is_partial_packaging' => $bestCalc['is_partial_packaging'],
+                'eligible_qty' => $bestCalc['eligible_qty'],
+                'sisa_eceran_qty' => $bestCalc['sisa_eceran_qty'],
+                'promo_detail' => $bestCalc['promo_detail'],
             ];
         }
 
@@ -72,11 +93,17 @@ class DiscountCalculationService
             'aturan_nama' => null,
             'jenis_diskon' => 'nominal',
             'nilai_diskon' => 0.0,
+            'effective_jenis_diskon' => 'nominal',
+            'effective_nilai_diskon' => 0.0,
             'diskon_per_unit' => 0.0,
             'harga_dasar' => $hargaDasar,
             'harga_setelah_diskon' => $hargaDasar,
             'total_diskon' => 0.0,
             'subtotal' => round($hargaDasar * $qty, 2),
+            'is_partial_packaging' => false,
+            'eligible_qty' => 0.0,
+            'sisa_eceran_qty' => $qty,
+            'promo_detail' => null,
         ];
     }
 }

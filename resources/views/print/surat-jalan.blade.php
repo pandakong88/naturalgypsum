@@ -720,6 +720,22 @@
         </div>
 
         <!-- Cargo / Items Table (NO PRICES) -->
+        @php
+            $activeBeliLewats = $penjualan->details
+                ->map(fn ($d) => $d->pemenuhanBeliLewat)
+                ->filter(fn ($bl) => $bl && ! $bl->isDibatalkan());
+        @endphp
+        @if ($activeBeliLewats->isNotEmpty())
+            <div style="border: 1.5px solid #d97706; background-color: #fffbeb; color: #92400e; border-radius: 5px; padding: 8px 12px; margin-bottom: 12px; font-size: 10.5px;">
+                <div style="font-weight: 800; margin-bottom: 2px;">
+                    ⚠️ PERHATIAN SOPIR &amp; GUDANG — ADA BARANG BELI LEWAT (AMBIL LANGSUNG DI SUPPLIER):
+                </div>
+                <div>
+                    Sebagian barang pada pengiriman ini tidak cukup di gudang. Petugas gudang hanya memuat jumlah <strong>Muat Gudang</strong>, sedangkan kekurangannya wajib diambil sopir langsung ke supplier sesuai rincian pada tabel di bawah.
+                </div>
+            </div>
+        @endif
+
         <table class="items-table">
             <thead>
                 <tr>
@@ -774,6 +790,16 @@
                                 @if ($konversi = $detail->getDeskripsiKemasan())
                                     <div class="pkg-badge">
                                         📦 {{ $konversi }}
+                                    </div>
+                                @endif
+                                @if ($detail->pemenuhanBeliLewat && ! $detail->pemenuhanBeliLewat->isDibatalkan())
+                                    @php $bl = $detail->pemenuhanBeliLewat; @endphp
+                                    <div style="margin-top: 4px; padding: 3px 6px; border-radius: 4px; background: #fffbeb; border: 1px solid #f59e0b; color: #92400e; font-size: 9.5px; line-height: 1.35;">
+                                        <strong>⚠️ BELI LEWAT:</strong>
+                                        Muat Gudang: <strong>{{ $bl->getGudangBreakdownText() }}</strong>
+                                        &nbsp;|&nbsp;
+                                        Ambil Supplier{{ $bl->supplier ? ' ('.$bl->supplier->nama_supplier.')' : '' }}:
+                                        <strong>{{ $bl->getSupplierBreakdownText() }}</strong>
                                     </div>
                                 @endif
                             </td>

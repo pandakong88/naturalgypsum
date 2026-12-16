@@ -11,6 +11,8 @@ use App\Domains\Purchasing\Models\DetailPembelian;
 use App\Domains\Purchasing\Models\DetailPenerimaanPembelian;
 use App\Domains\Purchasing\Models\Pembelian;
 use App\Domains\Purchasing\Models\PenerimaanPembelian;
+use App\Domains\Sales\Enums\StatusBeliLewat;
+use App\Domains\Sales\Models\PemenuhanBeliLewat;
 use App\Support\DocumentNumberService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -378,6 +380,17 @@ class ReceivePembelianAction
         }
 
         $po->update($updatePayload);
+
+        if ($newStatus === StatusPembelian::Received) {
+            PemenuhanBeliLewat::where('pembelian_id', $po->id)
+                ->where('status', StatusBeliLewat::Menunggu->value)
+                ->update([
+                    'status' => StatusBeliLewat::Terpenuhi->value,
+                    'supplier_id' => $po->supplier_id,
+                    'fulfilled_by' => $userId,
+                    'fulfilled_at' => Carbon::now(),
+                ]);
+        }
 
         $statusLabel = $newStatus === StatusPembelian::Received ? 'Diterima Penuh' : 'Diterima Sebagian';
         $susulanTag = $linkedFromPoNo ? " [Susulan ikut armada {$linkedFromPoNo}]" : '';

@@ -8,7 +8,9 @@ use App\Domains\Inventory\Services\StockService;
 use App\Domains\Receivables\Actions\CancelPembayaranAction;
 use App\Domains\Receivables\Models\AlokasiPembayaran;
 use App\Domains\Returns\Models\ReturPelanggan;
+use App\Domains\Sales\Enums\StatusBeliLewat;
 use App\Domains\Sales\Enums\StatusPembayaran;
+use App\Domains\Sales\Models\PemenuhanBeliLewat;
 use App\Domains\Sales\Models\Penjualan;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -112,7 +114,22 @@ class CancelPenjualanAction
                 }
             }
 
-            // 3. Reset receivable / payment amounts and record cancellation details
+            // 3. Cancel any pending Beli Lewat (direct-from-supplier) fulfillment queue items
+            $pendingBeliLewats = PemenuhanBeliLewat::where('penjualan_id', $record->id)
+                ->where('status', StatusBeliLewat::Menunggu->value)
+                ->get();
+
+            foreach ($pendingBeliLewats as $beliLewat) {
+                $existingNote = trim((string) ($beliLewat->catatan ?? ''));
+                $beliLewat->update([
+                    'status' => StatusBeliLewat::Dibatalkan,
+                    'catatan' => $existingNote !== ''
+                        ? "{$existingNote} | [Dibatalkan karena nota penjualan batal]"
+                        : '[Dibatalkan karena nota penjualan batal]',
+                ]);
+            }
+
+            // 4. Reset receivable / payment amounts and record cancellation details
             $record->update([
                 'status_pembayaran' => StatusPembayaran::BelumBayar,
                 'total_dibayar' => 0.00,

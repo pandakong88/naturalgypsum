@@ -500,6 +500,15 @@
                     @if ($showPkgNote)
                         <div class="item-badge-note">&gt; {{ $pkgNote['badge_text'] }}</div>
                     @endif
+                    @if ($detail->pemenuhanBeliLewat && ! $detail->pemenuhanBeliLewat->isDibatalkan())
+                        @php $bl = $detail->pemenuhanBeliLewat; @endphp
+                        <div class="item-badge-note fw-bold">
+                            &gt; [BELI LEWAT] Muat Gudang: {{ $bl->getGudangBreakdownText() }}
+                        </div>
+                        <div class="item-badge-note fw-bold">
+                            &gt; Ambil Supplier{{ $bl->supplier ? ' ('.$bl->supplier->nama_supplier.')' : '' }}: {{ $bl->getSupplierBreakdownText() }}
+                        </div>
+                    @endif
                 </div>
             @endforeach
         @endforeach

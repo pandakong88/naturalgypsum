@@ -6,6 +6,7 @@ use App\Domains\Catalog\Enums\TipePelanggan;
 use App\Domains\Catalog\Models\Pelanggan;
 use App\Domains\Catalog\Models\Produk;
 use App\Domains\Catalog\Models\RiwayatHargaProduk;
+use App\Domains\Catalog\Services\ProdukVariantService;
 use App\Domains\Inventory\Models\MutasiStok;
 use App\Domains\Inventory\Models\Stok;
 use App\Domains\Sales\Services\DiscountCalculationService;
@@ -72,12 +73,15 @@ class ProdukDetail extends Component
             ->limit(15)
             ->get();
 
+        $variantMatrix = app(ProdukVariantService::class)->getLengthVariants($this->produk);
+
         return view('livewire.catalog.produk-detail', [
             'stokGudangs' => $stokGudangs,
             'mutasiTerakhir' => $mutasiTerakhir,
             'riwayatHarga' => $riwayatHarga,
             'pemborongDiscount' => $pemborongDiscount,
             'langgananDiscount' => $langgananDiscount,
+            'variantMatrix' => $variantMatrix,
         ]);
     }
 }

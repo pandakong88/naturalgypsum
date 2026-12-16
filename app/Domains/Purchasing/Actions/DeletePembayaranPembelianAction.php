@@ -3,6 +3,7 @@
 namespace App\Domains\Purchasing\Actions;
 
 use App\Domains\Audit\Services\ActivityLogService;
+use App\Domains\Catalog\Models\Supplier;
 use App\Domains\Purchasing\Models\PembayaranPembelian;
 use App\Domains\Purchasing\Models\Pembelian;
 use Illuminate\Support\Facades\Auth;
@@ -57,17 +58,35 @@ class DeletePembayaranPembelianAction
 
             $deletedNo = $lockedPembayaran->no_pembayaran;
             $deletedNominal = (float) $lockedPembayaran->nominal;
+            $deletedMetode = (string) $lockedPembayaran->metode_pembayaran;
 
             $lockedPembayaran->delete();
 
+            // Restore supplier credit balance if this deleted payment used Saldo Deposit Supplier
+            if ($deletedMetode === 'saldo_kredit' && $deletedNominal > 0.00) {
+                /** @var Supplier|null $lockedSupplier */
+                $lockedSupplier = Supplier::where('id', $lockedPembelian->supplier_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($lockedSupplier) {
+                    $lockedSupplier->update([
+                        'saldo_kredit' => round((float) $lockedSupplier->saldo_kredit + $deletedNominal, 2),
+                        'updated_by' => $userId,
+                    ]);
+                }
+            }
+
             $newNominalBayar = round((float) $lockedPembelian->pembayaran()->sum('nominal'), 2);
             $tagihanAktif = $lockedPembelian->tagihanAktif();
-            $newSisaHutang = max(0.00, round($tagihanAktif - $newNominalBayar, 2));
+            $totalPotongRetur = $lockedPembelian->totalPotongRetur();
+            $tagihanNetto = max(0.00, round($tagihanAktif - $totalPotongRetur, 2));
+            $newSisaHutang = max(0.00, round($tagihanNetto - $newNominalBayar, 2));
 
             $newStatusPembayaran = Pembelian::resolveStatusPembayaran(
                 status: $lockedPembelian->status,
-                total: (float) $lockedPembelian->total,
-                nilaiDiterima: $tagihanAktif,
+                total: max(0.00, round((float) $lockedPembelian->total - $totalPotongRetur, 2)),
+                nilaiDiterima: $tagihanNetto,
                 nominalBayar: $newNominalBayar
             );
 

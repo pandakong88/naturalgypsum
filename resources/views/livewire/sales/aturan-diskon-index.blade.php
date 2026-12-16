@@ -8,10 +8,10 @@
                     <span class="badge bg-danger ms-1 ms-sm-2"><i class="bi bi-trash3 me-1"></i>Data Terhapus</span>
                 @endif
             </h4>
-            <p class="text-muted small mb-0">Kelola skema potongan harga otomatis berdasarkan kategori, merek, kuantiti, atau jenis pelanggan.</p>
+            <p class="text-muted small mb-0">Kelola skema potongan harga, harga khusus ecer vs per dus/kemasan, dan promo otomatis kasir.</p>
         </div>
-        <div class="d-flex align-items-center gap-2 flex-wrap w-100 w-md-auto">
-            <button wire:click="toggleShowTrashed" class="btn {{ $showTrashed ? 'btn-outline-danger' : 'btn-outline-secondary' }} flex-fill flex-md-grow-0" title="{{ $showTrashed ? 'Kembali ke Data Aktif' : 'Lihat Aturan Terhapus' }}">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <button wire:click="toggleShowTrashed" class="btn btn-sm {{ $showTrashed ? 'btn-outline-danger' : 'btn-outline-secondary' }}" title="{{ $showTrashed ? 'Kembali ke Data Aktif' : 'Lihat Aturan Terhapus' }}">
                 <i class="bi {{ $showTrashed ? 'bi-arrow-left me-1' : 'bi-trash3 me-1' }}"></i>
                 {{ $showTrashed ? 'Kembali ke Aturan Aktif' : 'Data Terhapus' }}
                 @if ($trashedCount > 0 && ! $showTrashed)
@@ -19,7 +19,7 @@
                 @endif
             </button>
             @if (! $showTrashed)
-                <button wire:click="openCreateModal" class="btn btn-primary flex-fill flex-md-grow-0">
+                <button wire:click="openCreateModal" class="btn btn-sm btn-primary shadow-sm">
                     <i class="bi bi-plus-lg me-1"></i>Tambah Aturan Diskon
                 </button>
             @endif
@@ -205,13 +205,23 @@
                                 </div>
 
                                 <div class="text-end flex-shrink-0">
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle font-monospace fs-6">
-                                        @if ($aturan->jenis_diskon === 'persentase')
+                                    @if ($aturan->jenis_diskon === 'persentase')
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle font-monospace fs-6">
                                             -{{ rtrim(rtrim(number_format($aturan->nilai_diskon, 2), '0'), '.') }}%
-                                        @else
+                                        </span>
+                                    @elseif ($aturan->jenis_diskon === 'harga_khusus')
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">
+                                            Rp {{ number_format($aturan->nilai_diskon, 0, ',', '.') }}/unit
+                                        </span>
+                                    @elseif ($aturan->jenis_diskon === 'harga_kemasan')
+                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle font-monospace">
+                                            Rp {{ number_format($aturan->nilai_diskon, 0, ',', '.') }}/dus
+                                        </span>
+                                    @else
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle font-monospace fs-6">
                                             -Rp {{ number_format($aturan->nilai_diskon, 0, ',', '.') }}
-                                        @endif
-                                    </span>
+                                        </span>
+                                    @endif
                                 </div>
                             </div>
 
@@ -288,7 +298,12 @@
                                     <div class="d-flex justify-content-between align-items-center text-muted pt-1 border-top mt-1" style="font-size: 0.75rem;">
                                         <span>
                                             <strong>Min. Beli:</strong>
-                                            @if ($aturan->min_kuantiti > 0)
+                                            @if (($aturan->satuan_min_qty ?? 'satuan_dasar') === 'kemasan')
+                                                &ge; {{ rtrim(rtrim(number_format(max(1, (float) $aturan->min_kuantiti), 2), '0'), '.') }} Dus/Kemasan
+                                                @if ($aturan->hanya_kelipatan_kemasan)
+                                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1" style="font-size: 0.65rem;">Kelipatan Utuh</span>
+                                                @endif
+                                            @elseif ($aturan->min_kuantiti > 0)
                                                 &ge; {{ rtrim(rtrim(number_format($aturan->min_kuantiti, 2), '0'), '.') }}
                                             @else
                                                 Tanpa Min
@@ -469,19 +484,43 @@
                                 <td>
                                     @if ($aturan->jenis_diskon === 'persentase')
                                         <span class="fw-bold text-success font-monospace fs-6">
-                                            {{ rtrim(rtrim(number_format($aturan->nilai_diskon, 2), '0'), '.') }}%
+                                            -{{ rtrim(rtrim(number_format($aturan->nilai_diskon, 2), '0'), '.') }}%
                                         </span>
-                                    @else
-                                        <span class="fw-bold text-success font-monospace">
+                                    @elseif ($aturan->jenis_diskon === 'harga_khusus')
+                                        <span class="fw-bold text-primary font-monospace">
                                             Rp {{ number_format($aturan->nilai_diskon, 0, ',', '.') }}
                                         </span>
+                                        <small class="d-block text-muted" style="font-size: 0.72rem;">Harga Khusus / satuan</small>
+                                    @elseif ($aturan->jenis_diskon === 'harga_kemasan')
+                                        <span class="fw-bold text-info-emphasis font-monospace">
+                                            Rp {{ number_format($aturan->nilai_diskon, 0, ',', '.') }}
+                                        </span>
+                                        <small class="d-block text-muted" style="font-size: 0.72rem;">Harga Khusus / dus</small>
+                                    @else
+                                        <span class="fw-bold text-success font-monospace">
+                                            -Rp {{ number_format($aturan->nilai_diskon, 0, ',', '.') }}
+                                        </span>
+                                        <small class="d-block text-muted" style="font-size: 0.72rem;">Potongan / satuan</small>
                                     @endif
                                 </td>
                                 @if (! $showTrashed)
                                     <td>
-                                        @if ($aturan->min_kuantiti > 0)
+                                        @if (($aturan->satuan_min_qty ?? 'satuan_dasar') === 'kemasan')
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                                                <i class="bi bi-box-seam me-1"></i>&ge; {{ rtrim(rtrim(number_format(max(1, (float) $aturan->min_kuantiti), 2), '0'), '.') }} Dus/Kemasan
+                                            </span>
+                                            @if ($aturan->hanya_kelipatan_kemasan)
+                                                <small class="d-block text-warning-emphasis mt-1" style="font-size: 0.7rem;">
+                                                    <i class="bi bi-layers me-1"></i>Kelipatan utuh saja
+                                                </small>
+                                            @else
+                                                <small class="d-block text-muted mt-1" style="font-size: 0.7rem;">
+                                                    Berlaku semua qty
+                                                </small>
+                                            @endif
+                                        @elseif ($aturan->min_kuantiti > 0)
                                             <span class="badge bg-light text-dark border">
-                                                &ge; {{ rtrim(rtrim(number_format($aturan->min_kuantiti, 2), '0'), '.') }}
+                                                &ge; {{ rtrim(rtrim(number_format($aturan->min_kuantiti, 2), '0'), '.') }} Satuan
                                             </span>
                                         @else
                                             <span class="text-muted small">Tanpa Min</span>
@@ -588,510 +627,714 @@
 
     <!-- Create / Edit Modal -->
     @if ($isFormOpen)
-        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.65); z-index: 1060;" aria-modal="true" role="dialog">
+        @php
+            $hasAdvancedValues = filled($tanggal_mulai) || filled($tanggal_selesai) || ((int) $priority > 0) || filled($keterangan);
+        @endphp
+        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(15, 23, 42, 0.55); z-index: 1060;" aria-modal="true" role="dialog">
             <div class="modal-dialog modal-lg modal-fullscreen-sm-down modal-dialog-scrollable my-0 my-sm-3 my-md-4">
-                <form wire:submit="save" class="modal-content border-0 shadow-lg rounded-3">
-                    <div class="modal-header bg-light border-bottom py-2 py-sm-3 px-3 px-sm-4 flex-shrink-0">
-                        <div class="d-flex align-items-center gap-2 min-w-0">
-                            <div class="bg-primary-subtle text-primary rounded p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
-                                <i class="bi bi-percent fs-5"></i>
-                            </div>
+                <form wire:submit="save" class="modal-content border-0 shadow-lg rounded-3" x-data="{ showAdvanced: {{ $hasAdvancedValues ? 'true' : 'false' }} }">
+                    <div class="modal-header bg-primary text-white border-0 py-2 py-sm-3 px-3 px-sm-4 flex-shrink-0">
+                        <div class="d-flex align-items-center gap-2 min-w-0 pe-2">
+                            <i class="bi bi-tags-fill fs-5 flex-shrink-0"></i>
                             <div class="min-w-0">
-                                <h5 class="modal-title fw-bold text-dark mb-0 text-truncate">
+                                <h5 class="modal-title fw-bold mb-0 text-truncate">
                                     {{ $aturanId ? 'Edit Aturan Diskon' : 'Tambah Aturan Diskon Baru' }}
                                 </h5>
-                                <small class="text-muted d-none d-sm-inline">Tentukan target pelanggan, cakupan produk, dan besaran potongan harga.</small>
+                                <small class="text-white-50 d-none d-sm-inline">Atur potongan harga promo atau harga khusus ecer vs per dus/kemasan.</small>
                             </div>
                         </div>
-                        <button type="button" wire:click="closeFormModal" class="btn-close" aria-label="Close"></button>
+                        <button type="button" wire:click="closeFormModal" class="btn-close btn-close-white flex-shrink-0" aria-label="Tutup"></button>
                     </div>
 
-                    <div class="modal-body p-3 p-sm-4 bg-light-subtle">
-                        <div class="row g-3">
-                            <!-- Nama Aturan -->
-                            <div class="col-12">
-                                <label for="nama_aturan" class="form-label fw-semibold small mb-1">
-                                    Nama Aturan Diskon / Promo <span class="text-danger">*</span>
-                                </label>
-                                <input
-                                    type="text"
-                                    id="nama_aturan"
-                                    wire:model="nama"
-                                    class="form-control form-control-sm @error('nama') is-invalid @enderror"
-                                    placeholder="Contoh: Diskon Khusus Pemborong Kategori Hollow"
-                                    required
-                                >
-                                @error('nama')
-                                    <div class="invalid-feedback">{{ $message }}</div>
-                                @enderror
-                            </div>
-
-                            <!-- Target Pelanggan -->
-                            <div class="col-sm-6">
-                                <label for="target_pelanggan" class="form-label fw-semibold small mb-1">
-                                    Target Pelanggan <span class="text-danger">*</span>
-                                </label>
-                                <select id="target_pelanggan" wire:model.live="target_pelanggan" class="form-select form-select-sm" required>
-                                    <option value="semua">Semua Tipe Pelanggan</option>
-                                    <option value="umum">Khusus Umum</option>
-                                    <option value="pemborong">Khusus Aplikator</option>
-                                    <option value="langganan">Khusus Toko</option>
-                                    <option value="spesifik">Pilih 1 Pelanggan Spesifik</option>
-                                </select>
-                            </div>
-
-                            @if ($target_pelanggan === 'spesifik')
-                                <div class="col-sm-6">
-                                    <label for="pelanggan_id" class="form-label fw-semibold small mb-1">
-                                        Pilih Pelanggan <span class="text-danger">*</span>
-                                    </label>
-                                    <select id="pelanggan_id" wire:model="pelanggan_id" class="form-select form-select-sm @error('pelanggan_id') is-invalid @enderror" required>
-                                        <option value="">-- Pilih Pelanggan --</option>
-                                        @foreach ($pelanggans as $pelanggan)
-                                            <option value="{{ $pelanggan->id }}">{{ $pelanggan->nama }} ({{ $pelanggan->tipe->label() }})</option>
-                                        @endforeach
-                                    </select>
-                                    @error('pelanggan_id')
-                                        <div class="invalid-feedback">{{ $message }}</div>
-                                    @enderror
+                    <div class="modal-body p-3 p-sm-4 bg-light">
+                        <div class="d-flex flex-column gap-3">
+                            <!-- Preset Cepat 1 Klik (Mode Tambah Baru) -->
+                            @if (! $aturanId)
+                                <div class="bg-white border rounded-3 p-3 shadow-sm">
+                                    <div class="d-flex align-items-center justify-content-between mb-2">
+                                        <span class="small fw-bold text-dark">
+                                            <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Template Cepat (1 Klik)
+                                        </span>
+                                        <span class="text-muted" style="font-size: 0.72rem;">Pilih untuk isi pengaturan awal otomatis</span>
+                                    </div>
+                                    <div class="row g-2">
+                                        <div class="col-6 col-sm-3">
+                                            <button
+                                                type="button"
+                                                wire:click="applyPreset('harga_dus')"
+                                                class="btn btn-sm w-100 text-start py-2 px-2 {{ $activePreset === 'harga_dus' ? 'btn-primary shadow-sm' : 'btn-outline-secondary bg-light text-dark' }}"
+                                            >
+                                                <div class="fw-semibold" style="font-size: 0.78rem;"><i class="bi bi-box-seam me-1"></i>Harga Per Dus</div>
+                                                <div class="{{ $activePreset === 'harga_dus' ? 'text-white-50' : 'text-muted' }}" style="font-size: 0.68rem;">Min 1 dus, harga/dus</div>
+                                            </button>
+                                        </div>
+                                        <div class="col-6 col-sm-3">
+                                            <button
+                                                type="button"
+                                                wire:click="applyPreset('harga_satuan_dus')"
+                                                class="btn btn-sm w-100 text-start py-2 px-2 {{ $activePreset === 'harga_satuan_dus' ? 'btn-primary shadow-sm' : 'btn-outline-secondary bg-light text-dark' }}"
+                                            >
+                                                <div class="fw-semibold" style="font-size: 0.78rem;"><i class="bi bi-tag me-1"></i>Grosir Satuan</div>
+                                                <div class="{{ $activePreset === 'harga_satuan_dus' ? 'text-white-50' : 'text-muted' }}" style="font-size: 0.68rem;">Min 1 dus, harga/unit</div>
+                                            </button>
+                                        </div>
+                                        <div class="col-6 col-sm-3">
+                                            <button
+                                                type="button"
+                                                wire:click="applyPreset('diskon_persen')"
+                                                class="btn btn-sm w-100 text-start py-2 px-2 {{ $activePreset === 'diskon_persen' ? 'btn-primary shadow-sm' : 'btn-outline-secondary bg-light text-dark' }}"
+                                            >
+                                                <div class="fw-semibold" style="font-size: 0.78rem;"><i class="bi bi-percent me-1"></i>Diskon Persen</div>
+                                                <div class="{{ $activePreset === 'diskon_persen' ? 'text-white-50' : 'text-muted' }}" style="font-size: 0.68rem;">Potongan % otomatis</div>
+                                            </button>
+                                        </div>
+                                        <div class="col-6 col-sm-3">
+                                            <button
+                                                type="button"
+                                                wire:click="applyPreset('potongan_nominal')"
+                                                class="btn btn-sm w-100 text-start py-2 px-2 {{ $activePreset === 'potongan_nominal' ? 'btn-primary shadow-sm' : 'btn-outline-secondary bg-light text-dark' }}"
+                                            >
+                                                <div class="fw-semibold" style="font-size: 0.78rem;"><i class="bi bi-cash-coin me-1"></i>Potongan Rp</div>
+                                                <div class="{{ $activePreset === 'potongan_nominal' ? 'text-white-50' : 'text-muted' }}" style="font-size: 0.68rem;">Potongan rupiah/unit</div>
+                                            </button>
+                                        </div>
+                                    </div>
                                 </div>
                             @endif
 
-                            <!-- Target Produk -->
-                            <div class="col-sm-6">
-                                <label for="target_produk" class="form-label fw-semibold small mb-1">
-                                    Penerapan Produk <span class="text-danger">*</span>
-                                </label>
-                                <select id="target_produk" wire:model.live="target_produk" class="form-select form-select-sm" required>
-                                    <option value="semua">Semua Produk Katalog</option>
-                                    <option value="kategori">Berdasarkan Kategori (Bisa Banyak)</option>
-                                    <option value="merek">Berdasarkan Merek (Bisa Banyak)</option>
-                                    <option value="spesifik">Pilih Produk Tertentu (Bisa Banyak)</option>
-                                </select>
-                            </div>
+                            <!-- Bagian 1: Target Pelanggan & Produk -->
+                            <div class="bg-white border rounded-3 p-3 shadow-sm">
+                                <div class="fw-bold text-dark small mb-3 pb-2 border-bottom">
+                                    <span class="badge bg-primary rounded-pill me-1">1</span> Target Pelanggan &amp; Produk
+                                </div>
 
-                            @if ($target_produk === 'kategori')
-                                <div class="col-12">
-                                    <div class="card border border-primary-subtle bg-light-subtle rounded-3 p-3">
-                                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-                                            <div>
-                                                <label class="form-label fw-bold text-dark small mb-0">
-                                                    <i class="bi bi-folder2-open text-primary me-1"></i>Pilih Kategori Produk <span class="text-danger">*</span>
-                                                </label>
-                                                <div class="text-muted" style="font-size: 0.73rem;">
-                                                    Klik kategori di bawah untuk memilih. Kategori aktif berwarna biru.
+                                <!-- Target Pelanggan Pills -->
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold small mb-1 d-block">
+                                        Berlaku untuk Pelanggan <span class="text-danger">*</span>
+                                    </label>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        @php
+                                            $pelangganOptions = [
+                                                'semua' => ['label' => 'Semua Tipe', 'icon' => 'bi-people'],
+                                                'umum' => ['label' => 'Umum', 'icon' => 'bi-person'],
+                                                'pemborong' => ['label' => 'Aplikator', 'icon' => 'bi-tools'],
+                                                'langganan' => ['label' => 'Toko', 'icon' => 'bi-shop'],
+                                                'spesifik' => ['label' => '1 Pelanggan Spesifik', 'icon' => 'bi-person-check'],
+                                            ];
+                                        @endphp
+                                        @foreach ($pelangganOptions as $val => $opt)
+                                            <button
+                                                type="button"
+                                                wire:click="$set('target_pelanggan', '{{ $val }}')"
+                                                class="btn btn-sm rounded-pill px-3 py-1 {{ $target_pelanggan === $val ? 'btn-primary fw-semibold' : 'btn-outline-secondary bg-white text-dark' }}"
+                                                style="font-size: 0.78rem;"
+                                            >
+                                                <i class="bi {{ $opt['icon'] }} me-1"></i>{{ $opt['label'] }}
+                                            </button>
+                                        @endforeach
+                                    </div>
+
+                                    <!-- Searchable Pelanggan Spesifik -->
+                                    @if ($target_pelanggan === 'spesifik')
+                                        <div class="mt-2 p-2 bg-light border rounded-2">
+                                            @if ($selectedPelangganModel)
+                                                <div class="d-flex justify-content-between align-items-center bg-white border border-primary-subtle rounded-2 px-3 py-2">
+                                                    <div>
+                                                        <div class="fw-bold text-dark small">{{ $selectedPelangganModel->nama }}</div>
+                                                        <div class="text-muted" style="font-size: 0.72rem;">
+                                                            <span class="badge bg-primary-subtle text-primary me-1">{{ $selectedPelangganModel->tipe->label() }}</span>
+                                                            {{ $selectedPelangganModel->no_hp ?: 'Tanpa No. HP' }}
+                                                        </div>
+                                                    </div>
+                                                    <button type="button" wire:click="clearSelectedPelanggan" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.74rem;">
+                                                        <i class="bi bi-arrow-repeat me-1"></i>Ganti
+                                                    </button>
                                                 </div>
-                                            </div>
-                                            <div class="d-flex align-items-center gap-2">
-                                                <button type="button" wire:click="selectAllKategoris" class="btn btn-xs btn-outline-primary py-1 px-2 fw-semibold" style="font-size: 0.73rem;">
-                                                    <i class="bi bi-check-all me-1"></i>{{ filled($searchKategoriQuery) ? 'Pilih Semua Hasil (' . count($availableKategoris) . ')' : 'Pilih Semua (' . count($availableKategoris) . ')' }}
+                                            @else
+                                                <div class="input-group input-group-sm mb-2">
+                                                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                                    <input
+                                                        type="text"
+                                                        wire:model.live.debounce.250ms="searchPelangganQuery"
+                                                        class="form-control border-start-0"
+                                                        placeholder="Cari nama pelanggan atau nomor HP..."
+                                                    >
+                                                    @if (filled($searchPelangganQuery))
+                                                        <button type="button" wire:click="$set('searchPelangganQuery', '')" class="btn btn-outline-secondary">
+                                                            <i class="bi bi-x"></i>
+                                                        </button>
+                                                    @endif
+                                                </div>
+                                                <div class="list-group list-group-flush border rounded-2 bg-white" style="max-height: 150px; overflow-y: auto;">
+                                                    @forelse ($filteredPelanggans as $pel)
+                                                        <button
+                                                            type="button"
+                                                            wire:click="selectPelanggan({{ $pel->id }})"
+                                                            class="list-group-item list-group-item-action py-1 px-3 d-flex justify-content-between align-items-center small"
+                                                        >
+                                                            <div>
+                                                                <span class="fw-semibold text-dark">{{ $pel->nama }}</span>
+                                                                @if ($pel->no_hp)
+                                                                    <span class="text-muted ms-1" style="font-size: 0.72rem;">({{ $pel->no_hp }})</span>
+                                                                @endif
+                                                            </div>
+                                                            <span class="badge bg-light text-secondary border">{{ $pel->tipe->label() }}</span>
+                                                        </button>
+                                                    @empty
+                                                        <div class="list-group-item text-muted small text-center py-2">
+                                                            Pelanggan tidak ditemukan.
+                                                        </div>
+                                                    @endforelse
+                                                </div>
+                                            @endif
+                                            @error('pelanggan_id')
+                                                <div class="text-danger small mt-1 fw-semibold">{{ $message }}</div>
+                                            @enderror
+                                        </div>
+                                    @endif
+                                </div>
+
+                                <!-- Target Produk Pills -->
+                                <div>
+                                    <label class="form-label fw-semibold small mb-1 d-block">
+                                        Berlaku untuk Produk <span class="text-danger">*</span>
+                                    </label>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        @php
+                                            $produkOptions = [
+                                                'semua' => ['label' => 'Semua Produk', 'icon' => 'bi-grid'],
+                                                'kategori' => ['label' => 'Per Kategori', 'icon' => 'bi-folder2-open'],
+                                                'merek' => ['label' => 'Per Merek', 'icon' => 'bi-tag'],
+                                                'spesifik' => ['label' => 'Produk Spesifik', 'icon' => 'bi-box-seam'],
+                                            ];
+                                        @endphp
+                                        @foreach ($produkOptions as $val => $opt)
+                                            <button
+                                                type="button"
+                                                wire:click="$set('target_produk', '{{ $val }}')"
+                                                class="btn btn-sm rounded-pill px-3 py-1 {{ $target_produk === $val ? 'btn-primary fw-semibold' : 'btn-outline-secondary bg-white text-dark' }}"
+                                                style="font-size: 0.78rem;"
+                                            >
+                                                <i class="bi {{ $opt['icon'] }} me-1"></i>{{ $opt['label'] }}
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                </div>
+
+                                <!-- Picker: Kategori -->
+                                @if ($target_produk === 'kategori')
+                                    <div class="mt-3 p-3 border border-primary-subtle bg-light rounded-3">
+                                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                                            <label class="form-label fw-bold text-dark small mb-0">
+                                                <i class="bi bi-folder2-open text-primary me-1"></i>Pilih Kategori Produk <span class="text-danger">*</span>
+                                            </label>
+                                            <div class="d-flex align-items-center gap-1">
+                                                <button type="button" wire:click="selectAllKategoris" class="btn btn-sm btn-outline-primary py-0 px-2 fw-semibold" style="font-size: 0.73rem;">
+                                                    <i class="bi bi-check-all me-1"></i>Pilih Semua ({{ count($availableKategoris) }})
                                                 </button>
                                                 @if (count($selected_kategori_ids) > 0)
-                                                    <button type="button" wire:click="clearSelectedKategoris" class="btn btn-xs btn-outline-danger py-1 px-2 fw-semibold" style="font-size: 0.73rem;">
+                                                    <button type="button" wire:click="clearSelectedKategoris" class="btn btn-sm btn-outline-danger py-0 px-2 fw-semibold" style="font-size: 0.73rem;">
                                                         <i class="bi bi-trash3 me-1"></i>Reset ({{ count($selected_kategori_ids) }})
                                                     </button>
                                                 @endif
                                             </div>
                                         </div>
 
-                                        <!-- Live Search Filter -->
-                                        <div class="input-group input-group-sm mb-2 shadow-xs">
-                                            <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
-                                            <input
-                                                type="text"
-                                                wire:model.live.debounce.200ms="searchKategoriQuery"
-                                                class="form-control"
-                                                placeholder="Saring nama kategori..."
-                                            >
+                                        <div class="input-group input-group-sm mb-2">
+                                            <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                            <input type="text" wire:model.live.debounce.200ms="searchKategoriQuery" class="form-control border-start-0" placeholder="Saring nama kategori...">
                                             @if (filled($searchKategoriQuery))
-                                                <button type="button" wire:click="$set('searchKategoriQuery', '')" class="btn btn-outline-secondary btn-sm" title="Bersihkan saringan">
-                                                    <i class="bi bi-x-lg"></i>
-                                                </button>
+                                                <button type="button" wire:click="$set('searchKategoriQuery', '')" class="btn btn-outline-secondary"><i class="bi bi-x"></i></button>
                                             @endif
                                         </div>
 
-                                        <!-- Clickable Category Pills -->
-                                        <div class="p-2 border rounded bg-white d-flex flex-wrap gap-2 align-items-center" style="max-height: 180px; overflow-y: auto;">
+                                        <div class="p-2 border rounded bg-white d-flex flex-wrap gap-1 align-items-center" style="max-height: 170px; overflow-y: auto;">
                                             @forelse ($availableKategoris as $kat)
                                                 @php $isSelected = in_array($kat->id, $selected_kategori_ids, true); @endphp
                                                 <button
                                                     type="button"
                                                     wire:click="toggleSelectedKategori({{ $kat->id }})"
-                                                    class="btn btn-sm d-inline-flex align-items-center py-1 px-2 rounded-pill transition-all {{ $isSelected ? 'btn-primary shadow-xs fw-semibold' : ($kat->parent_id ? 'btn-outline-secondary bg-white text-dark' : 'btn-outline-dark bg-light fw-semibold') }}"
-                                                    style="font-size: 0.8rem;"
+                                                    class="btn btn-sm d-inline-flex align-items-center py-1 px-2 rounded-pill {{ $isSelected ? 'btn-primary fw-semibold' : ($kat->parent_id ? 'btn-outline-secondary bg-white text-dark' : 'btn-outline-dark bg-light fw-semibold') }}"
+                                                    style="font-size: 0.78rem;"
                                                 >
                                                     <i class="bi {{ $isSelected ? 'bi-check-circle-fill text-white' : 'bi-plus-circle text-muted' }} me-1"></i>
                                                     @if ($kat->parent_id)
                                                         <span class="text-muted me-1">↳</span>{{ $kat->nama_kategori }}
                                                     @else
-                                                        <span class="me-1">📁</span>{{ $kat->nama_kategori }} <span class="badge bg-secondary-subtle text-dark ms-1 py-0 px-1" style="font-size: 0.65rem;">Induk</span>
+                                                        {{ $kat->nama_kategori }}
                                                     @endif
-                                                    @if(isset($kat->produks_count) && $kat->produks_count > 0)
-                                                        <span class="badge {{ $isSelected ? 'bg-white text-primary' : 'bg-light text-secondary border' }} ms-1 rounded-pill" style="font-size: 0.68rem;">
-                                                            {{ $kat->produks_count }}
-                                                        </span>
+                                                    @if (isset($kat->produks_count) && $kat->produks_count > 0)
+                                                        <span class="badge {{ $isSelected ? 'bg-white text-primary' : 'bg-light text-secondary border' }} ms-1 rounded-pill" style="font-size: 0.66rem;">{{ $kat->produks_count }}</span>
                                                     @endif
                                                 </button>
                                             @empty
-                                                <div class="text-muted small py-2 px-1">
-                                                    <i class="bi bi-info-circle me-1"></i>Tidak ada kategori yang cocok dengan saringan <em>"{{ $searchKategoriQuery }}"</em>.
-                                                </div>
+                                                <div class="text-muted small py-2 px-1">Tidak ada kategori yang cocok.</div>
                                             @endforelse
                                         </div>
 
-                                        <!-- Selected Summary Indicator -->
-                                        <div class="d-flex justify-content-between align-items-center mt-2 px-1">
-                                            <div class="small" style="font-size: 0.75rem;">
-                                                @if (count($selected_kategori_ids) > 0)
-                                                    <span class="text-success fw-semibold">
-                                                        <i class="bi bi-check-circle-fill me-1"></i>{{ count($selected_kategori_ids) }} kategori terpilih:
-                                                    </span>
-                                                    <span class="text-muted">
-                                                        {{ $selectedKategoris->pluck('nama_kategori')->join(', ') }}
-                                                    </span>
-                                                @else
-                                                    <span class="text-danger small">
-                                                        <i class="bi bi-exclamation-circle me-1"></i>Wajib memilih minimal satu kategori produk target diskon.
-                                                    </span>
-                                                @endif
-                                            </div>
+                                        <div class="mt-2 small" style="font-size: 0.74rem;">
+                                            @if (count($selected_kategori_ids) > 0)
+                                                <span class="text-success fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>{{ count($selected_kategori_ids) }} kategori terpilih:</span>
+                                                <span class="text-muted">{{ $selectedKategoris->pluck('nama_kategori')->join(', ') }}</span>
+                                            @else
+                                                <span class="text-danger"><i class="bi bi-exclamation-circle me-1"></i>Pilih minimal satu kategori produk.</span>
+                                            @endif
                                         </div>
-
-                                        @error('selected_kategori_ids')
-                                            <div class="text-danger small mt-1 px-1 fw-semibold">{{ $message }}</div>
-                                        @enderror
+                                        @error('selected_kategori_ids') <div class="text-danger small mt-1 fw-semibold">{{ $message }}</div> @enderror
                                     </div>
-                                </div>
-                            @elseif ($target_produk === 'merek')
-                                <div class="col-12">
-                                    <div class="card border border-secondary-subtle bg-light-subtle rounded-3 p-3">
+                                @elseif ($target_produk === 'merek')
+                                    <div class="mt-3 p-3 border border-secondary-subtle bg-light rounded-3">
                                         <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-                                            <div>
-                                                <label class="form-label fw-bold text-dark small mb-0">
-                                                    <i class="bi bi-tag text-secondary me-1"></i>Pilih Merek Produk <span class="text-danger">*</span>
-                                                </label>
-                                                <div class="text-muted" style="font-size: 0.73rem;">
-                                                    Klik merek di bawah untuk memilih. Merek aktif berwarna gelap/biru.
-                                                </div>
-                                            </div>
-                                            <div class="d-flex align-items-center gap-2">
-                                                <button type="button" wire:click="selectAllMereks" class="btn btn-xs btn-outline-primary py-1 px-2 fw-semibold" style="font-size: 0.73rem;">
-                                                    <i class="bi bi-check-all me-1"></i>{{ filled($searchMerekQuery) ? 'Pilih Semua Hasil (' . count($availableMereks) . ')' : 'Pilih Semua (' . count($availableMereks) . ')' }}
+                                            <label class="form-label fw-bold text-dark small mb-0">
+                                                <i class="bi bi-tag text-secondary me-1"></i>Pilih Merek Produk <span class="text-danger">*</span>
+                                            </label>
+                                            <div class="d-flex align-items-center gap-1">
+                                                <button type="button" wire:click="selectAllMereks" class="btn btn-sm btn-outline-primary py-0 px-2 fw-semibold" style="font-size: 0.73rem;">
+                                                    <i class="bi bi-check-all me-1"></i>Pilih Semua ({{ count($availableMereks) }})
                                                 </button>
                                                 @if (count($selected_merek_ids) > 0)
-                                                    <button type="button" wire:click="clearSelectedMereks" class="btn btn-xs btn-outline-danger py-1 px-2 fw-semibold" style="font-size: 0.73rem;">
+                                                    <button type="button" wire:click="clearSelectedMereks" class="btn btn-sm btn-outline-danger py-0 px-2 fw-semibold" style="font-size: 0.73rem;">
                                                         <i class="bi bi-trash3 me-1"></i>Reset ({{ count($selected_merek_ids) }})
                                                     </button>
                                                 @endif
                                             </div>
                                         </div>
 
-                                        <!-- Live Search Filter -->
-                                        <div class="input-group input-group-sm mb-2 shadow-xs">
-                                            <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
-                                            <input
-                                                type="text"
-                                                wire:model.live.debounce.200ms="searchMerekQuery"
-                                                class="form-control"
-                                                placeholder="Saring nama merek..."
-                                            >
+                                        <div class="input-group input-group-sm mb-2">
+                                            <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                            <input type="text" wire:model.live.debounce.200ms="searchMerekQuery" class="form-control border-start-0" placeholder="Saring nama merek...">
                                             @if (filled($searchMerekQuery))
-                                                <button type="button" wire:click="$set('searchMerekQuery', '')" class="btn btn-outline-secondary btn-sm" title="Bersihkan saringan">
-                                                    <i class="bi bi-x-lg"></i>
-                                                </button>
+                                                <button type="button" wire:click="$set('searchMerekQuery', '')" class="btn btn-outline-secondary"><i class="bi bi-x"></i></button>
                                             @endif
                                         </div>
 
-                                        <!-- Clickable Brand Pills -->
-                                        <div class="p-2 border rounded bg-white d-flex flex-wrap gap-2 align-items-center" style="max-height: 180px; overflow-y: auto;">
+                                        <div class="p-2 border rounded bg-white d-flex flex-wrap gap-1 align-items-center" style="max-height: 170px; overflow-y: auto;">
                                             @forelse ($availableMereks as $mrk)
                                                 @php $isSelected = in_array($mrk->id, $selected_merek_ids, true); @endphp
                                                 <button
                                                     type="button"
                                                     wire:click="toggleSelectedMerek({{ $mrk->id }})"
-                                                    class="btn btn-sm d-inline-flex align-items-center py-1 px-2 rounded-pill transition-all {{ $isSelected ? 'btn-dark shadow-xs fw-semibold' : 'btn-outline-secondary bg-white text-dark' }}"
-                                                    style="font-size: 0.8rem;"
+                                                    class="btn btn-sm d-inline-flex align-items-center py-1 px-2 rounded-pill {{ $isSelected ? 'btn-dark fw-semibold' : 'btn-outline-secondary bg-white text-dark' }}"
+                                                    style="font-size: 0.78rem;"
                                                 >
                                                     <i class="bi {{ $isSelected ? 'bi-check-circle-fill text-white' : 'bi-plus-circle text-muted' }} me-1"></i>
                                                     {{ $mrk->nama_merek }}
-                                                    @if(isset($mrk->produks_count) && $mrk->produks_count > 0)
-                                                        <span class="badge {{ $isSelected ? 'bg-white text-dark' : 'bg-light text-secondary border' }} ms-1 rounded-pill" style="font-size: 0.68rem;">
-                                                            {{ $mrk->produks_count }}
-                                                        </span>
+                                                    @if (isset($mrk->produks_count) && $mrk->produks_count > 0)
+                                                        <span class="badge {{ $isSelected ? 'bg-white text-dark' : 'bg-light text-secondary border' }} ms-1 rounded-pill" style="font-size: 0.66rem;">{{ $mrk->produks_count }}</span>
                                                     @endif
                                                 </button>
                                             @empty
-                                                <div class="text-muted small py-2 px-1">
-                                                    <i class="bi bi-info-circle me-1"></i>Tidak ada merek yang cocok dengan saringan <em>"{{ $searchMerekQuery }}"</em>.
-                                                </div>
+                                                <div class="text-muted small py-2 px-1">Tidak ada merek yang cocok.</div>
                                             @endforelse
                                         </div>
 
-                                        <!-- Selected Summary Indicator -->
-                                        <div class="d-flex justify-content-between align-items-center mt-2 px-1">
-                                            <div class="small" style="font-size: 0.75rem;">
-                                                @if (count($selected_merek_ids) > 0)
-                                                    <span class="text-success fw-semibold">
-                                                        <i class="bi bi-check-circle-fill me-1"></i>{{ count($selected_merek_ids) }} merek terpilih:
-                                                    </span>
-                                                    <span class="text-muted">
-                                                        {{ $selectedMereks->pluck('nama_merek')->join(', ') }}
-                                                    </span>
-                                                @else
-                                                    <span class="text-danger small">
-                                                        <i class="bi bi-exclamation-circle me-1"></i>Wajib memilih minimal satu merek produk target diskon.
-                                                    </span>
-                                                @endif
-                                            </div>
+                                        <div class="mt-2 small" style="font-size: 0.74rem;">
+                                            @if (count($selected_merek_ids) > 0)
+                                                <span class="text-success fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>{{ count($selected_merek_ids) }} merek terpilih:</span>
+                                                <span class="text-muted">{{ $selectedMereks->pluck('nama_merek')->join(', ') }}</span>
+                                            @else
+                                                <span class="text-danger"><i class="bi bi-exclamation-circle me-1"></i>Pilih minimal satu merek produk.</span>
+                                            @endif
                                         </div>
-
-                                        @error('selected_merek_ids')
-                                            <div class="text-danger small mt-1 px-1 fw-semibold">{{ $message }}</div>
-                                        @enderror
+                                        @error('selected_merek_ids') <div class="text-danger small mt-1 fw-semibold">{{ $message }}</div> @enderror
                                     </div>
-                                </div>
-                            @elseif ($target_produk === 'spesifik')
-                                <div class="col-12">
-                                    <div class="card border border-info-subtle bg-light-subtle rounded-3 p-3">
+                                @elseif ($target_produk === 'spesifik')
+                                    <div class="mt-3 p-3 border border-info-subtle bg-light rounded-3">
                                         <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-                                            <div>
-                                                <label class="form-label fw-bold text-dark small mb-0">
-                                                    <i class="bi bi-box-seam text-info me-1"></i>Pilih Produk Spesifik <span class="text-danger">*</span>
-                                                </label>
-                                                <div class="text-muted" style="font-size: 0.73rem;">
-                                                    Cari berdasarkan nama produk atau kode katalog (SKU).
-                                                </div>
-                                            </div>
-                                            <div class="d-flex align-items-center gap-2">
+                                            <label class="form-label fw-bold text-dark small mb-0">
+                                                <i class="bi bi-box-seam text-primary me-1"></i>Pilih Produk Spesifik <span class="text-danger">*</span>
+                                            </label>
+                                            <div class="d-flex align-items-center gap-1">
                                                 @if (count($searchProdukResults) > 0)
-                                                    <button type="button" wire:click="selectAllFoundProduks" class="btn btn-xs btn-outline-primary py-1 px-2 fw-semibold" style="font-size: 0.73rem;">
-                                                        <i class="bi bi-check-all me-1"></i>Pilih Semua Hasil Ini ({{ count($searchProdukResults) }})
+                                                    <button type="button" wire:click="selectAllFoundProduks" class="btn btn-sm btn-outline-primary py-0 px-2 fw-semibold" style="font-size: 0.73rem;">
+                                                        <i class="bi bi-check-all me-1"></i>Pilih Semua Hasil ({{ count($searchProdukResults) }})
                                                     </button>
                                                 @endif
                                                 @if (count($selected_produk_ids) > 0)
-                                                    <button type="button" wire:click="clearSelectedProduks" class="btn btn-xs btn-outline-danger py-1 px-2 fw-semibold" style="font-size: 0.73rem;">
+                                                    <button type="button" wire:click="clearSelectedProduks" class="btn btn-sm btn-outline-danger py-0 px-2 fw-semibold" style="font-size: 0.73rem;">
                                                         <i class="bi bi-trash3 me-1"></i>Reset ({{ count($selected_produk_ids) }})
                                                     </button>
                                                 @endif
                                             </div>
                                         </div>
 
-                                        <!-- Live Search Bar -->
-                                        <div class="input-group input-group-sm mb-2 shadow-xs">
-                                            <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
-                                            <input
-                                                type="text"
-                                                wire:model.live.debounce.250ms="searchProdukQuery"
-                                                class="form-control"
-                                                placeholder="Ketik nama produk atau kode SKU katalog..."
-                                            >
-                                            @if (filled($searchProdukQuery))
-                                                <button type="button" wire:click="$set('searchProdukQuery', '')" class="btn btn-outline-secondary btn-sm" title="Bersihkan pencarian">
-                                                    <i class="bi bi-x-lg"></i>
-                                                </button>
-                                            @endif
+                                        <!-- Baris Filter Lengkap: Search + Kategori + Merek -->
+                                        <div class="row g-2 mb-2">
+                                            <div class="col-12 col-sm-5">
+                                                <div class="input-group input-group-sm">
+                                                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                                    <input
+                                                        type="text"
+                                                        wire:model.live.debounce.250ms="searchProdukQuery"
+                                                        class="form-control border-start-0"
+                                                        placeholder="Cari nama atau SKU..."
+                                                    >
+                                                    @if (filled($searchProdukQuery))
+                                                        <button type="button" wire:click="$set('searchProdukQuery', '')" class="btn btn-outline-secondary"><i class="bi bi-x"></i></button>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                            <div class="col-6 col-sm-4">
+                                                <select wire:model.live="pickerKategoriId" class="form-select form-select-sm">
+                                                    <option value="">Semua Kategori</option>
+                                                    @foreach ($rootKategoris as $root)
+                                                        @if ($root->children->isNotEmpty())
+                                                            <optgroup label="{{ $root->nama_kategori }}">
+                                                                <option value="{{ $root->id }}">Semua {{ $root->nama_kategori }}</option>
+                                                                @foreach ($root->children as $child)
+                                                                    <option value="{{ $child->id }}">↳ {{ $child->nama_kategori }}</option>
+                                                                @endforeach
+                                                            </optgroup>
+                                                        @else
+                                                            <option value="{{ $root->id }}">{{ $root->nama_kategori }}</option>
+                                                        @endif
+                                                    @endforeach
+                                                </select>
+                                            </div>
+                                            <div class="col-6 col-sm-3">
+                                                <select wire:model.live="pickerMerekId" class="form-select form-select-sm">
+                                                    <option value="">Semua Merek</option>
+                                                    @foreach ($pickerMereks as $mrk)
+                                                        <option value="{{ $mrk->id }}">{{ $mrk->nama_merek }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </div>
                                         </div>
 
-                                        <!-- Direct Scrollable Product Results List -->
-                                        <div class="border rounded bg-white shadow-xs mb-2" style="max-height: 220px; overflow-y: auto;">
+                                        <!-- Hasil Produk dengan Thumbnail Foto + Info Kemasan -->
+                                        <div class="border rounded bg-white mb-2" style="max-height: 220px; overflow-y: auto;">
                                             <div class="bg-light py-1 px-3 border-bottom d-flex justify-content-between align-items-center">
-                                                <span class="text-muted" style="font-size: 0.73rem;">
-                                                    @if (filled($searchProdukQuery))
-                                                        <i class="bi bi-search me-1"></i>Ditemukan {{ count($searchProdukResults) }} produk cocok
+                                                <span class="text-muted" style="font-size: 0.72rem;">
+                                                    @if (filled($searchProdukQuery) || filled($pickerKategoriId) || filled($pickerMerekId))
+                                                        <i class="bi bi-funnel me-1"></i>Menampilkan {{ count($searchProdukResults) }} produk cocok
                                                     @else
-                                                        <i class="bi bi-clock-history me-1"></i>Menampilkan {{ count($searchProdukResults) }} Produk Katalog Terbaru
+                                                        <i class="bi bi-clock-history me-1"></i>Menampilkan {{ count($searchProdukResults) }} produk terbaru (gunakan filter di atas)
                                                     @endif
                                                 </span>
                                             </div>
                                             <div class="list-group list-group-flush">
                                                 @forelse ($searchProdukResults as $p)
-                                                    @php $isSelected = in_array($p->id, $selected_produk_ids, true); @endphp
+                                                    @php
+                                                        $isSelected = in_array($p->id, $selected_produk_ids, true);
+                                                        $kapasitasP = $p->getBaseQtyPerKemasan();
+                                                    @endphp
                                                     <button
                                                         type="button"
                                                         wire:click="toggleSelectedProduk({{ $p->id }})"
-                                                        class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 px-3 small {{ $isSelected ? 'bg-primary-subtle' : '' }}"
+                                                        class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2 py-2 px-3 small {{ $isSelected ? 'bg-primary-subtle' : '' }}"
                                                     >
-                                                        <div class="text-start">
-                                                            <strong class="text-dark">{{ $p->nama }}</strong>
-                                                            <div class="text-muted" style="font-size: 0.72rem;">
-                                                                <span class="badge bg-light text-dark border me-1"><code>{{ $p->kode_katalog }}</code></span>
-                                                                {{ $p->kategori?->nama_kategori ?? '-' }} &bull; Rp {{ number_format($p->harga_jual, 0, ',', '.') }}
+                                                        <div class="d-flex align-items-center gap-2 min-w-0 text-start">
+                                                            @if ($p->foto_url)
+                                                                <img src="{{ $p->foto_url }}" alt="{{ $p->nama }}" class="rounded border object-fit-cover flex-shrink-0" style="width: 34px; height: 34px;" loading="lazy">
+                                                            @else
+                                                                <div class="bg-light rounded border d-flex align-items-center justify-content-center text-muted flex-shrink-0" style="width: 34px; height: 34px;">
+                                                                    <i class="bi bi-image" style="font-size: 0.85rem;"></i>
+                                                                </div>
+                                                            @endif
+                                                            <div class="min-w-0">
+                                                                <div class="fw-bold text-dark text-truncate">{{ $p->nama }}</div>
+                                                                <div class="text-muted text-truncate" style="font-size: 0.71rem;">
+                                                                    <span class="font-monospace text-dark">{{ $p->kode_katalog ?? '-' }}</span>
+                                                                    &bull; Rp {{ number_format($p->harga_jual, 0, ',', '.') }}/{{ $p->satuan?->label() ?? 'Unit' }}
+                                                                    @if ($kapasitasP)
+                                                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1">
+                                                                            1 {{ $p->getKemasanLabel() }} = {{ rtrim(rtrim(number_format($kapasitasP, 2, ',', '.'), '0'), ',') }} {{ $p->satuan?->label() ?? 'Unit' }}
+                                                                        </span>
+                                                                    @endif
+                                                                </div>
                                                             </div>
                                                         </div>
                                                         @if ($isSelected)
-                                                            <span class="badge bg-success rounded-pill px-2 py-1"><i class="bi bi-check-lg me-1"></i>Terpilih</span>
+                                                            <span class="badge bg-success rounded-pill px-2 py-1 flex-shrink-0"><i class="bi bi-check-lg me-1"></i>Terpilih</span>
                                                         @else
-                                                            <span class="badge bg-light text-primary border rounded-pill px-2 py-1"><i class="bi bi-plus-lg me-1"></i>Pilih</span>
+                                                            <span class="badge bg-light text-primary border rounded-pill px-2 py-1 flex-shrink-0"><i class="bi bi-plus-lg me-1"></i>Pilih</span>
                                                         @endif
                                                     </button>
                                                 @empty
                                                     <div class="list-group-item text-muted small py-3 text-center">
-                                                        <i class="bi bi-info-circle me-1"></i>Produk tidak ditemukan dengan kata kunci <em>"{{ $searchProdukQuery }}"</em>.
+                                                        <i class="bi bi-info-circle me-1"></i>Tidak ada produk yang cocok dengan filter di atas.
                                                     </div>
                                                 @endforelse
                                             </div>
                                         </div>
 
                                         <!-- Selected Produk Chips -->
-                                        <div class="p-2 border rounded bg-light-subtle d-flex flex-wrap gap-1 align-items-center" style="max-height: 120px; overflow-y: auto;">
+                                        <div class="p-2 border rounded bg-white d-flex flex-wrap gap-1 align-items-center" style="max-height: 110px; overflow-y: auto;">
                                             @forelse ($selectedProduks as $item)
-                                                <span class="badge bg-white text-dark border d-inline-flex align-items-center py-1 px-2 shadow-xs">
+                                                <span class="badge bg-light text-dark border d-inline-flex align-items-center py-1 px-2">
                                                     <span class="text-primary font-monospace me-1">[{{ $item->kode_katalog }}]</span>
-                                                    {{ Str::limit($item->nama, 35) }}
-                                                    <button type="button" wire:click="removeSelectedProduk({{ $item->id }})" class="btn-close btn-close-xs ms-2" style="font-size: 0.55rem;" aria-label="Hapus"></button>
+                                                    {{ Str::limit($item->nama, 32) }}
+                                                    <button type="button" wire:click="removeSelectedProduk({{ $item->id }})" class="btn-close ms-2" style="font-size: 0.55rem;" aria-label="Hapus"></button>
                                                 </span>
                                             @empty
                                                 <span class="text-muted small ps-1" style="font-size: 0.74rem;">
-                                                    <i class="bi bi-info-circle me-1"></i>Belum ada produk dipilih. Klik salah satu produk di atas untuk memilihnya.
+                                                    <i class="bi bi-info-circle me-1"></i>Belum ada produk dipilih. Klik produk di daftar atas untuk memilih.
                                                 </span>
                                             @endforelse
                                         </div>
+                                        @error('selected_produk_ids') <div class="text-danger small mt-1 fw-semibold">{{ $message }}</div> @enderror
+                                    </div>
+                                @endif
+                            </div>
 
-                                        @error('selected_produk_ids')
-                                            <div class="text-danger small mt-1 px-1 fw-semibold">{{ $message }}</div>
+                            <!-- Bagian 2: Skema Diskon, Harga Khusus & Syarat Minimal -->
+                            <div class="bg-white border border-primary-subtle rounded-3 p-3 shadow-sm">
+                                <div class="fw-bold text-dark small mb-3 pb-2 border-bottom">
+                                    <span class="badge bg-primary rounded-pill me-1">2</span> Skema Harga &amp; Syarat Minimal
+                                </div>
+
+                                <div class="row g-2">
+                                    <div class="col-12 col-sm-6">
+                                        <label for="jenis_diskon" class="form-label fw-semibold small mb-1">Jenis Skema <span class="text-danger">*</span></label>
+                                        <select id="jenis_diskon" wire:model.live="jenis_diskon" class="form-select form-select-sm" required>
+                                            <option value="persentase">Persentase (%)</option>
+                                            <option value="nominal">Potongan Nominal per Satuan (Rp)</option>
+                                            <option value="harga_khusus">Harga Khusus per Satuan (Rp)</option>
+                                            <option value="harga_kemasan">Harga Khusus per Dus / Kemasan (Rp)</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="col-12 col-sm-6">
+                                        <label for="nilai_diskon" class="form-label fw-semibold small mb-1">
+                                            @if ($jenis_diskon === 'persentase')
+                                                Persentase Diskon <span class="text-danger">*</span>
+                                            @elseif ($jenis_diskon === 'harga_khusus')
+                                                Harga Jadi per Satuan Dasar <span class="text-danger">*</span>
+                                            @elseif ($jenis_diskon === 'harga_kemasan')
+                                                Harga Jadi per 1 Dus / Kemasan <span class="text-danger">*</span>
+                                            @else
+                                                Potongan Nominal per Satuan <span class="text-danger">*</span>
+                                            @endif
+                                        </label>
+                                        <div class="input-group input-group-sm">
+                                            <span class="input-group-text">{{ $jenis_diskon === 'persentase' ? '%' : 'Rp' }}</span>
+                                            <input
+                                                type="number"
+                                                @if ($jenis_diskon === 'persentase')
+                                                    step="0.01"
+                                                    min="0.01"
+                                                    max="100"
+                                                    placeholder="Contoh: 5"
+                                                @else
+                                                    step="1"
+                                                    min="1"
+                                                    placeholder="{{ $jenis_diskon === 'harga_kemasan' ? 'Contoh: 960000' : 'Contoh: 22000' }}"
+                                                @endif
+                                                id="nilai_diskon"
+                                                wire:model.live.debounce.250ms="nilai_diskon"
+                                                class="form-control @error('nilai_diskon') is-invalid @enderror"
+                                                required
+                                            >
+                                        </div>
+                                        @error('nilai_diskon')
+                                            <div class="invalid-feedback d-block">{{ $message }}</div>
                                         @enderror
                                     </div>
-                                </div>
-                            @endif
 
-                            <!-- Jenis & Nilai Diskon -->
-                            <div class="col-6 col-sm-4">
-                                <label for="jenis_diskon" class="form-label fw-semibold small mb-1">Jenis Diskon <span class="text-danger">*</span></label>
-                                <select id="jenis_diskon" wire:model.live="jenis_diskon" class="form-select form-select-sm" required>
-                                    <option value="persentase">Persentase (%)</option>
-                                    <option value="nominal">Nominal Rupiah (Rp)</option>
-                                </select>
+                                    <div class="col-6">
+                                        <label for="satuan_min_qty" class="form-label fw-semibold small mb-1">
+                                            Basis Syarat Minimal <span class="text-danger">*</span>
+                                        </label>
+                                        <select id="satuan_min_qty" wire:model.live="satuan_min_qty" class="form-select form-select-sm">
+                                            <option value="satuan_dasar">Satuan Dasar (Batang / Lembar / Meter / Pcs)</option>
+                                            <option value="kemasan">Per Dus / Kemasan / Ikat / Roll</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="col-6">
+                                        <label for="min_kuantiti" class="form-label fw-semibold small mb-1">
+                                            {{ $satuan_min_qty === 'kemasan' ? 'Minimal Beli (Dus / Kemasan)' : 'Minimal Pembelian (Qty)' }}
+                                            @if ($satuan_min_qty === 'kemasan')
+                                                <span class="text-danger">*</span>
+                                            @endif
+                                        </label>
+                                        <div class="input-group input-group-sm">
+                                            <input
+                                                type="number"
+                                                step="1"
+                                                min="{{ $satuan_min_qty === 'kemasan' ? '1' : '0' }}"
+                                                id="min_kuantiti"
+                                                wire:model.live.debounce.250ms="min_kuantiti"
+                                                class="form-control @error('min_kuantiti') is-invalid @enderror"
+                                                placeholder="{{ $satuan_min_qty === 'kemasan' ? 'Contoh: 1' : '0 = tanpa syarat' }}"
+                                            >
+                                            <span class="input-group-text bg-light text-muted">
+                                                {{ $satuan_min_qty === 'kemasan' ? 'Dus/Kemasan' : 'Satuan' }}
+                                            </span>
+                                        </div>
+                                        @error('min_kuantiti')
+                                            <div class="invalid-feedback d-block">{{ $message }}</div>
+                                        @enderror
+                                    </div>
+
+                                    @if ($satuan_min_qty === 'kemasan')
+                                        <div class="col-12 mt-2">
+                                            <div class="p-2 px-3 rounded-2 bg-light border">
+                                                <div class="form-check mb-0">
+                                                    <input
+                                                        class="form-check-input"
+                                                        type="checkbox"
+                                                        id="hanya_kelipatan_kemasan"
+                                                        wire:model.live="hanya_kelipatan_kemasan"
+                                                    >
+                                                    <label class="form-check-label small fw-semibold text-dark" for="hanya_kelipatan_kemasan">
+                                                        Hanya berlaku untuk kelipatan dus / kemasan utuh
+                                                    </label>
+                                                </div>
+                                                <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">
+                                                    @if ($hanya_kelipatan_kemasan)
+                                                        <strong>Mode Kelipatan Utuh:</strong> Misal 1 dus isi 10 batang dan pelanggan beli 13 batang &rarr; <strong>10 batang</strong> kena harga dus, sisa <strong>3 batang</strong> tetap harga ecer normal.
+                                                    @else
+                                                        <strong>Mode Semua Qty:</strong> Misal 1 dus isi 10 batang dan pelanggan beli 13 batang &rarr; <strong>seluruh 13 batang</strong> otomatis kena harga dus.
+                                                    @endif
+                                                </small>
+                                            </div>
+                                        </div>
+                                    @endif
+
+                                    <!-- Live Preview Simulasi Harga Produk Terpilih -->
+                                    @if ($target_produk === 'spesifik' && $selectedProduks->isNotEmpty() && (float) $nilai_diskon > 0)
+                                        @php
+                                            $previewProd = $selectedProduks->first();
+                                            $previewKap = $previewProd->getBaseQtyPerKemasan();
+                                            $previewBase = match ($target_pelanggan) {
+                                                'pemborong' => (float) ($previewProd->harga_aplikator ?? $previewProd->harga_jual),
+                                                'langganan' => (float) ($previewProd->harga_grosir ?? $previewProd->harga_jual),
+                                                default => (float) $previewProd->harga_jual,
+                                            };
+                                            $previewUnitLabel = $previewProd->satuan?->label() ?? 'Unit';
+                                            $previewKemLabel = $previewProd->getKemasanLabel();
+                                            $needsKemasan = $satuan_min_qty === 'kemasan' || $jenis_diskon === 'harga_kemasan';
+                                        @endphp
+                                        <div class="col-12 mt-2">
+                                            @if ($needsKemasan && ! $previewKap)
+                                                <div class="alert alert-warning py-2 px-3 mb-0 small">
+                                                    <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                                                    Produk <strong>{{ $previewProd->nama }}</strong> belum memiliki data <em>Isi per Kemasan</em> di Master Produk, sehingga aturan berbasis dus/kemasan belum bisa aktif untuk produk ini.
+                                                </div>
+                                            @else
+                                                @php
+                                                    $previewQty = $satuan_min_qty === 'kemasan'
+                                                        ? max(1.0, (float) $min_kuantiti) * ($previewKap ?: 1.0)
+                                                        : max(1.0, (float) $min_kuantiti);
+                                                    $previewNormalTotal = $previewBase * $previewQty;
+                                                    $previewDiscountTotal = 0.0;
+                                                    if ($jenis_diskon === 'persentase') {
+                                                        $previewDiscountTotal = round(($previewBase * (float) $nilai_diskon / 100) * $previewQty, 2);
+                                                    } elseif ($jenis_diskon === 'harga_khusus') {
+                                                        $previewDiscountTotal = (float) $nilai_diskon < $previewBase ? round(($previewBase - (float) $nilai_diskon) * $previewQty, 2) : 0.0;
+                                                    } elseif ($jenis_diskon === 'harga_kemasan' && $previewKap) {
+                                                        $hargaKhususTotal = ($previewQty / $previewKap) * (float) $nilai_diskon;
+                                                        $previewDiscountTotal = $hargaKhususTotal < $previewNormalTotal ? round($previewNormalTotal - $hargaKhususTotal, 2) : 0.0;
+                                                    } else {
+                                                        $previewDiscountTotal = round(min((float) $nilai_diskon, $previewBase) * $previewQty, 2);
+                                                    }
+                                                    $previewFinalTotal = max(0.0, $previewNormalTotal - $previewDiscountTotal);
+                                                    $previewFinalUnit = $previewQty > 0 ? round($previewFinalTotal / $previewQty, 0) : $previewBase;
+                                                @endphp
+                                                <div class="alert alert-info py-2 px-3 mb-0 small">
+                                                    <div class="fw-semibold text-dark mb-1">
+                                                        <i class="bi bi-eye me-1 text-primary"></i>Simulasi pada "{{ Str::limit($previewProd->nama, 42) }}":
+                                                    </div>
+                                                    <div>
+                                                        Beli
+                                                        <strong>
+                                                            @if ($satuan_min_qty === 'kemasan' && $previewKap)
+                                                                {{ rtrim(rtrim(number_format(max(1, (float) $min_kuantiti), 2, ',', '.'), '0'), ',') }} {{ $previewKemLabel }} ({{ rtrim(rtrim(number_format($previewQty, 2, ',', '.'), '0'), ',') }} {{ $previewUnitLabel }})
+                                                            @else
+                                                                {{ rtrim(rtrim(number_format($previewQty, 2, ',', '.'), '0'), ',') }} {{ $previewUnitLabel }}
+                                                            @endif
+                                                        </strong>
+                                                        &rarr; Harga Ecer <span class="text-decoration-line-through text-muted">Rp {{ number_format($previewNormalTotal, 0, ',', '.') }}</span>
+                                                        menjadi <strong class="text-success">Rp {{ number_format($previewFinalTotal, 0, ',', '.') }}</strong>
+                                                        <span class="text-muted">(setara Rp {{ number_format($previewFinalUnit, 0, ',', '.') }}/{{ $previewUnitLabel }}, hemat Rp {{ number_format($previewDiscountTotal, 0, ',', '.') }})</span>.
+                                                    </div>
+                                                </div>
+                                            @endif
+                                        </div>
+                                    @endif
+                                </div>
                             </div>
 
-                            <div class="col-6 col-sm-4">
-                                <label for="nilai_diskon" class="form-label fw-semibold small mb-1">
-                                    Nilai Diskon <span class="text-danger">*</span>
-                                </label>
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text">{{ $jenis_diskon === 'persentase' ? '%' : 'Rp' }}</span>
-                                    <input
-                                        type="number"
-                                        @if ($jenis_diskon === 'persentase')
-                                            step="0.01"
-                                            min="0.01"
-                                            max="100"
-                                            placeholder="Contoh: 5"
-                                        @else
-                                            step="1"
-                                            min="1"
-                                            placeholder="Contoh: 10000"
-                                        @endif
-                                        id="nilai_diskon"
-                                        wire:model="nilai_diskon"
-                                        class="form-control @error('nilai_diskon') is-invalid @enderror"
-                                        required
+                            <!-- Bagian 3: Nama Aturan & Status Aktif -->
+                            <div class="bg-white border rounded-3 p-3 shadow-sm">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label for="nama_aturan" class="form-label fw-semibold small mb-0">
+                                        Nama Aturan Diskon / Promo <span class="text-danger">*</span>
+                                    </label>
+                                    <button
+                                        type="button"
+                                        wire:click="generateAutoName"
+                                        class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold"
+                                        style="font-size: 0.74rem;"
+                                        title="Otomatis buat nama dari produk, harga, dan target yang dipilih"
                                     >
+                                        <i class="bi bi-magic me-1"></i>Isi Nama Otomatis
+                                    </button>
                                 </div>
-                                @if ($jenis_diskon === 'nominal' && (float)$nilai_diskon > 0)
-                                    <small class="text-success fw-semibold mt-1 d-block" style="font-size: 0.73rem;">
-                                        &bull; Potongan: Rp {{ number_format((float)$nilai_diskon, 0, ',', '.') }} per unit
-                                    </small>
-                                @endif
-                                @error('nilai_diskon')
-                                    <div class="invalid-feedback d-block">{{ $message }}</div>
-                                @enderror
-                            </div>
-
-                            <div class="col-12 col-sm-4">
-                                <label for="min_kuantiti" class="form-label fw-semibold small mb-1">
-                                    Minimal Pembelian (Qty)
-                                </label>
                                 <input
-                                    type="number"
-                                    step="1"
-                                    min="0"
-                                    id="min_kuantiti"
-                                    wire:model="min_kuantiti"
-                                    class="form-control form-control-sm @error('min_kuantiti') is-invalid @enderror"
-                                    placeholder="0 = tanpa syarat"
-                                >
-                                <small class="text-muted" style="font-size: 0.72rem;">Isi 0 jika berlaku dari 1 item.</small>
-                            </div>
-
-                            <!-- Periode Berlaku & Prioritas -->
-                            <div class="col-6 col-sm-4">
-                                <label for="tanggal_mulai" class="form-label fw-semibold small mb-1">Tanggal Mulai (Opsional)</label>
-                                <input
-                                    type="date"
-                                    id="tanggal_mulai"
-                                    wire:model="tanggal_mulai"
-                                    class="form-control form-control-sm @error('tanggal_mulai') is-invalid @enderror"
-                                >
-                                <small class="text-muted" style="font-size: 0.72rem;">Kosongkan jika langsung aktif.</small>
-                            </div>
-
-                            <div class="col-6 col-sm-4">
-                                <label for="tanggal_selesai" class="form-label fw-semibold small mb-1">Tanggal Berakhir (Opsional)</label>
-                                <input
-                                    type="date"
-                                    id="tanggal_selesai"
-                                    wire:model="tanggal_selesai"
-                                    class="form-control form-control-sm @error('tanggal_selesai') is-invalid @enderror"
-                                >
-                                <small class="text-muted" style="font-size: 0.72rem;">Kosongkan jika aktif selamanya.</small>
-                                @error('tanggal_selesai')
-                                    <div class="invalid-feedback d-block">{{ $message }}</div>
-                                @enderror
-                            </div>
-
-                            <div class="col-12 col-sm-4">
-                                <label for="priority" class="form-label fw-semibold small mb-1">
-                                    Tingkat Prioritas <span class="text-danger">*</span>
-                                </label>
-                                <input
-                                    type="number"
-                                    step="1"
-                                    min="0"
-                                    max="999"
-                                    id="priority"
-                                    wire:model="priority"
-                                    class="form-control form-control-sm @error('priority') is-invalid @enderror"
-                                    placeholder="0"
+                                    type="text"
+                                    id="nama_aturan"
+                                    wire:model="nama"
+                                    class="form-control form-control-sm @error('nama') is-invalid @enderror"
+                                    placeholder="Contoh: Harga Dus Boardpanel Vifon Rp 960.000 (Umum)"
                                     required
                                 >
-                                <small class="text-muted" style="font-size: 0.72rem;">Semakin besar angka, semakin didahulukan.</small>
-                                @error('priority')
-                                    <div class="invalid-feedback d-block">{{ $message }}</div>
+                                @error('nama')
+                                    <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror
-                            </div>
 
-                            <!-- Keterangan -->
-                            <div class="col-12">
-                                <label for="keterangan" class="form-label fw-semibold small mb-1">Catatan / Keterangan</label>
-                                <textarea
-                                    id="keterangan"
-                                    wire:model="keterangan"
-                                    rows="2"
-                                    class="form-control form-control-sm"
-                                    placeholder="Contoh: Kesepakatan harga untuk proyek perumahan atau promo cuci gudang akhir bulan."
-                                ></textarea>
-                            </div>
+                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3 pt-2 border-top">
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" id="is_active" wire:model="is_active">
+                                        <label class="form-check-label small fw-semibold text-dark" for="is_active">
+                                            Aktifkan aturan diskon ini sekarang
+                                        </label>
+                                    </div>
 
-                            <!-- Status Aktif -->
-                            <div class="col-12">
-                                <div class="form-check form-switch">
-                                    <input
-                                        class="form-check-input"
-                                        type="checkbox"
-                                        id="is_active"
-                                        wire:model="is_active"
+                                    <button
+                                        type="button"
+                                        @click="showAdvanced = !showAdvanced"
+                                        class="btn btn-outline-secondary btn-sm py-0 px-2"
+                                        style="font-size: 0.75rem;"
                                     >
-                                    <label class="form-check-label small" for="is_active">
-                                        <strong>Aktifkan aturan diskon ini sekarang</strong>
-                                    </label>
+                                        <i class="bi bi-sliders me-1"></i>
+                                        <span x-text="showAdvanced ? 'Sembunyikan Opsi Lanjutan' : 'Jadwal, Prioritas & Catatan (Opsional)'"></span>
+                                    </button>
+                                </div>
+
+                                <!-- Bagian 4: Pengaturan Lanjutan (Collapsible) -->
+                                <div x-show="showAdvanced" x-cloak class="row g-2 mt-2 pt-3 border-top">
+                                    <div class="col-6 col-sm-4">
+                                        <label for="tanggal_mulai" class="form-label fw-semibold small mb-1">Tanggal Mulai</label>
+                                        <input type="date" id="tanggal_mulai" wire:model="tanggal_mulai" class="form-control form-control-sm @error('tanggal_mulai') is-invalid @enderror">
+                                        <small class="text-muted" style="font-size: 0.7rem;">Kosong = langsung aktif</small>
+                                    </div>
+                                    <div class="col-6 col-sm-4">
+                                        <label for="tanggal_selesai" class="form-label fw-semibold small mb-1">Tanggal Berakhir</label>
+                                        <input type="date" id="tanggal_selesai" wire:model="tanggal_selesai" class="form-control form-control-sm @error('tanggal_selesai') is-invalid @enderror">
+                                        <small class="text-muted" style="font-size: 0.7rem;">Kosong = aktif permanen</small>
+                                        @error('tanggal_selesai') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
+                                    </div>
+                                    <div class="col-12 col-sm-4">
+                                        <label for="priority" class="form-label fw-semibold small mb-1">Prioritas <span class="text-danger">*</span></label>
+                                        <input type="number" step="1" min="0" max="999" id="priority" wire:model="priority" class="form-control form-control-sm @error('priority') is-invalid @enderror" placeholder="0" required>
+                                        <small class="text-muted" style="font-size: 0.7rem;">Angka lebih besar didahulukan</small>
+                                        @error('priority') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
+                                    </div>
+                                    <div class="col-12 mt-1">
+                                        <label for="keterangan" class="form-label fw-semibold small mb-1">Catatan / Keterangan</label>
+                                        <input type="text" id="keterangan" wire:model="keterangan" class="form-control form-control-sm" placeholder="Contoh: Kesepakatan harga proyek atau promo bulanan (opsional)...">
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="modal-footer bg-light border-top py-2 px-3 px-sm-4 flex-shrink-0 d-flex justify-content-between gap-2">
-                        <button type="button" wire:click="closeFormModal" class="btn btn-outline-secondary flex-fill flex-sm-grow-0">Batal</button>
-                        <button type="submit" class="btn btn-primary px-3 px-sm-4 fw-semibold shadow-sm flex-fill flex-sm-grow-0" wire:loading.attr="disabled">
+                    <div class="modal-footer bg-white border-top py-2 px-3 px-sm-4 flex-shrink-0 d-flex justify-content-between gap-2">
+                        <button type="button" wire:click="closeFormModal" class="btn btn-outline-secondary btn-sm px-3">Batal</button>
+                        <button type="submit" class="btn btn-primary btn-sm px-4 py-2 fw-semibold shadow-sm" wire:loading.attr="disabled">
                             <span wire:loading.remove wire:target="save">
                                 <i class="bi bi-check-lg me-1"></i>Simpan Aturan Diskon
                             </span>

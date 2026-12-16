@@ -732,6 +732,19 @@
                                 </div>
                             @endif
 
+                            <!-- Saldo Deposit Retur Supplier Tersedia (1-Klik Pakai Saldo) -->
+                            @if ((float) ($batchSupplier->saldo_kredit ?? 0) > 0)
+                                <div class="mb-3 p-2 bg-success-subtle border border-success-subtle rounded-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                    <div class="small">
+                                        <span class="text-success fw-semibold"><i class="bi bi-wallet2 me-1"></i>Saldo Deposit Retur Tersedia:</span>
+                                        <strong class="font-monospace text-success ms-1">Rp {{ number_format((float) $batchSupplier->saldo_kredit, 0, ',', '.') }}</strong>
+                                    </div>
+                                    <button type="button" wire:click="useBatchSaldoKredit" class="btn btn-sm btn-success py-1 px-2 fw-semibold" style="font-size: 0.74rem;">
+                                        <i class="bi bi-lightning-charge me-1"></i>Pakai Saldo Deposit
+                                    </button>
+                                </div>
+                            @endif
+
                             <!-- Top Controls: Nominal Transfer, Tanggal, Metode, Catatan -->
                             <div class="p-3 bg-light rounded-3 border mb-3">
                                 <div class="row g-2 g-md-3">
@@ -790,6 +803,9 @@
                                             <option value="transfer">Transfer Bank</option>
                                             <option value="tunai">Tunai (Cash)</option>
                                             <option value="giro">Bilyet Giro / Cek</option>
+                                            @if ((float) ($batchSupplier->saldo_kredit ?? 0) > 0)
+                                                <option value="saldo_kredit">Saldo Deposit Retur</option>
+                                            @endif
                                             <option value="lainnya">Lainnya</option>
                                         </select>
                                     </div>

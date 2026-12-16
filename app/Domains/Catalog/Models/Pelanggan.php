@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['nama', 'kontak', 'tipe', 'limit_piutang', 'created_by', 'updated_by'])]
+#[Fillable(['nama', 'kontak', 'tipe', 'limit_piutang', 'saldo_kredit', 'created_by', 'updated_by'])]
 class Pelanggan extends Model
 {
     /** @use HasFactory<PelangganFactory> */
@@ -38,6 +38,7 @@ class Pelanggan extends Model
         return [
             'tipe' => TipePelanggan::class,
             'limit_piutang' => 'decimal:2',
+            'saldo_kredit' => 'decimal:2',
         ];
     }
 

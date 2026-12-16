@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'penjualan_id',
@@ -85,6 +86,14 @@ class DetailPenjualan extends Model
     public function produk(): BelongsTo
     {
         return $this->belongsTo(Produk::class, 'produk_id')->withTrashed();
+    }
+
+    /**
+     * Get the direct-from-supplier fulfillment record (Beli Lewat) for this line item if any.
+     */
+    public function pemenuhanBeliLewat(): HasOne
+    {
+        return $this->hasOne(PemenuhanBeliLewat::class, 'detail_penjualan_id');
     }
 
     /**

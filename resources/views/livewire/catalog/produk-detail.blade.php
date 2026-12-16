@@ -173,6 +173,73 @@
             </div>
 
             <!-- Stok Fisik per Gudang (Real-time) -->
+            @if (! empty($variantMatrix['has_variants']))
+                <div class="card shadow-sm border-0 mb-4">
+                    <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <h5 class="card-title fw-bold mb-0 text-dark">
+                            <i class="bi bi-rulers text-primary me-2"></i>Stok Varian Panjang Motif: {{ $variantMatrix['motif_label'] }}
+                        </h5>
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                            {{ count($variantMatrix['variants']) }} Ukuran Tersedia
+                        </span>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="table-light small text-uppercase text-muted">
+                                    <tr>
+                                        <th class="ps-3">Panjang</th>
+                                        <th>SKU &amp; Nama Produk</th>
+                                        <th>Rincian Gudang</th>
+                                        <th class="text-end">Harga Jual</th>
+                                        <th class="text-end pe-3">Total Stok</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach ($variantMatrix['variants'] as $v)
+                                        <tr class="{{ $v['is_current'] ? 'table-primary bg-opacity-25' : '' }}">
+                                            <td class="ps-3">
+                                                <span class="badge {{ $v['is_current'] ? 'bg-primary' : 'bg-dark' }} font-monospace">
+                                                    {{ $v['length_label'] }}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                @if ($v['is_current'])
+                                                    <span class="fw-bold text-primary">{{ $v['nama'] }}</span>
+                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1" style="font-size: 0.68rem;">Aktif</span>
+                                                @else
+                                                    <a href="{{ route('master.produk.show', $v['id']) }}" class="fw-semibold text-decoration-none text-dark">
+                                                        {{ $v['nama'] }}
+                                                    </a>
+                                                @endif
+                                                <div class="small text-muted font-monospace">{{ $v['kode_katalog'] ?: '-' }}</div>
+                                            </td>
+                                            <td class="small">
+                                                @forelse ($v['gudangs'] as $gRow)
+                                                    <span class="badge bg-light text-dark border me-1 mb-1 fw-normal">
+                                                        {{ $gRow['nama_gudang'] }}: <strong>{{ $gRow['stok_label'] }}</strong>
+                                                    </span>
+                                                @empty
+                                                    <span class="text-muted">-</span>
+                                                @endforelse
+                                            </td>
+                                            <td class="text-end font-monospace small">
+                                                Rp {{ number_format($v['harga_jual'], 0, ',', '.') }}
+                                            </td>
+                                            <td class="text-end pe-3">
+                                                <span class="badge {{ $v['total_stok'] <= 0 ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-success-subtle text-success border border-success-subtle' }} font-monospace">
+                                                    {{ $v['total_stok'] <= 0 ? 'Habis (0)' : $v['stok_label'] }}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            @endif
+
             <div class="card shadow-sm border-0 mb-4">
                 <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <h5 class="card-title fw-bold mb-0 text-dark">

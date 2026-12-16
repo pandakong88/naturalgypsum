@@ -5,6 +5,9 @@ namespace App\Domains\Purchasing\Models;
 use App\Domains\Catalog\Models\Supplier;
 use App\Domains\Purchasing\Enums\StatusPembayaranPembelian;
 use App\Domains\Purchasing\Enums\StatusPembelian;
+use App\Domains\Returns\Enums\StatusReturSupplier;
+use App\Domains\Returns\Models\ReturSupplier;
+use App\Domains\Sales\Models\PemenuhanBeliLewat;
 use App\Models\User;
 use Database\Factories\PembelianFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -116,6 +119,67 @@ class Pembelian extends Model
     public function pembayaran(): HasMany
     {
         return $this->hasMany(PembayaranPembelian::class, 'pembelian_id');
+    }
+
+    /**
+     * Get supplier returns linked to this purchase.
+     */
+    public function returs(): HasMany
+    {
+        return $this->hasMany(ReturSupplier::class, 'pembelian_id');
+    }
+
+    /**
+     * Get direct-from-supplier fulfillment items (Beli Lewat) fulfilled by this purchase.
+     */
+    public function pemenuhanBeliLewat(): HasMany
+    {
+        return $this->hasMany(PemenuhanBeliLewat::class, 'pembelian_id');
+    }
+
+    /**
+     * Total active supplier return credit (Nota Debet) cutting this purchase debt.
+     */
+    public function totalPotongRetur(): float
+    {
+        return round((float) $this->returs()
+            ->whereNull('deleted_at')
+            ->where('status', StatusReturSupplier::Selesai->value)
+            ->sum('nilai_potong_hutang'), 2);
+    }
+
+    /**
+     * Recalculate remaining supplier debt and payment status after payments or supplier return credit notes.
+     */
+    public function recalculateHutang(?int $userId = null): self
+    {
+        if ($this->isCancelled() || $this->isOrdered()) {
+            return $this;
+        }
+
+        $tagihanAktif = $this->tagihanAktif();
+        $totalPotongRetur = $this->totalPotongRetur();
+        $tagihanNetto = max(0.00, round($tagihanAktif - $totalPotongRetur, 2));
+        $nominalBayar = round((float) $this->nominal_bayar, 2);
+        $sisaHutang = max(0.00, round($tagihanNetto - $nominalBayar, 2));
+
+        $newStatus = match (true) {
+            $sisaHutang <= 0.00 && ($this->isReceived() || ($nominalBayar + $totalPotongRetur) >= (float) $this->total) => StatusPembayaranPembelian::Lunas,
+            ($nominalBayar + $totalPotongRetur) > 0.00 => StatusPembayaranPembelian::Sebagian,
+            default => StatusPembayaranPembelian::Tempo,
+        };
+
+        $updateData = [
+            'sisa_hutang' => $sisaHutang,
+            'status_pembayaran' => $newStatus,
+        ];
+        if ($userId !== null) {
+            $updateData['updated_by'] = $userId;
+        }
+
+        $this->update($updateData);
+
+        return $this;
     }
 
     /**

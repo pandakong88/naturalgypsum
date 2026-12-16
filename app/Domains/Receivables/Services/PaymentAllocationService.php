@@ -3,6 +3,7 @@
 namespace App\Domains\Receivables\Services;
 
 use App\Domains\Receivables\Models\AlokasiPembayaran;
+use App\Domains\Returns\Models\ReturPelanggan;
 use App\Domains\Sales\Enums\StatusPembayaran;
 use App\Domains\Sales\Models\Penjualan;
 
@@ -10,6 +11,7 @@ class PaymentAllocationService
 {
     /**
      * Recalculate total_dibayar, sisa_piutang, and status_pembayaran for a sales invoice.
+     * Accounts for both customer payments (AlokasiPembayaran) and customer return receivable deductions (ReturPelanggan).
      * Must be called within a database transaction with appropriate row locking.
      */
     public function recalculateInvoice(int|Penjualan $penjualan): Penjualan
@@ -23,13 +25,19 @@ class PaymentAllocationService
             ->whereHas('pembayaran', fn ($q) => $q->whereNull('deleted_at'))
             ->sum('jumlah_dialokasikan');
 
-        $totalDibayar = round($totalDibayar, 2);
-        $totalAkhir = (float) $invoice->total_akhir;
-        $sisaPiutang = max(0.00, round($totalAkhir - $totalDibayar, 2));
+        $totalPotongRetur = (float) ReturPelanggan::where('penjualan_id', $invoice->id)
+            ->whereNull('deleted_at')
+            ->sum('nilai_potong_piutang');
 
-        if ($totalDibayar <= 0.00) {
+        $totalDibayar = round($totalDibayar, 2);
+        $totalPotongRetur = round($totalPotongRetur, 2);
+        $totalKredit = round($totalDibayar + $totalPotongRetur, 2);
+        $totalAkhir = (float) $invoice->total_akhir;
+        $sisaPiutang = max(0.00, round($totalAkhir - $totalKredit, 2));
+
+        if ($totalKredit <= 0.00) {
             $status = $totalAkhir == 0.00 ? StatusPembayaran::Lunas : StatusPembayaran::BelumBayar;
-        } elseif ($totalDibayar >= $totalAkhir) {
+        } elseif ($totalKredit >= $totalAkhir) {
             $status = StatusPembayaran::Lunas;
         } else {
             $status = StatusPembayaran::Sebagian;

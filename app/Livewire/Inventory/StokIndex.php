@@ -6,6 +6,7 @@ use App\Domains\Catalog\Models\Gudang;
 use App\Domains\Catalog\Models\Kategori;
 use App\Domains\Catalog\Models\Merek;
 use App\Domains\Catalog\Models\Produk;
+use App\Domains\Catalog\Services\ProdukVariantService;
 use App\Domains\Inventory\Enums\StatusStok;
 use App\Domains\Inventory\Models\Stok;
 use Illuminate\Contracts\View\View;
@@ -60,6 +61,14 @@ class StokIndex extends Component
     public array $warehouseBreakdown = [];
 
     public float $totalCrossWarehouseStock = 0.0;
+
+    /** @var array{has_variants: bool, motif_key: string, motif_label: string, variants: array<int, array<string, mixed>>} */
+    public array $variantMatrix = [
+        'has_variants' => false,
+        'motif_key' => '',
+        'motif_label' => '',
+        'variants' => [],
+    ];
 
     // Image Preview / Lightbox modal state (backwards-compatible fallback)
     public bool $isImageModalOpen = false;
@@ -190,6 +199,7 @@ class StokIndex extends Component
             ];
         }
 
+        $this->variantMatrix = app(ProdukVariantService::class)->getLengthVariants($this->selectedProduk);
         $this->isDetailModalOpen = true;
     }
 
@@ -200,6 +210,12 @@ class StokIndex extends Component
         $this->selectedProdukId = null;
         $this->warehouseBreakdown = [];
         $this->totalCrossWarehouseStock = 0.0;
+        $this->variantMatrix = [
+            'has_variants' => false,
+            'motif_key' => '',
+            'motif_label' => '',
+            'variants' => [],
+        ];
     }
 
     public function openImageModal(int $id): void

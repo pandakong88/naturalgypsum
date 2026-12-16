@@ -48,6 +48,12 @@ class PenjualanDetail extends Component
             'details.gudang',
             'details.produk.kategori',
             'details.produk.merek',
+            'details.pemenuhanBeliLewat.supplier',
+            'details.pemenuhanBeliLewat.pembelian',
+            'pemenuhanBeliLewat.produk',
+            'pemenuhanBeliLewat.gudang',
+            'pemenuhanBeliLewat.supplier',
+            'pemenuhanBeliLewat.pembelian',
         ])->findOrFail($id);
 
         Gate::authorize('view', $this->penjualan);
